@@ -1,0 +1,304 @@
+{
+ "A": {
+  "kind": 31210,
+  "created_at": 1789999990,
+  "content": "ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "d",
+    "40381dcdd129f3b071a298fb1f7eda1f"
+   ],
+   [
+    "guest",
+    "3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5"
+   ],
+   [
+    "venue",
+    "board-a"
+   ],
+   [
+    "expiration",
+    "1790010800"
+   ],
+   [
+    "scope",
+    "play"
+   ],
+   [
+    "scope",
+    "stats:write"
+   ],
+   [
+    "name",
+    "Jöhn"
+   ],
+   [
+    "nonce",
+    "55ccea8c7f0d74168e6feae1f316fa3f"
+   ]
+  ],
+  "pubkey": "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1",
+  "id": "8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702",
+  "sig": "ba6ac2805ece0608be390e326983bc4956b927c8ad4bf58471ecb5e420fa397eca3d913e2884e4e898e76ecc4c1a62740578430d70fd2d936f745130dc3bfd0b"
+ },
+ "B": {
+  "kind": 31210,
+  "created_at": 1789999990,
+  "content": "ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "d",
+    "7a112233445566778899aabbccddeeff"
+   ],
+   [
+    "guest",
+    "3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5"
+   ],
+   [
+    "venue",
+    "board-a"
+   ],
+   [
+    "length",
+    "permanent"
+   ],
+   [
+    "scope",
+    "play"
+   ],
+   [
+    "scope",
+    "stats:write"
+   ],
+   [
+    "name",
+    "Jöhn"
+   ],
+   [
+    "nonce",
+    "99887766554433221100ffeeddccbbaa"
+   ]
+  ],
+  "pubkey": "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1",
+  "id": "8c6855a73bfd13bc5327489965bd90bd59309a2c99915ef7e93caaf80d983c95",
+  "sig": "0c1226e4835eaa8c13aea095e6ccfc98a926c01c93310a0ffc8f044cc2abdd41f785a68d7c3ee2a5e9c3529ff1a5da26148f28c889eed252c1eb752ed1957d98"
+ },
+ "C": {
+  "kind": 31210,
+  "created_at": 1789999990,
+  "content": "ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "d",
+    "11223344556677889900aabbccddeeff"
+   ],
+   [
+    "guest",
+    "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef"
+   ],
+   [
+    "venue",
+    "board-a"
+   ],
+   [
+    "expiration",
+    "1821535990"
+   ],
+   [
+    "scope",
+    "play"
+   ],
+   [
+    "scope",
+    "stats:write"
+   ],
+   [
+    "name",
+    "Host"
+   ],
+   [
+    "nonce",
+    "ffeeddccbbaa00998877665544332211"
+   ]
+  ],
+  "pubkey": "439b639a7d1129fb8469b7c7cd066c3a3982d36ce4e08957775f9719a40b4fec",
+  "id": "9e7e498ced6621cbdc29f90b4d282d324d3ef0a450663ddef5af3af82bce2855",
+  "sig": "d70cff18e497f3654c1120864ab7a729cf8e9fb96e0c551eb781b890d4ba0495fce35a9fa52b62de5d3e0afa5352b38e6b2735813d6dfa76228dae8ca3d0efb8"
+ },
+ "D": {
+  "kind": 1701,
+  "created_at": 1790001505,
+  "pubkey": "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "v",
+    "1"
+   ],
+   [
+    "run",
+    "r-20260912-0001"
+   ],
+   [
+    "m",
+    "x01"
+   ],
+   [
+    "p",
+    "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1"
+   ],
+   [
+    "e",
+    "8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702"
+   ]
+  ],
+  "content": "{\"cor\":0,\"dur\":900,\"ended_ts\":1790001500,\"gid\":\"r-20260912-0001\",\"legs\":[{\"s\":0,\"t\":\"0:T20,T20,T20|0:T20,T20,T20|0:T20,T19,D12\"}],\"mode\":\"x01\",\"mp\":{\"double_out\":true,\"start\":501},\"outcome\":\"finished\",\"passes\":[{\"content\":\"ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\",\"created_at\":1789999990,\"id\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"kind\":31210,\"pubkey\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"sig\":\"ba6ac2805ece0608be390e326983bc4956b927c8ad4bf58471ecb5e420fa397eca3d913e2884e4e898e76ecc4c1a62740578430d70fd2d936f745130dc3bfd0b\",\"tags\":[[\"d\",\"40381dcdd129f3b071a298fb1f7eda1f\"],[\"guest\",\"3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5\"],[\"venue\",\"board-a\"],[\"expiration\",\"1790010800\"],[\"scope\",\"play\"],[\"scope\",\"stats:write\"],[\"name\",\"Jöhn\"],[\"nonce\",\"55ccea8c7f0d74168e6feae1f316fa3f\"]]}],\"pl\":[{\"name\":\"Jöhn\",\"pass\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"pk\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"seat\":0}],\"played_ts\":1790000600,\"rig\":\"board-a\",\"rules\":\"ocd-rules-1\",\"v\":1,\"win\":0}",
+  "id": "a4e533254da511cf5f6ef5f3bd07470fdae2839e1f7a801885f942e6c820dce4",
+  "sig": "e916293202d171dfcd4240126d73deb6c93f1d378758614328c9e2f6452909fdf9be47fd6085ee2bb116c5354572992e0a3d7bb9f7feeb2e14cbd8d27b6573a8"
+ },
+ "E": {
+  "kind": 1706,
+  "created_at": 1790001540,
+  "pubkey": "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "v",
+    "1"
+   ],
+   [
+    "run",
+    "r-20260912-0001"
+   ],
+   [
+    "m",
+    "x01"
+   ],
+   [
+    "p",
+    "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1"
+   ],
+   [
+    "e",
+    "8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702"
+   ],
+   [
+    "corrects",
+    "a4e533254da511cf5f6ef5f3bd07470fdae2839e1f7a801885f942e6c820dce4"
+   ]
+  ],
+  "content": "{\"cor\":1,\"dur\":910,\"ended_ts\":1790001510,\"gid\":\"r-20260912-0001\",\"legs\":[{\"s\":0,\"t\":\"0:T20,T20,T20|0:T20,T20,T20|0:T20,T19,D12!\"}],\"mode\":\"x01\",\"mp\":{\"double_out\":true,\"start\":501},\"outcome\":\"finished\",\"passes\":[{\"content\":\"ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\",\"created_at\":1789999990,\"id\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"kind\":31210,\"pubkey\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"sig\":\"ba6ac2805ece0608be390e326983bc4956b927c8ad4bf58471ecb5e420fa397eca3d913e2884e4e898e76ecc4c1a62740578430d70fd2d936f745130dc3bfd0b\",\"tags\":[[\"d\",\"40381dcdd129f3b071a298fb1f7eda1f\"],[\"guest\",\"3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5\"],[\"venue\",\"board-a\"],[\"expiration\",\"1790010800\"],[\"scope\",\"play\"],[\"scope\",\"stats:write\"],[\"name\",\"Jöhn\"],[\"nonce\",\"55ccea8c7f0d74168e6feae1f316fa3f\"]]}],\"pl\":[{\"name\":\"Jöhn\",\"pass\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"pk\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"seat\":0}],\"played_ts\":1790000600,\"rig\":\"board-a\",\"rules\":\"ocd-rules-1\",\"v\":1,\"win\":0}",
+  "id": "d6c4454219e08cd9645e9b9e946dad0d1790f0cf2a152ab6a6ae8580feaa3cba",
+  "sig": "72bc18e54d9ef3ccac996caa46cfb1509b58535f3eb3adc9fdd99ca8fe2321edf6e5cd15f1c0d7bc305b45ecbabb7675b6d2fb6ce8479c173734d6bde62abdf4"
+ },
+ "F": {
+  "kind": 1703,
+  "created_at": 1790004600,
+  "tags": [
+   [
+    "e",
+    "8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702"
+   ],
+   [
+    "venue",
+    "board-a"
+   ]
+  ],
+  "content": "",
+  "pubkey": "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1",
+  "id": "8a0157fba99a729a77686da25eb677014f7f14c49cc43bd2b0c8cf1f37fe9700",
+  "sig": "3c455fd2bc248c7920740d7715d34e14e2c38caa8faadbc753b6a65ede25934e5201e217b808a3211a3e69969da16fe3c6ecc4156ae33eefc4839c4db9f7d4d7"
+ },
+ "G": {
+  "kind": 1716,
+  "created_at": 1790010000,
+  "tags": [
+   [
+    "p",
+    "c7e9230aa24e4f59c65241eaf62cae0aa5f000e13d693959f882427b386d8612"
+   ],
+   [
+    "venue",
+    "board-a"
+   ]
+  ],
+  "content": "",
+  "pubkey": "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "id": "f350d6d9d1d4af144564e749a52282e453f19eb42ede67f42dfcbf27f6d80aff",
+  "sig": "7534ad89750e09c5d5339dd69846af13de383d719793f950371d9f8ecaa5f86d44f06099bed63828abde95494c089486888b13be24b79c4f9ae75b909adf0171"
+ },
+ "H": {
+  "kind": 1701,
+  "created_at": 1790002365,
+  "pubkey": "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "v",
+    "1"
+   ],
+   [
+    "run",
+    "r-a1b2c3d4e5f60718293a4b5c"
+   ],
+   [
+    "m",
+    "match501"
+   ],
+   [
+    "p",
+    "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1"
+   ],
+   [
+    "p",
+    "439b639a7d1129fb8469b7c7cd066c3a3982d36ce4e08957775f9719a40b4fec"
+   ],
+   [
+    "e",
+    "8c6855a73bfd13bc5327489965bd90bd59309a2c99915ef7e93caaf80d983c95"
+   ],
+   [
+    "e",
+    "9e7e498ced6621cbdc29f90b4d282d324d3ef0a450663ddef5af3af82bce2855"
+   ],
+   [
+    "rk",
+    "1"
+   ]
+  ],
+  "content": "{\"cor\":0,\"dur\":360,\"ended_ts\":1790002360,\"gid\":\"r-a1b2c3d4e5f60718293a4b5c\",\"legs\":[{\"s\":0,\"t\":\"0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12\"},{\"s\":1,\"t\":\"1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12\"}],\"mode\":\"match501\",\"mp\":{\"double_out\":true,\"legs_to_win\":2,\"start\":501},\"outcome\":\"finished\",\"passes\":[{\"content\":\"ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\",\"created_at\":1789999990,\"id\":\"8c6855a73bfd13bc5327489965bd90bd59309a2c99915ef7e93caaf80d983c95\",\"kind\":31210,\"pubkey\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"sig\":\"0c1226e4835eaa8c13aea095e6ccfc98a926c01c93310a0ffc8f044cc2abdd41f785a68d7c3ee2a5e9c3529ff1a5da26148f28c889eed252c1eb752ed1957d98\",\"tags\":[[\"d\",\"7a112233445566778899aabbccddeeff\"],[\"guest\",\"3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5\"],[\"venue\",\"board-a\"],[\"length\",\"permanent\"],[\"scope\",\"play\"],[\"scope\",\"stats:write\"],[\"name\",\"Jöhn\"],[\"nonce\",\"99887766554433221100ffeeddccbbaa\"]]},{\"content\":\"ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\",\"created_at\":1789999990,\"id\":\"9e7e498ced6621cbdc29f90b4d282d324d3ef0a450663ddef5af3af82bce2855\",\"kind\":31210,\"pubkey\":\"439b639a7d1129fb8469b7c7cd066c3a3982d36ce4e08957775f9719a40b4fec\",\"sig\":\"d70cff18e497f3654c1120864ab7a729cf8e9fb96e0c551eb781b890d4ba0495fce35a9fa52b62de5d3e0afa5352b38e6b2735813d6dfa76228dae8ca3d0efb8\",\"tags\":[[\"d\",\"11223344556677889900aabbccddeeff\"],[\"guest\",\"79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\"],[\"venue\",\"board-a\"],[\"expiration\",\"1821535990\"],[\"scope\",\"play\"],[\"scope\",\"stats:write\"],[\"name\",\"Host\"],[\"nonce\",\"ffeeddccbbaa00998877665544332211\"]]}],\"pl\":[{\"name\":\"Jöhn\",\"pass\":\"8c6855a73bfd13bc5327489965bd90bd59309a2c99915ef7e93caaf80d983c95\",\"pk\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"seat\":0},{\"name\":\"Host\",\"pass\":\"9e7e498ced6621cbdc29f90b4d282d324d3ef0a450663ddef5af3af82bce2855\",\"pk\":\"439b639a7d1129fb8469b7c7cd066c3a3982d36ce4e08957775f9719a40b4fec\",\"seat\":1}],\"played_ts\":1790002000,\"rig\":\"board-a\",\"rules\":\"ocd-rules-1\",\"v\":1,\"win\":0}",
+  "id": "78699f5b8662b87c82851f61c13b2fe95d8270187fa2646c957e94209eb0c421",
+  "sig": "b29083532118bf86b80ff09e492a510ffb30259721bb1bfd2d73aba07c88eb6206e27f969a2f33f66624759509dc58ca1add06c3b5e165cf7abbac30557661ba"
+ },
+ "I": {
+  "kind": 1701,
+  "created_at": 1700000185,
+  "pubkey": "79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef",
+  "tags": [
+   [
+    "v",
+    "1"
+   ],
+   [
+    "run",
+    "r-102030405060708090a0b0c0"
+   ],
+   [
+    "m",
+    "x01"
+   ],
+   [
+    "p",
+    "c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1"
+   ],
+   [
+    "e",
+    "8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702"
+   ],
+   [
+    "tu",
+    "1"
+   ]
+  ],
+  "content": "{\"cor\":0,\"dur\":180,\"ended_ts\":1700000180,\"gid\":\"r-102030405060708090a0b0c0\",\"legs\":[{\"s\":0,\"t\":\"0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:0,0,0|0:T20,T19,D12\"}],\"mode\":\"x01\",\"mp\":{\"catch_up\":false,\"double_out\":true,\"start\":501},\"outcome\":\"finished\",\"passes\":[{\"content\":\"ocd-consent:v1:79c0929be9bff7a5ee15eced2998dbc64756ee6f22e927fde811d4cdb9653aef\",\"created_at\":1789999990,\"id\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"kind\":31210,\"pubkey\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"sig\":\"ba6ac2805ece0608be390e326983bc4956b927c8ad4bf58471ecb5e420fa397eca3d913e2884e4e898e76ecc4c1a62740578430d70fd2d936f745130dc3bfd0b\",\"tags\":[[\"d\",\"40381dcdd129f3b071a298fb1f7eda1f\"],[\"guest\",\"3ccb79ed16a56839b5e77cac06eca2e6526cb9a3da213a01f0b4e04cbc8aabf5\"],[\"venue\",\"board-a\"],[\"expiration\",\"1790010800\"],[\"scope\",\"play\"],[\"scope\",\"stats:write\"],[\"name\",\"Jöhn\"],[\"nonce\",\"55ccea8c7f0d74168e6feae1f316fa3f\"]]}],\"pl\":[{\"name\":\"Jöhn\",\"pass\":\"8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702\",\"pk\":\"c451f09fd99901a97d30f10d6de863bdcd9c49fcecfa87d6da18804504cdc5a1\",\"seat\":0},{\"anon\":true,\"seat\":1}],\"played_ts\":1700000000,\"rig\":\"board-a\",\"rules\":\"ocd-rules-1\",\"tu\":true,\"v\":1,\"win\":0}",
+  "id": "9aab4b4ebc194bd384e0b822a7a5df8da7bc4010efc1aaafe36340d8a1bfd24b",
+  "sig": "7342e844064beeda10abb51d45e056c93b192d7730adbc35d0679806ef6161049aa616dfe343f577d57c3784b79cbec46dabe8de0a1fff0714710c13e8d81ffb"
+ }
+}

@@ -1,0 +1,20 @@
+{
+  // Typechecks *.test.ts under node's ambient types (node:test, node:assert/strict)
+  // WITHOUT leaking those globals (process, Buffer, require) into the app build —
+  // tsconfig.json sets "types": [] and excludes *.test.ts; this config extends it,
+  // re-includes the test files, and turns Node's types back on for this run only.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  // Test files import their sibling app modules (transport.test.ts imports
+  // transport.ts), so both need to be in this program for that to resolve.
+  "include": ["src/**/*.test.ts", "src/**/*.ts"],
+  // "exclude" is NOT merged with "include" on extend — a child's "include" does not
+  // override the base's "exclude", and "exclude" always wins over "include" for a
+  // matching file. Without this, tsconfig.json's `exclude: ["src/**/*.test.ts"]`
+  // would silently drop every *.test.ts back out of this program (verified: without
+  // this line, --listFiles omits transport.test.ts and a deliberate type error in it
+  // does not fail `npm run check`).
+  "exclude": []
+}

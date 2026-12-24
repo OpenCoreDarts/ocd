@@ -1,0 +1,363 @@
+{
+  "format": 1,
+  "about": "Golden replays for rules ocd-rules-1. Each vector is a finished game, or a seat-check refusal, whose result follows from the rules of darts. This file is append-only: add a vector by appending it and registering its sha256 in FROZEN in trainer/tests/test_rules_vectors.py. Never edit or delete a frozen vector; a rules change bumps the rules id. Grammar and mp-allowlist refusals are ordinary tests, not frozen here.",
+  "vectors": [
+    {
+      "id": "x01-solo-501do-nine-darter",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|0:T20,T20,T20|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": 0, "darts": [9], "remaining": [0], "metric": [9.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-solo-301-straight-out",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 301, "double_out": false},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|0:T20,T19,S4"}],
+      "expect": {"over": true, "win": 0, "darts": [6], "remaining": [0], "metric": [6.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-solo-101-bust-bull-and-miss",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 101, "double_out": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:T20,T20,0|0:25,25,S1|0:50"}],
+      "expect": {"over": true, "win": 0, "darts": [7], "remaining": [0], "metric": [7.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-solo-501do-corrected-finish",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|0:T20,T20,T20|0:T20,T19,D12!"}],
+      "expect": {"over": true, "win": 0, "darts": [9], "remaining": [0], "metric": [9.0], "cor": 1, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-false-seat-0",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:0,0,0|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6], "remaining": [0, 441], "metric": [9.0, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-false-seat-1-starts",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"}],
+      "expect": {"over": true, "win": 1, "darts": [6, 9], "remaining": [381, 0], "metric": [null, 9.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-answer-does-not-finish",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:T20,T20,T20|0:T20,T20,T20|1:T20,T20,T20|0:T20,T19,D12|1:T20,T19,S20"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 9], "remaining": [0, 4], "metric": [9.0, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-answer-cannot-tie",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6], "remaining": [0, 381], "metric": [9.0, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-tie-seat-0-starts",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:T20,T20,T20|0:T20,T20,T20|1:T20,T20,T20|0:T20,T19,D12|1:T20,T19,D12"}],
+      "expect": {"over": true, "win": null, "darts": [9, 9], "remaining": [0, 0], "metric": [9.0, 9.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-tie-seat-1-starts",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 1, "t": "1:T20,T20,T20|0:T20,T20,T20|1:T20,T20,T20|0:T20,T20,T20|1:T20,T19,D12|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": null, "darts": [9, 9], "remaining": [0, 0], "metric": [9.0, 9.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-3p-catch-up-tie-two-finish",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": true},
+      "seats": 3,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:T20,T20,T20|2:S20,S20,S20|0:T20,T20,T20|1:T20,T20,T20|2:S20,S20,S20|0:T20,T19,D12|1:T20,T19,D12"}],
+      "expect": {"over": true, "win": null, "darts": [9, 9, 6], "remaining": [0, 0, 381], "metric": [9.0, 9.0, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-3p-catch-up-false",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": false},
+      "seats": 3,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:0,0,0|2:0,0,0|0:T20,T20,T20|1:0,0,0|2:0,0,0|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6, 6], "remaining": [0, 501, 501], "metric": [9.0, null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-per-seat-start",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": [501, 301], "double_out": true, "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:T20,T20,T20|0:T20,T20,T20|1:T20,T19,D2"}],
+      "expect": {"over": true, "win": 1, "darts": [6, 6], "remaining": [141, 0], "metric": [null, 6.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-per-seat-double-out",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": [true, false], "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:0,0,0|1:T20,T20,T20|0:0,0,0|1:T20,T20,T20|0:0,0,0|1:T20,T20,S1|0:0,0,0|1:S20"}],
+      "expect": {"over": true, "win": 1, "darts": [12, 10], "remaining": [501, 0], "metric": [null, 10.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-first-to-1",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 1},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6], "legs": [1, 0], "remaining": [0, 381], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-2-0-spec-h",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 2},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"}
+      ],
+      "expect": {"over": true, "win": 0, "darts": [18, 15], "legs": [2, 0], "remaining": [0, 321], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-2-1-alternating-decider",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 2},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"},
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"}
+      ],
+      "expect": {"over": true, "win": 0, "darts": [24, 21], "legs": [2, 1], "remaining": [0, 381], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-2-1-non-alternating-decider",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 2},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"}
+      ],
+      "expect": {"over": true, "win": 1, "darts": [21, 24], "legs": [1, 2], "remaining": [381, 0], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-3-2-non-alternating-decider",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 3},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"},
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"}
+      ],
+      "expect": {"over": true, "win": 1, "darts": [36, 39], "legs": [2, 3], "remaining": [381, 0], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-bust-inside-leg",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 101, "double_out": true, "legs_to_win": 1},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,0|1:0,0,0|0:T20,S1,D20"}],
+      "expect": {"over": true, "win": 0, "darts": [6, 3], "legs": [1, 0], "remaining": [0, 101], "metric": [null, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-score-close-while-ahead",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,S20,T19|1:0,0,0|0:T18,T17,T16|1:0,0,0|0:T15,50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6], "points": [20, 0], "closed": [true, false], "metric": [20.0, 0.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-score-close-behind-then-ahead",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 1, "t": "1:T20,T20,S1|0:T20,T19,T18|1:0,0,0|0:T17,T16,T15|1:0,0,0|0:50,25,0|1:0,0,0|0:T19,S19"}],
+      "expect": {"over": true, "win": 0, "darts": [11, 12], "points": [76, 60], "closed": [true, false], "metric": [76.0, 60.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-noscore-2p",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "noscore", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T19,T18|1:0,0,0|0:T17,T16,T15|1:0,0,0|0:50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [8, 6], "points": [0, 0], "closed": [true, false], "metric": [8.0, 6.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-cutthroat-2p",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "cutthroat", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T20,T19|1:0,0,0|0:T18,T17,T16|1:0,0,0|0:T15,50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [9, 6], "points": [0, 60], "closed": [true, false], "metric": [0.0, 60.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-cutthroat-3p",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "cutthroat", "targets_mode": "standard"},
+      "seats": 3,
+      "legs": [{"s": 0, "t": "0:T20,T20,0|1:0,0,0|2:0,0,0|0:T19,T18,T17|1:0,0,0|2:0,0,0|0:T16,T15,50|1:0,0,0|2:0,0,0|0:25"}],
+      "expect": {"over": true, "win": 0, "darts": [10, 9, 9], "points": [0, 60, 60], "closed": [true, false, false], "metric": [0.0, 60.0, 60.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-random-pinned",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "random", "targets": [14, 13, 12, 11, 10, 9, "Bull"]},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T14,T13,T12|1:T20,T20,T20|0:T11,T10,T9|1:0,0,0|0:50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [8, 6], "points": [0, 0], "closed": [true, false], "metric": [0.0, 0.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-hidden-pinned",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "hidden", "targets": [14, 13, 12, 11, 10, 9, "Bull"]},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T14,T13,T12|1:T20,T20,T20|0:T11,T10,T9|1:0,0,0|0:50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [8, 6], "points": [0, 0], "closed": [true, false], "metric": [0.0, 0.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-score-4p",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "standard"},
+      "seats": 4,
+      "legs": [{"s": 0, "t": "0:T20,T19,T18|1:0,0,0|2:0,0,0|3:0,0,0|0:T17,T16,T15|1:0,0,0|2:0,0,0|3:0,0,0|0:50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [8, 6, 6, 6], "points": [0, 0, 0, 0], "closed": [true, false, false, false], "metric": [0.0, 0.0, 0.0, 0.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-forged-leg-starter",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 2},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 0, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"}
+      ],
+      "expect": {"error": "seat_mismatch"}
+    },
+    {
+      "id": "x01-forged-visit-seat",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "1:T20,T20,T20"}],
+      "expect": {"error": "seat_mismatch"}
+    },
+    {
+      "id": "match501-forged-decider-starter",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 501, "double_out": true, "legs_to_win": 2},
+      "seats": 2,
+      "legs": [
+        {"s": 0, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"},
+        {"s": 1, "t": "1:T20,T20,T20|0:S20,S20,S20|1:T20,T20,T20|0:S20,S20,S20|1:T20,T19,D12"},
+        {"s": 1, "t": "0:T20,T20,T20|1:S20,S20,S20|0:T20,T20,T20|1:S20,S20,S20|0:T20,T19,D12"}
+      ],
+      "expect": {"error": "seat_mismatch"}
+    },
+    {
+      "id": "x01-solo-unfinished",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:T20,T20,T20"}],
+      "expect": {"error": "replay_mismatch"}
+    },
+    {
+      "id": "cricket-cutthroat-2p-level-close",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "cutthroat", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:T20,T19,T18|1:0,0,0|0:T17,T16,T15|1:0,0,0|0:50,25"}],
+      "expect": {"over": true, "win": 0, "darts": [8, 6], "points": [0, 0], "closed": [true, false], "metric": [0.0, 0.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-cutthroat-3p-level-close",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "cutthroat", "targets_mode": "standard"},
+      "seats": 3,
+      "legs": [{"s": 1, "t": "1:T20,T20,0|2:0,0,0|0:T15,T15,S15|1:0,0,0|2:0,0,0|0:T20,T19,T18|1:0,0,0|2:0,0,0|0:T17,T16,50|1:0,0,0|2:0,0,0|0:25"}],
+      "expect": {"over": true, "win": 0, "darts": [10, 12, 12], "points": [60, 60, 120], "closed": [true, false, false], "metric": [60.0, 60.0, 120.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "cricket-score-closes-level-not-zero",
+      "rules": "ocd-rules-1",
+      "mode": "cricket",
+      "mp": {"variant": "score", "targets_mode": "standard"},
+      "seats": 2,
+      "legs": [{"s": 1, "t": "1:S20,D20,D20|0:T19,T18,T17|1:0,0,0|0:T16,T15,S15|1:0,0,0|0:50,25,25|1:0,0,0|0:T20"}],
+      "expect": {"over": true, "win": 0, "darts": [10, 12], "points": [40, 40], "closed": [true, false], "metric": [40.0, 40.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-answer-wins-on-fewer-darts",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 201, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:S20,S20,S20|1:T20,T20,T20|0:T20,T19,D12|1:S1,D10"}],
+      "expect": {"over": true, "win": 1, "darts": [6, 5], "remaining": [0, 0], "metric": [6.0, 5.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-catch-up-seat-1-starts-answer-wins-on-fewer-darts",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 201, "double_out": true, "catch_up": true},
+      "seats": 2,
+      "legs": [{"s": 1, "t": "1:S20,S20,S20|0:T20,T20,T20|1:T20,T19,D12|0:S1,D10"}],
+      "expect": {"over": true, "win": 0, "darts": [5, 6], "remaining": [0, 0], "metric": [5.0, 6.0], "cor": 0, "after_end": 0}
+    }
+  ]
+}

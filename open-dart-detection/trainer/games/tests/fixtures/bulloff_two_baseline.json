@@ -1,0 +1,541 @@
+{
+ "official_inner_vs_outer": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 0,
+      "reason": "thrown",
+      "winner": "ann",
+      "rounds": 1
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 0,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": 0,
+    "winner": "ann",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ],
+ "official_tie_reverses": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1,
+     0
+    ],
+    "remaining_in_round": 2,
+    "is_over": false,
+    "rethrow_reason": "both darts are the outer bull — throw again, bob first",
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 2
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 0,
+    "current_player": "ann",
+    "batch_seats": [
+     0
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": "both darts are the outer bull — throw again, bob first",
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 1,
+      "reason": "thrown",
+      "winner": "bob",
+      "rounds": 2
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 1,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": 1,
+    "winner": "bob",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ],
+ "nearest_exact": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 0,
+    "current_player": "ann",
+    "batch_seats": [
+     0
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_nearest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 1,
+      "reason": "thrown",
+      "winner": "bob",
+      "rounds": 1
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_nearest",
+    "winner_idx": 1,
+    "winner": "bob",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ],
+ "nearest_tie": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_nearest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1,
+     0
+    ],
+    "remaining_in_round": 2,
+    "is_over": false,
+    "rethrow_reason": "both darts are exactly the same distance from the bull — throw again, bob first",
+    "mode": "bulloff_nearest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 2
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 0,
+    "current_player": "ann",
+    "batch_seats": [
+     0
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": "both darts are exactly the same distance from the bull — throw again, bob first",
+    "mode": "bulloff_nearest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 1,
+      "reason": "thrown",
+      "winner": "bob",
+      "rounds": 2
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 1,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_nearest",
+    "winner_idx": 1,
+    "winner": "bob",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ],
+ "closest_band": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_closest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1,
+     0
+    ],
+    "remaining_in_round": 2,
+    "is_over": false,
+    "rethrow_reason": "the darts are too close to call (10 mm and 14 mm) — throw again, bob first",
+    "mode": "bulloff_closest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 2
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 0,
+    "current_player": "ann",
+    "batch_seats": [
+     0
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": "the darts are too close to call (10 mm and 14 mm) — throw again, bob first",
+    "mode": "bulloff_closest",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 1,
+      "reason": "thrown",
+      "winner": "bob",
+      "rounds": 2
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 2,
+    "current": 1,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_closest",
+    "winner_idx": 1,
+    "winner": "bob",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ],
+ "bounce_then": [
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 0,
+    "current_player": "ann",
+    "batch_seats": [
+     0,
+     1
+    ],
+    "remaining_in_round": 2,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 2
+  },
+  {
+   "events": [],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 1,
+    "current_player": "bob",
+    "batch_seats": [
+     1
+    ],
+    "remaining_in_round": 1,
+    "is_over": false,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": null,
+    "winner": null,
+    "reason": null
+   },
+   "dpv": 1
+  },
+  {
+   "events": [
+    [
+     "game_over",
+     {
+      "winner_idx": 0,
+      "reason": "thrown",
+      "winner": "ann",
+      "rounds": 1
+     }
+    ]
+   ],
+   "state": {
+    "game": "bulloff",
+    "opening_phase": true,
+    "players": [
+     "ann",
+     "bob"
+    ],
+    "round": 1,
+    "current": 0,
+    "current_player": null,
+    "batch_seats": [],
+    "remaining_in_round": 0,
+    "is_over": true,
+    "rethrow_reason": null,
+    "mode": "bulloff_official",
+    "winner_idx": 0,
+    "winner": "ann",
+    "reason": "thrown"
+   },
+   "dpv": 1
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+# Every text file is stored and checked out with LF. A CRLF checkout breaks shebangs.
+* text=auto eol=lf
+
+# Third-party code stays byte-for-byte as shipped.
+**/vendor/** -text
+
+# Binary files: never touch their bytes, never diff them as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.onnx binary
+*.npz binary
+*.npy binary
+*.pt binary
+*.pth binary
+*.sqlite binary
+*.db binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.wav binary
+*.ogg binary
+*.mp4 binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.keystore binary
+*.jks binary
+*.deb binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.xz binary
+*.so binary
+

@@ -1,0 +1,2126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* inside a tablet app (the OCD Board app, the dart-room app: their user agent says so) the app's
+   ☰ lies over the top-left corner, so nothing of the page may sit there. Marked
+   before the first paint, so no title ever shows under it.*/
+if(/\b(OCDBoard|DartRoomApp)\//.test(navigator.userAgent||''))document.documentElement.classList.add('in-app')</script>
+<script>/* a viewer (?viewer=1, app/viewer.ts) never shows the start menu, not even while it loads. The
+   hosted page has no viewer.*/
+if(!document.documentElement.dataset.hosted&&new URLSearchParams(location.search).get('viewer')==='1')document.documentElement.dataset.viewer='on'</script>
+<script>/* theme must be on <html> before first paint — default Open Core Darts; a saved choice stays*/
+try{var _t=localStorage.getItem('dt_theme');document.documentElement.dataset.theme=(_t==='ocd'||_t==='dart-room'||_t==='light'||_t==='dark'||_t==='amber')?_t:'ocd'}catch(e){document.documentElement.dataset.theme='ocd'}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Open Core Darts (OCD)</title>
+<!-- App-like launch. A full installable PWA needs a secure context (HTTPS or localhost). A board served over plain HTTP on a LAN address does not get one. What does work over HTTP: the in-page fullscreen button (Fullscreen API, gesture-gated) on Android and desktop, and iOS Add to Home Screen via the apple- meta below. The manifest is harmless and applies if the page is ever served over HTTPS. -->
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OCD">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230d1117'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23f97316' stroke-width='12'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%23f97316'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230d1117'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23f97316' stroke-width='12'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%23f97316'/%3E%3C/svg%3E">
+<!-- inner SVG uses %27 (single quotes): after the browser percent-decodes the data URI they become
+     ' which is valid inside a JSON string AND valid SVG. %22 would decode to " and break the JSON.-->
+<link rel="manifest" href='data:application/manifest+json,{"name":"Open Core Darts (OCD)","short_name":"OCD","display":"standalone","background_color":"%230d1117","theme_color":"%230d1117","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 fill=%27%230d1117%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2722%27 fill=%27none%27 stroke=%27%23f97316%27 stroke-width=%2712%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%278%27 fill=%27%23f97316%27/%3E%3C/svg%3E","sizes":"any","type":"image/svg+xml"}]}'>
+<!-- Tailwind is compiled ahead of time and linked, not loaded from a CDN. The CDN rebuilds styles on every DOM change and needs a network just to paint. Regenerate after adding or changing a Tailwind class (full literals only; the scanner cannot see concatenated names):
+       npx -y tailwindcss@3.4.17 -i tw-in.css -o tw-out.css --minify \
+         --content trainer/static/index.html   # tw-in.css = the three @tailwind directives -->
+<link rel="stylesheet" href="/styles/fonts.css">
+<link rel="stylesheet" href="/styles/theme.css">
+<link rel="stylesheet" href="/styles/tailwind.css">
+<link rel="stylesheet" href="/styles/custom.css">
+
+<style>
+html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:rgb(var(--c-ink));font-family:var(--font-body);overflow:hidden}
+/* Board: no OS long-press "Save image" / callout on the raster or SVG.*/
+#board-scroll,#board-svg,#board-baked{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+/* display was an INLINE style — inline beats every class, so `hidden` could never
+   hide the board. Same rule as the rest: see the header of styles/custom.css.*/
+#board-svg:not(.hidden){display:block}
+#board-svg{touch-action:none}
+#board-scroll{scrollbar-width:none;overscroll-behavior:none}
+#board-scroll::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body class="h-full overflow-hidden">
+<!-- Fullscreen toggle. Works over plain HTTP (Fullscreen API needs a gesture, not a secure context).
+     Hidden when the API is unavailable (iOS iPhone Safari), when already launched standalone
+     (installed to home screen) — in those cases the OS/home-screen path is the fullscreen route —
+     and wherever the page already has the whole screen without having asked for it: the OCD
+     Board tablet app, a kiosk browser, F11. That is MEASURED (viewport == screen), so it holds
+     in a shell that does not say who it is; the app's user agent is the second net.
+     The icon is corners pointing OUT (go fullscreen) or IN (leave it) — never a ✕, which read
+     as "close whatever is open" when a pane was up.-->
+<button id="fs-toggle" data-tip-title="Fullscreen" data-tip="Enter or leave the fullscreen view." title="Fullscreen" aria-label="Toggle fullscreen"
+        class="fixed top-2 left-2 z-[60] w-14 h-14 rounded-theme bg-black/50 ring-1 ring-white/15 active:bg-black/70 text-ink-bright text-2xl leading-none flex items-center justify-center select-none"></button>
+<!-- OCD top-level view switch. Presentation only — never a server call. Owned by app/views.ts.-->
+<!-- Top-right so it never sits over the game screen's center-top controls (a center bar
+     intercepted #show-lb / settings clicks). z-[15] is load-bearing:
+     ABOVE the home screens (#start / #play-root / #tournaments-root, z-10) so it is clickable
+     there, BELOW every overlay pane (lb z-20, guide z-30, cameras…) so their top-right ✕
+     buttons win by stacking order — at z-[55] this bar swallowed lb-close/guide-x clicks (3 tests).
+     Hidden entirely on hosted sessions (isHostedSession).-->
+<div id="ocd-view-bar" class="fixed top-2 right-2 z-[15] flex items-center gap-1.5 rounded-theme bg-black/60 ring-1 ring-white/15 px-1.5 py-1 select-none">
+  <span class="font-extrabold text-accent-text text-xs tracking-wide px-1">OCD</span>
+  <div class="flex rounded-theme overflow-hidden ring-1 ring-white/10">
+    <button id="view-trainer" type="button" class="px-2.5 py-1 text-xs font-bold bg-accent text-accent-contrast">Trainer</button>
+    <button id="view-play" type="button" class="px-2.5 py-1 text-xs font-bold bg-surface-2 text-ink">Play</button>
+    <button id="view-tournaments" type="button" class="px-2.5 py-1 text-xs font-bold bg-surface-2 text-ink">Tournaments</button>
+  </div>
+</div>
+<!-- The client has stopped hearing from the rig. This is NOT cosmetic: a
+     silent client also means the BOARD has stopped scoring (GET /poll drives the pipeline),
+     so every dart thrown while this shows is lost.-->
+<div id="offline-banner" class="hidden fixed top-0 inset-x-0 z-50 bg-danger text-danger-contrast text-center py-2 text-sm font-bold">
+  ⚠ not talking to the board — reconnecting…
+</div>
+<!-- Observe-only: every camera sat under ~20 fps for the persist window. Not a restart.-->
+<div id="low-global-banner" class="hidden fixed top-0 inset-x-0 z-40 bg-danger text-danger-contrast text-center py-2 text-sm font-bold">
+  ⚠ all cameras running slow — detection may lag
+</div>
+<!-- v9: trainer restarted under this tab (daily beta). Mid-game we must not
+     auto-reload (that ate a dart today); tap when ready. Tokens, not palette.-->
+<div id="stale-tab-banner" class="hidden fixed top-0 inset-x-0 z-50 bg-accent text-accent-contrast text-center py-2 text-sm font-bold cursor-pointer" role="button">
+  Updated — tap to reload
+</div>
+<!-- While the board's own microphone is open. Every screen, not only Feedback. -->
+<div id="mic-recording" class="mic-recording hidden" role="status" aria-live="assertive">Recording</div>
+<!-- A viewer (?viewer=1) with no game and no result to show. No names, no menu.-->
+<div id="viewer-wait"><svg class="viewer-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-trainer"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-trainer)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg>
+  <p>Waiting for the next game</p>
+</div>
+<!-- start screen: pick a game + enter name.
+     The container must NOT use justify-center: with overflow-auto, content taller than the screen
+     overflows BOTH ends and the top overflow is unreachable — the scroll range begins at the content
+     box, so everything above it is clipped and cannot be scrolled to. On a tablet that meant the name
+     field was half-visible in portrait and the top two game modes were entirely unreachable in
+     landscape. `m-auto` on the inner wrapper centres it when it fits and collapses to 0 when it
+     doesn't, so the list always scrolls from the very top.-->
+<!-- HOME. Painted by panes/home.ts from
+     lib/home_model. Ids that other panes wire stay: user-chip, show-guide, resume-card/-go/-discard,
+     modes, show-lb, show-stats, calib-start, start-settings, msg-start (the last five live in
+     #home-bar, the floating bottom bar shared with Play and Tournaments).
+     Green FILL = a game in progress (Resume); "Play again" is a tile with a green KEY.-->
+<div id="start" class="fixed inset-0 z-10 bg-app overflow-y-auto overscroll-contain">
+ <!-- on the shell's edge like every screen; two columns on a landscape tablet-->
+ <div id="home" class="home-shell home-bar-room flex flex-col gap-4 pt-20">
+  <h1 class="home-title"><span class="home-sr">OCD </span><svg class="home-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-trainer"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-trainer)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg><svg class="home-bull" viewBox="0 0 720 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/></svg><span class="home-view">Trainer</span></h1>
+  <div class="home-who flex items-center gap-3 flex-wrap">
+    <input id="name" type="hidden">
+    <button id="user-chip" type="button" class="min-h-[3rem] px-4 rounded-theme bg-surface-2 border border-line text-base font-bold text-ink-bright flex items-center gap-2"><span id="user-chip-name">pick a player</span><span id="user-chip-mark" class="text-sm font-normal text-ink-muted"></span><span id="user-chip-stats" class="user-chip-stats hidden text-xs font-semibold px-2 py-0.5 rounded-theme">Stats off</span><span aria-hidden="true" class="text-ink-muted">▾</span></button>
+    <div id="home-who-line" class="text-sm text-ink-muted"></div>
+    <!-- Camera standby: only when the cameras are off, starting or did not start-->
+    <button id="home-cameras" type="button" class="hidden text-sm text-ink-muted underline disabled:no-underline"></button>
+  </div>
+
+  <section id="home-quick" aria-label="Quick start" class="home-quick">
+    <!-- a game in progress: the only filled green card-->
+    <div id="resume-card" class="hidden home-resume">
+      <button id="resume-go" type="button" class="home-qtile home-go">
+        <span class="text-xs font-bold tracking-widest uppercase">● game in progress</span>
+        <span class="text-base font-extrabold"><i data-icon="play"></i> Resume</span>
+        <span id="resume-label" class="text-sm opacity-90"></span>
+        <span class="text-xs opacity-80">continues from the last confirmed visit</span>
+      </button>
+      <button id="resume-discard" type="button" class="home-discard">Discard this game</button>
+    </div>
+    <!-- the last game, offered again-->
+    <div id="home-again" class="hidden home-qtile">
+      <span id="home-again-title" class="text-base font-bold text-ink-bright"></span>
+      <span id="home-again-sub" class="text-sm text-ink-muted"></span>
+      <span id="home-again-past" class="text-sm text-ink-muted"></span>
+      <button id="home-again-go" type="button" class="home-key"><i data-icon="play"></i> Play again</button>
+    </div>
+    <!-- a board nobody has played on yet-->
+    <div id="home-firstrun" class="hidden home-ready">
+      <div class="text-base font-bold text-ink-bright">Get this board ready</div>
+      <div class="text-sm text-ink-muted">Train the machine that trains you.</div>
+      <button id="show-guide" type="button" class="home-step"><i data-icon="book"></i> How to train<span class="block text-xs font-normal opacity-90">2 minutes — what makes your throws count</span></button>
+    </div>
+    <div id="home-recents" class="contents"></div>
+  </section>
+
+  <div class="home-main">
+  <div id="modes" class="flex flex-col gap-4"></div>
+  <a href="/modes" class="min-h-[3rem] inline-flex items-center text-sm text-accent-text underline self-start">All game modes — the rules on one page</a>
+  </div>
+
+ </div>
+</div>
+
+<!-- Play view — lineup + game shelf (panes/play.ts). show/hide owned by app/views.ts.-->
+<div id="play-root" class="fixed inset-0 z-10 bg-app hidden flex-col overflow-hidden pt-14">
+  <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+    <div class="home-shell home-col home-bar-room flex flex-col gap-4 pt-6">
+      <h1 class="home-title"><span class="home-sr">OCD </span><svg class="home-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-play"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-play)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg><svg class="home-bull" viewBox="0 0 720 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/></svg><span class="home-view">Play</span></h1>
+      <div id="play-msg" class="text-sm min-h-[1.25rem] text-accent-text" aria-live="polite"></div>
+      <!-- the Resume card (#resume-card) moves here while Play is shown — one card, two homes
+           (panes/start.ts placeResumeCard)-->
+      <div id="play-resume-slot"></div>
+
+      <!-- A. Active lineup-->
+      <section class="play-card flex flex-col gap-2 rounded-theme bg-surface-1 p-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h2 class="text-base font-bold text-ink-bright">Who’s playing?</h2>
+          <div id="play-order-btns" class="hidden flex flex-wrap gap-1">
+            <button id="play-rotate" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="rotate"></i> Rotate</button>
+            <button id="play-shuffle" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="shuffle"></i> Shuffle</button>
+            <button id="play-clear" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold">Clear</button>
+          </div>
+        </div>
+        <!-- 4 checked → FFA | 2v2 Teams; painted by panes/play.ts-->
+        <div id="play-teams" class="hidden flex flex-col gap-2"></div>
+        <div id="play-lineup" class="roster-grid roster-grid-play flex flex-col gap-2"></div>
+        <div class="flex gap-2 items-center mt-1">
+          <input id="play-add" class="flex-1 px-3 py-2 rounded-theme bg-surface-2" placeholder="Add player…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <button id="play-add-go" type="button" class="px-4 py-2 rounded-theme bg-surface-3 font-bold shrink-0">Add</button>
+          <button id="play-guest-go" type="button" class="px-3 py-2 rounded-theme bg-info-active text-sm font-bold shrink-0 text-info-contrast">Guest pass (QR)</button>
+        </div>
+      </section>
+
+      <!-- B. Primary shelf-->
+      <section class="flex flex-col gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">Games</h2>
+        <!-- the one "why" for the games, at their top (the others say it only when it differs)-->
+        <p id="play-shelf-primary-why" class="play-shelf-why hidden text-xs text-ink-muted"></p>
+        <div id="play-shelf-primary" class="play-shelf grid gap-2"></div>
+        <button id="play-more-toggle" type="button" class="text-sm text-ink-muted font-bold self-start px-1 py-2" aria-expanded="false">More games…</button>
+        <div id="play-more-wrap" class="hidden flex flex-col gap-2">
+          <div id="play-shelf-more" class="play-shelf grid gap-2"></div>
+          <p id="play-shelf-more-why" class="play-shelf-why hidden text-xs text-ink-muted"></p>
+        </div>
+      </section>
+
+      <!-- C. Party games — Play-only; HIDDEN from Trainer home-->
+      <section class="flex flex-col gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">Party</h2>
+        <div id="play-shelf-party" class="play-shelf grid gap-2"></div>
+        <p id="play-shelf-party-why" class="play-shelf-why hidden text-xs text-ink-muted"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Play compact game-options sheet (no player slots).-->
+<div id="play-opts-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head">
+      <h2 id="play-opts-title" class="su-title">Game options</h2>
+      <button id="play-opts-cancel" type="button" class="su-icon" title="Close" aria-label="Close">✕</button>
+    </div>
+    <!-- the setup screen's shape: the options on the shell's edge, the bar right under them-->
+    <div class="pg-body flex flex-col gap-4">
+      <div id="play-opts-body" class="pg-narrow flex flex-col gap-4"></div>
+      <div class="su-bar pg-narrow">
+        <button id="play-opts-cancel-bar" type="button" class="su-cancel">Cancel</button>
+        <button id="play-opts-start" type="button" class="su-start"><i data-icon="play"></i> Start</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tournaments view — full-screen top-level pane.-->
+<div id="tournaments-root" class="fixed inset-0 z-10 bg-app hidden flex-col overflow-hidden pt-14">
+  <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+    <div class="home-shell home-col home-bar-room flex flex-col gap-4 pt-6">
+      <div class="flex items-center justify-between gap-2">
+        <h1 class="home-title"><span class="home-sr">OCD </span><svg class="home-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-tournaments"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-tournaments)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg><svg class="home-bull" viewBox="0 0 720 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/></svg><span class="home-view">Tournaments</span></h1>
+        <button id="t-new-btn" type="button" class="px-4 py-2 rounded-theme bg-tournament active:bg-tournament-active font-bold text-sm text-tournament-contrast">+ New</button>
+      </div>
+      <div id="t-msg" class="text-accent-text text-sm min-h-[1.25rem]"></div>
+
+      <!-- LIST-->
+      <section id="t-screen-list" class="flex flex-col gap-3">
+        <div id="t-list" class="flex flex-col gap-2"></div>
+        <div id="t-list-empty" class="hidden text-center text-ink-faint text-sm py-8">no tournaments yet — tap + New</div>
+      </section>
+
+      <!-- CREATE-->
+      <section id="t-screen-create" class="hidden flex-col gap-3">
+        <h2 class="text-base font-bold">New tournament</h2>
+        <label class="text-sm text-ink-muted">Name
+          <input id="t-create-name" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2" placeholder="Thursday night" autocomplete="off">
+        </label>
+        <label class="text-sm text-ink-muted">Format
+          <select id="t-create-format" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
+            <option value="single_elim">Single elimination</option>
+            <option value="round_robin">Round robin</option>
+            <option value="double_elim">Double elimination</option>
+          </select>
+        </label>
+        <label class="text-sm text-ink-muted">Match length
+          <select id="t-create-bestof" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
+            <option value="1">Best of 1</option>
+            <option value="3" selected>Best of 3</option>
+            <option value="5">Best of 5</option>
+            <option value="7">Best of 7</option>
+          </select>
+        </label>
+        <label class="text-sm text-ink-muted">Final (optional longer)
+          <select id="t-create-final" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
+            <option value="">Same as above</option>
+            <option value="1">Best of 1</option>
+            <option value="3">Best of 3</option>
+            <option value="5">Best of 5</option>
+            <option value="7">Best of 7</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 text-sm text-ink-bright">
+          <input id="t-create-ranked" type="checkbox" checked class="w-5 h-5 rounded-theme">
+          Ranked when eligible (first-to-2+, both claimed)
+        </label>
+        <label class="block text-sm text-ink-muted">Match start
+          <select id="t-create-starter" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
+            <option value="off">first player starts</option>
+            <option value="random">random</option>
+            <option value="bulloff_nearest" selected>bull-off — nearest dart</option>
+            <option value="bulloff_official">bull-off — official (zones)</option>
+          </select>
+        </label>
+        <!-- a screen with an action: Cancel, left of it -->
+        <div class="flex gap-2">
+          <button id="t-create-cancel" type="button" class="px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
+          <button id="t-create-go" type="button" class="flex-1 py-3 rounded-theme bg-tournament active:bg-tournament-active font-bold text-tournament-contrast">Create</button>
+        </div>
+      </section>
+
+      <!-- DETAIL (entrants / draw / bracket)-->
+      <section id="t-screen-detail" class="hidden flex-col gap-3">
+        <!-- one step back: the draw order → Entrants, otherwise → the list-->
+        <button id="t-detail-back" type="button" class="text-sm text-info-text self-start">← Back</button>
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 id="t-detail-name" class="text-base font-bold">Tournament</h2>
+            <div id="t-detail-meta" class="text-xs text-ink-muted mt-0.5"></div>
+          </div>
+          <div class="relative">
+            <button id="t-detail-menu" type="button" class="w-10 h-10 rounded-theme bg-surface-2 text-lg" title="More">⋯</button>
+            <div id="t-detail-menu-pop" class="hidden absolute right-0 top-11 z-10 w-52 rounded-theme bg-surface-1 ring-1 ring-white/15 shadow-xl overflow-hidden">
+              <button id="t-menu-void" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text">Void live match…</button>
+              <button id="t-menu-retire" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-warn-text">Retire entrant…</button>
+              <button id="t-menu-cancel" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text border-t border-white/10">Delete tournament…</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- retire: a list to tap, never a browser prompt() — the board app shows none -->
+        <div id="t-retire-pick" class="hidden flex-col gap-2 rounded-theme bg-surface-2 ring-1 ring-warn-text/40 p-3">
+          <div class="text-sm font-semibold text-warn-text">Retire which player? Their remaining matches become walkovers.</div>
+          <div id="t-retire-list" class="flex flex-wrap gap-2"></div>
+          <button id="t-retire-cancel" type="button" class="self-start px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-1 font-bold text-sm">Cancel</button>
+        </div>
+
+        <!-- entrants (pre-draw)-->
+        <div id="t-entrants-block" class="hidden flex-col gap-2">
+          <h3 class="text-sm font-semibold text-ink">Entrants</h3>
+          <div id="t-entrants" class="flex flex-col gap-1.5"></div>
+          <div class="flex gap-2">
+            <input id="t-entrant-name" class="flex-1 px-3 py-2 rounded-theme bg-surface-2" placeholder="add name (3+ letters)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <button id="t-entrant-add" type="button" class="px-4 py-2 rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold">Add</button>
+          </div>
+          <!-- the board's players, one tap each: a datalist shows nothing on the tablet-->
+          <div id="t-roster" class="su-roster hidden"></div>
+          <button id="t-goto-draw" type="button" class="w-full py-3 rounded-theme bg-info active:bg-info-active font-bold mt-1 text-info-contrast">Set draw order →</button>
+        </div>
+
+        <!-- draw order-->
+        <div id="t-draw-block" class="hidden flex-col gap-2">
+          <h3 class="text-sm font-semibold text-ink">Draw order</h3>
+          <p class="text-xs text-ink-faint">First listed = seed 1; byes go to the top seeds. Shuffle or reorder, then confirm.</p>
+          <div id="t-draw-order" class="flex flex-col gap-1.5"></div>
+          <div class="flex gap-2">
+            <button id="t-draw-shuffle" type="button" class="flex-1 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Shuffle</button>
+            <button id="t-draw-confirm" type="button" class="flex-1 py-2.5 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Confirm draw</button>
+          </div>
+        </div>
+
+        <!-- bracket / table (post-draw)-->
+        <div id="t-bracket-block" class="hidden flex-col gap-3">
+          <div id="t-next-up" class="hidden rounded-theme bg-ok-soft ring-1 ring-ok-text/40 p-3 text-center">
+            <div class="text-xs text-ok-text/80 mb-1">Next up</div>
+            <div id="t-next-label" class="text-base font-bold text-ok-contrast"></div>
+            <button id="t-start-match" type="button" class="mt-2 w-full py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start match</button>
+          </div>
+          <div id="t-in-flight" class="hidden rounded-theme bg-warn-soft ring-1 ring-warn-text/40 p-3 text-center">
+            <div class="text-sm text-warn-text font-semibold mb-2">Match in flight</div>
+            <div id="t-in-flight-label" class="text-base font-bold text-warn-text mb-2"></div>
+            <button id="t-resume-match" type="button" class="w-full py-3 rounded-theme bg-warn active:bg-warn-active font-bold text-warn-contrast">Resume match</button>
+          </div>
+          <div id="t-bracket" class="flex flex-col gap-2"></div>
+          <div id="t-standings" class="flex flex-col gap-1"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- The start screen's floating bottom bar: ONE bar for Trainer,
+     Play and Tournaments — the same five keys in the same place, on the shell's edges, with the
+     home's status line in it. z-[15] like #ocd-view-bar: above the three homes (z-10), below every
+     pane, so a pane's own bar always wins. Shown by app/views.ts updateHomeBar: the home views only
+     (never a game, setup, a full-screen pane, a tournament's own step, or the hosted page).-->
+<div id="home-bar" class="hidden fixed inset-x-0 bottom-0 z-[15]">
+ <div class="home-shell home-bar-in">
+  <div id="msg-start" class="home-bar-msg text-accent-text text-sm" aria-live="polite"></div>
+  <nav class="home-keys" aria-label="More">
+    <button id="show-lb" data-tip-title="Leaderboards" data-tip="Top scores on this board and online." type="button" class="home-bkey"><i data-icon="trophy"></i><span>Leaderboards</span></button>
+    <button id="show-stats" data-tip-title="Stats" data-tip="Your averages, trends and past games." type="button" class="home-bkey"><i data-icon="chart"></i><span>Stats</span></button>
+    <!-- look-first: with a calibration it opens the cameras, it does not re-solve-->
+    <button id="calib-start" data-tip-title="Calibrate" data-tip="Looks at the cameras first; recalibrate from there if needed." type="button" class="home-bkey" title="Calibrate — looks at the cameras first if already calibrated" aria-label="Calibrate — looks at the cameras first if already calibrated"><i data-icon="target"></i><span>Calibrate</span><small>cameras first</small></button>
+    <button id="start-settings" data-tip-title="Settings" data-tip="Caller, theme, players and board options." type="button" class="home-bkey"><i data-icon="settings"></i><span>Settings</span></button>
+    <a href="/changelog" class="home-bkey" data-tip-title="What's new" data-tip="What changed in each version of the trainer."><i data-icon="sparkles"></i><span>What's new</span></a>
+  </nav>
+ </div>
+</div>
+
+<!-- Hosted-only wait/error surface (__DT_RELAY__ path). #start (above, z-10) is an OPAQUE
+     fixed inset-0 overlay dismissed only by boot() — and boot() by design never runs when
+     relayBoot() fails to seat this tab to a board (main.ts's startCore() is gated on it).
+     Without this, every seat failure renders a blank start picker with the real message
+     buried under it in #msg (inside #controls, under #start) — unreadable. This sits ABOVE
+     #start (z-20). The hub build paints it visible on first load ("Starting your match…")
+     so /board never flashes the LAN picker; LAN keeps it hidden. Also reused for a
+     live-lane drop after boot: the relay's Disconnected is terminal (relay_transport.ts then)
+     answers every read with a 409 forever), so a hard error is deliberately NOT auto-dismissed —
+     nothing here promises a reconnect the app cannot deliver.-->
+<div id="relay-error" class="hidden fixed inset-0 z-20 bg-app items-center justify-center p-6 text-center">
+  <div class="flex flex-col items-center gap-4 max-w-sm w-full">
+    <div id="relay-error-msg" class="text-danger-text text-base font-semibold leading-relaxed"></div>
+    <div class="flex flex-col gap-2 w-full">
+      <button id="relay-error-retry" type="button" class="hidden w-full py-3 rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold">Try again</button>
+      <a id="relay-error-claim" href="/my-rooms" class="hidden w-full py-3 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold text-center no-underline">Claim seat 2 in the room</a>
+      <a id="relay-error-back" href="/my-rooms" class="w-full py-3 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-center no-underline text-ink">Back to room</a>
+      <button id="relay-error-void" type="button" class="hidden w-full py-3 rounded-theme bg-danger active:bg-danger-active font-bold text-danger-contrast">End match</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hosted last-visit still (178 mm board warp). Hidden on LAN. A SIDE CARD in the board's
+     top-right corner, never a full-screen layer: it arrives exactly when the viewer's own turn
+     starts, and the old overlay sat on their turn line, score and slots for 8 s.
+     The recap keeps the same still (#recap-warp).-->
+<!-- Taps PASS THROUGH the card (pointer-events-none) to the board under it — a dart at 18/13
+     must stay correctable while it shows. Only the × takes a tap.-->
+<!-- Slim tournament match strip — only when /status.tournament is live.-->
+<div id="t-match-strip" class="hidden fixed top-14 inset-x-0 z-[45] px-2">
+  <div class="mx-auto max-w-lg rounded-theme bg-tournament-soft/95 ring-1 ring-tournament/40 text-tournament-contrast text-center text-sm font-semibold py-1.5 px-3">
+    <span id="t-match-strip-text">tournament match</span>
+  </div>
+</div>
+<!-- game screen: portrait = board fills leftover height, controls pinned to bottom (no dead strip
+     under the menu). Landscape = board | side panel. 100dvh beats iOS 100vh chrome gap.-->
+<div id="game-shell" class="flex flex-col landscape:flex-row h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden">
+  <!-- Landscape sizing rule: the BOARD is sized first — max height,
+       square — and the side panel takes whatever width is left. custom.css #board-col.-->
+  <div id="board-col" class="relative flex-1 min-h-0 min-w-0 p-2 flex flex-col">
+    <!-- Their shared camera before their first dart: the whole
+         board or nothing. Painted by app/opp_cam.ts: it sets data-want while their visit has
+         no dart; the page's host (hosted page only) puts their video in and sets data-feed="live".
+         Shown only when both hold; their first dart, or a tap, gives the board back (a tap until
+         their next visit). Under #dart-crops and #bull-screen: their pictures always win.-->
+    <div id="opp-cam" data-press="off" role="button" tabindex="0" class="hidden absolute inset-0 z-[19] flex-col items-center justify-center gap-2 p-2 bg-surface-1 cursor-pointer" aria-label="Opponent's camera — tap to see the board">
+      <video id="opp-cam-video" muted autoplay playsinline disablepictureinpicture class="min-h-0 flex-1 w-full object-contain rounded-theme ring-1 ring-line bg-app"></video>
+      <p class="text-xs font-semibold text-ink-muted">Opponent's camera · tap to see the board</p>
+    </div>
+    <!-- Hosted: a camera close-up of the OPPONENT's last dart, as it lands.
+         It covers the WHOLE board or is not there at all — never a partial overlay:
+         the viewer sees the picture, or the full board with every marker.
+         A tap takes it away until the next dart. A last dart with no picture (bounce-out,
+         manual add) shows the board. Hidden on LAN and on this seat's own turn. Once the visit is
+         complete their whole-board photo takes the cover, with the Photo/Board switch, until this
+         player's first dart. The side column is never covered.-->
+    <div id="dart-crops" data-press="off" role="button" tabindex="0" class="hidden absolute inset-0 z-[20] flex-col items-center justify-center gap-2 p-2 bg-surface-1 cursor-pointer" aria-label="Opponent's last dart — tap to see the board">
+      <img id="dart-crop-img" alt="" class="min-h-0 flex-1 max-w-full aspect-square object-contain rounded-theme ring-1 ring-line"/>
+      <div id="dart-crop-cap" class="min-h-[3rem] text-5xl font-extrabold leading-none text-ink tabular-nums"></div>
+      <!-- Their whole visit, one picture at a time: ◀ ▶ and four pills,
+           dart 1 · 2 · 3 · All. Shown while they check their darts; painted by app/dart_crop_strip.ts.-->
+      <div id="dart-pills" class="hidden" role="group" aria-label="Their visit's pictures">
+        <button type="button" class="dart-pill" data-pos="0"></button>
+        <button type="button" class="dart-pill" data-pos="1"></button>
+        <button type="button" class="dart-pill" data-pos="2"></button>
+        <button type="button" class="dart-pill" data-pos="3"></button>
+      </div>
+      <p id="dart-crop-hint" class="text-xs font-semibold text-ink-muted">Opponent's last dart · tap to see the board</p>
+      <button id="dart-prev" type="button" class="dart-arrow hidden" aria-label="Previous picture">◀</button>
+      <button id="dart-next" type="button" class="dart-arrow hidden" aria-label="Next picture">▶</button>
+      <div id="dart-crop-review-bar" class="hidden" role="status">
+        <span>Previous visit</span>
+        <button id="dart-crop-review-close" type="button">Close</button>
+      </div>
+    </div>
+    <!-- Hosted: review the last opponent visit's photos after they pull. Hidden on LAN,
+         while their live pictures cover the board, and while the bull-off is open.-->
+    <button id="dart-crop-review" type="button" class="hidden absolute bottom-2 right-2 z-[18] px-3 py-1.5 rounded-theme bg-surface-1 ring-1 ring-line text-sm font-bold text-ink" aria-label="Review previous visit">Previous visit</button>
+    <!-- While the opponent checks their darts: their photo or the drawn board,
+         one tap each way. Outside #dart-crops so it stays on the drawn board too.-->
+    <div id="dart-crop-switch" class="hidden absolute top-1 left-1/2 -translate-x-1/2 z-[21] gap-1 rounded-theme bg-surface-1 ring-1 ring-line p-1 shadow-xl" role="group" aria-label="Their photo or the board">
+      <button id="dart-view-photo" type="button" class="px-3 py-1.5 rounded-theme text-sm font-bold text-ink"><i data-icon="camera"></i> Photo</button>
+      <button id="dart-view-board" type="button" class="px-3 py-1.5 rounded-theme text-sm font-bold text-ink"><i data-icon="target"></i> Board</button>
+    </div>
+    <!-- The online bull-off: both players, one instruction, every round
+         revealed — and who throws first, until leg 1 has a dart. Covers the WHOLE board or is
+         not there (same rule as #dart-crops); a tap takes it away until the instruction
+         changes. Painted by app/bull_screen.ts from lib/online/bull_screen.ts.-->
+    <div id="bull-screen" data-press="off" role="button" tabindex="0" class="hidden absolute inset-0 z-[21] flex-col items-center justify-center bg-surface-1 cursor-pointer" aria-live="polite" aria-label="Bull-off — tap to see the board">
+      <p id="bull-not-scoring" class="bull-not-scoring" role="status">Not scoring yet · Bull-off</p>
+      <div id="bull-title" class="bull-title"></div>
+      <div id="bull-game" class="text-sm text-ink-muted"></div>
+      <div id="bull-headline" class="bull-headline"></div>
+      <p id="bull-starts" class="bull-starts hidden"></p>
+      <div id="bull-detail" class="bull-detail"></div>
+      <button id="bull-out" type="button" class="hidden mt-1 px-6 py-3 rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold text-base">My dart is out</button>
+      <div id="bull-lanes" class="bull-lanes"></div>
+      <div id="bull-last" class="bull-last hidden"></div>
+      <p class="bull-hint">tap to see the board</p>
+    </div>
+    <!-- Inert wrapper: the svg fills it (nothing to scroll) and the pointer handlers
+         preventDefault the gestures. It survives the retired glide (native-scroll) driver.-->
+    <div id="board-scroll" data-pan="classic" class="flex-1 min-h-0 w-full" style="overflow:auto">
+    <svg id="board-svg" viewBox="-200 -200 400 400" preserveAspectRatio="xMidYMid meet" class="w-full h-full">
+      <circle cx="0" cy="0" r="200" fill="#111827"/>
+      <!-- Raster mode: the four static groups below are hidden and THIS holds a baked bitmap of
+           them (193 nodes -> 1). Vector mode: this is display:none and the groups render live.
+           It sits under every dynamic element, so darts/crosshair/highlight are unaffected.-->
+      <image id="board-baked" x="-200" y="-200" width="400" height="400" style="display:none"
+             preserveAspectRatio="xMidYMid meet"/>
+      <g id="segs"></g>
+      <g id="rings"></g>
+      <g id="wires"></g>
+      <g id="numbers"></g>
+      <path id="tgt-fill" fill="#f59e0b" opacity="0.32" style="display:none"/>
+      <path id="seg-hl" fill="#22d3ee" opacity="0.20" style="display:none"/>
+      <circle id="tgt" r="11" fill="none" stroke="#f59e0b" stroke-width="2.5" style="display:none"/>
+      <!-- Closest to the Pin: theme-token crosshair at target_mm (zero bare hex).-->
+      <g id="pin-mark" style="display:none" pointer-events="none">
+        <circle r="9" fill="none" stroke="rgb(var(--c-accent))" stroke-width="1.6" opacity="0.95"/>
+        <circle r="2.2" fill="rgb(var(--c-accent))" opacity="0.95"/>
+        <line x1="-14" y1="0" x2="-10" y2="0" stroke="rgb(var(--c-accent))" stroke-width="1.4"/>
+        <line x1="10" y1="0" x2="14" y2="0" stroke="rgb(var(--c-accent))" stroke-width="1.4"/>
+        <line x1="0" y1="-14" x2="0" y2="-10" stroke="rgb(var(--c-accent))" stroke-width="1.4"/>
+        <line x1="0" y1="10" x2="0" y2="14" stroke="rgb(var(--c-accent))" stroke-width="1.4"/>
+      </g>
+      <g id="prev-darts"></g>
+      <!-- Dark outlines first so white strokes paint on top (contrast on both light/dark board).-->
+      <g id="crosshair" style="display:none" pointer-events="none">
+        <line id="xh-h2" x1="-12" y1="0" x2="12" y2="0" stroke="#000" stroke-width="1.6" opacity="0.55"/>
+        <line id="xh-v2" x1="0" y1="-12" x2="0" y2="12" stroke="#000" stroke-width="1.6" opacity="0.55"/>
+        <line id="xh-h" x1="-12" y1="0" x2="12" y2="0" stroke="#fff" stroke-width="0.7"/>
+        <line id="xh-v" x1="0" y1="-12" x2="0" y2="12" stroke="#fff" stroke-width="0.7"/>
+      </g>
+      <circle id="marker" r="1.6" fill="#ef4444" stroke="#000" stroke-width="1" style="display:none"/>
+    </svg>
+    </div>
+    <!-- crosshair reticle as a FIXED HTML overlay (not inside the SVG): during a drag the BOARD
+         moves under it via a compositor transform while the reticle stays put — so a drag dirties
+         nothing in the SVG at all. Same look as the old in-SVG reticle: white cross on black halo.-->
+    <div id="xh-fixed" style="display:none;position:fixed;z-index:40;pointer-events:none">
+      <div style="position:absolute;left:-36px;top:-1.7px;width:72px;height:3.4px;background:#000;opacity:.55"></div>
+      <div style="position:absolute;left:-1.7px;top:-36px;width:3.4px;height:72px;background:#000;opacity:.55"></div>
+      <div style="position:absolute;left:-36px;top:-0.75px;width:72px;height:1.5px;background:#fff"></div>
+      <div style="position:absolute;left:-0.75px;top:-36px;width:1.5px;height:72px;background:#fff"></div>
+      <!-- live bed readout ON the reticle: this fixed-position subtree is out of the page flow, so
+           updating it per bed-crossing cannot reflow the page (a #msg write did — ~130ms layout
+           pass on the SM-T510, once per segment crossed: the last measured jank source).-->
+      <div id="xh-bed" style="position:absolute;top:42px;left:0;transform:translateX(-50%);
+           font:bold 17px ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;
+           white-space:nowrap"></div>
+    </div>
+    <!-- the build/meter badge retired to the gear pane (player: screen estate); the JS-error
+         canary now colors the gear button red instead.-->
+  </div>
+  <!-- Side column: online cards + controls stack as ONE column.
+       Landscape width is the leftover after the max-height board —
+       custom.css #side-col; the old clamp(20rem,30vw,30rem) is gone.-->
+  <div id="side-col" class="w-full shrink-0 flex flex-col min-h-0 mt-auto landscape:mt-0 landscape:self-stretch">
+  <!-- Portrait: pin to the physical bottom (safe-area aware). Landscape: fill the side column;
+       action cluster carries mt-auto so thumbs stay at the bottom.
+       Online 501 cards live INSIDE #controls (same slot as #match-board) so they
+       share leftover height with the session row instead of stealing it.-->
+  <div id="controls" class="grid w-full flex-1 min-h-0 p-3 pt-0 bg-surface-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <!-- The scorer's chalkboard: an x01 leg's visits as scored | left, painted from the
+         status envelope's `chalk` (render.ts paintChalk). Hidden in every other game.-->
+    <div id="chalk" class="hidden"></div>
+    <div id="match-board" class="hidden"></div>
+    <div id="online-banner" class="hidden w-full shrink-0">
+    <!-- Whose turn is said by the status cell, once:
+         the banner that said it here too is gone. app/online_turn paints it from lib/turn_view.-->
+    <div id="online-banner-meta" class="flex items-baseline justify-between gap-2 text-xs mb-1">
+      <span id="online-banner-line" class="text-ink-muted truncate">Online</span>
+      <a id="online-banner-link" class="text-accent-text font-semibold truncate max-w-[50%]" href="#" target="_blank" rel="noopener"></a>
+    </div>
+    <div id="match-ui-root" data-mu-scope class="rounded-theme border-2 border-surface-3 bg-surface-2 px-2 py-1.5 text-ink min-h-0">
+      <p class="hidden" data-mu="status-line"></p>
+      <p class="text-xs font-semibold text-center mb-1" data-mu="turn-line"></p>
+      <p class="mu-game text-xs text-center text-ink-muted mb-1 truncate" data-mu="game-line"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="mu-seat sc-card rounded-theme px-2 py-1.5 text-center" data-mu-seat="0">
+          <div class="sc-name text-xs font-semibold truncate" data-mu="player-name">—</div>
+          <div class="mu-rem sc-score font-extrabold tabular-nums leading-none" data-mu="remaining">—</div>
+          <div class="mu-visit sc-visit" data-mu="visit-total"></div>
+          <div class="mu-round sc-meta leading-none" data-mu-round></div>
+          <div class="mu-avg sc-meta leading-none" data-mu="avg"></div>
+          <div class="mu-f9 sc-meta leading-none" data-mu-f9></div>
+          <div class="mu-legs sc-legs tabular-nums" data-mu="legs">0</div>
+          <div class="mu-way" data-mu="your-way"></div>
+          <div data-mu="visit-chips" class="hidden"></div>
+        </div>
+        <div class="mu-seat sc-card rounded-theme px-2 py-1.5 text-center" data-mu-seat="1">
+          <div class="sc-name text-xs font-semibold truncate" data-mu="player-name">—</div>
+          <div class="mu-rem sc-score font-extrabold tabular-nums leading-none" data-mu="remaining">—</div>
+          <div class="mu-visit sc-visit" data-mu="visit-total"></div>
+          <div class="mu-round sc-meta leading-none" data-mu-round></div>
+          <div class="mu-avg sc-meta leading-none" data-mu="avg"></div>
+          <div class="mu-f9 sc-meta leading-none" data-mu-f9></div>
+          <div class="mu-legs sc-legs tabular-nums" data-mu="legs">0</div>
+          <div class="mu-way" data-mu="your-way"></div>
+          <div data-mu="visit-chips" class="hidden"></div>
+        </div>
+      </div>
+    </div>
+    <button id="online-end" type="button" class="hidden mt-2 w-full py-2 rounded-theme bg-danger active:bg-danger-active text-sm font-bold text-danger-contrast">End match</button>
+    </div>
+    <!-- THE PANEL IS ONE GRID (custom.css "THE PANEL GRID"): every block below is a direct
+         child placed by a named area — board, banner, darts, obj, status, actions, note. No
+         wrapper decides layout; the two orientations are two templates of the same children.
+         1. Visit + status. Portrait: share a row (width allows). Landscape: stack.
+         Both grow so the dart numbers stay readable from the oche.-->
+    <!-- 1a. THE VISIT + THE OBJECTIVE, one row, four boxes.
+         Three dart slots: empty ones are pre-filled with the number to throw (dashed yellow);
+         real darts overwrite them. No "suggested" caption — the border is the signal.
+         Tapping a slot is the ONE way to touch a dart — filled: correct it; empty: place a
+         dart the cameras missed. The 4th box is the objective: "6 pt / Rd 5", readable from
+         the oche. Sat together because that IS the visit: what to aim at, what you hit.-->
+    <!-- THE SCORE leads the panel: who throws, the number they play down (or aim at), this
+         visit, the average. Hidden in the board modes, where the player cards carry it.-->
+      <div id="objective" class="rounded-theme bg-surface-1 border-2 border-surface-3 overflow-hidden">
+        <div class="obj-name truncate" id="obj-name"></div>
+        <div class="obj-score leading-none truncate" id="gscore">0</div>
+        <div class="obj-visit font-bold leading-none truncate hidden" id="dart-score"></div>
+        <div class="obj-meta">
+          <div class="obj-info leading-none truncate hidden" id="ground"></div>
+          <div class="obj-info leading-none truncate hidden" id="ginfo"></div>
+          <div class="obj-info leading-none truncate hidden" id="gfirst9"></div>
+        </div>
+      </div>
+      <div id="darts" class="grid grid-cols-3 gap-2"></div>
+    <!-- 2. STATUS BAR — ONE outlined box whose edge is the semaphore state (go/wait/stop/done).
+         Inside: the SHORT verb (1/3, setReady) and the explanation (2/3, #msg). They must
+         never say the same thing. setReady() paints the wrapper's border + the status dot.
+          grid-cols-3, exactly two children — a third child wraps the bar.-->
+    <div id="status-bar" class="rounded-theme border-2 border-line grid overflow-hidden items-stretch">
+      <!-- the row must NEVER change height with text length. Long copy
+           clamps at 3 lines rather than reflowing the whole column mid-visit.-->
+      <div id="ready" class="text-center font-bold py-1 px-1 text-ink-bright flex items-center justify-center gap-1 overflow-hidden">●</div>
+      <!-- What to do (#msg) and, under it, a warning (#drift): one cell, never a row of their own.-->
+      <div id="say">
+        <div id="msg" class="text-accent-text text-center" aria-live="polite"></div>
+        <div id="drift" class="text-center"></div>
+      </div>
+    </div>
+    <!-- On-air line. Empty until a status says the webcam is publishing:
+         a page with no script must not claim the camera is on. Its own grid area, never a
+         third child of #status-bar and never over the board.-->
+    <div id="board-camera" class="hidden" role="status"></div>
+    <!-- THE BUTTON ROWS — direct children of the panel grid like everything else (areas main,
+         fam, detect, lookup, session). They own the bottom edge of the panel: the notice
+         line sits ABOVE them. Each row is a size container named
+         "row": its buttons take their font from the row's own height and width. No sizing or
+         type utility on a .ctl-btn — custom.css decides size, the classes here decide colour.-->
+    <div id="action-main" class="ctl-row">
+    <button id="results" class="ctl-btn rounded-theme bg-tournament active:bg-tournament-active text-tournament-contrast font-bold hidden"><i data-icon="flag"></i> See results</button>
+    <button id="save"  class="ctl-btn rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold" data-look="confirm">Save throw</button>
+    <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span> Skip player</span></button>
+    <!-- Share appears at game over, beside See results: both are what you do with a finished game -->
+    <!-- Pause detection: while paused, Resume is the one filled key. -->
+    <button id="resume-detection" data-tip-title="Resume" data-tip="Score darts again. The board checks it is still first." class="ctl-btn hidden rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold"><i data-icon="play"></i><span> Resume</span></button>
+    <button id="share" data-tip-title="Share" data-tip="Save or share a picture of this result." class="ctl-btn hidden rounded-theme bg-surface-3 active:bg-surface-2 font-bold"><i data-icon="share"></i><span> Share</span></button>
+    </div>
+    <div id="dart-count-family" class="ctl-row">
+      <button id="bounce" data-tip-title="Bounce" data-tip="Mark a dart that fell out or missed the board." class="ctl-btn rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-danger font-bold hidden"><i data-icon="bounce" class="text-danger-text"></i><span> Bounce</span></button>
+      <button id="phantom" data-tip-title="Phantom" data-tip="Remove a dart that was never thrown." class="ctl-btn rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-warn font-bold hidden"><i data-icon="ghost" class="text-warn-text"></i><span> Phantom</span></button>
+      <button id="missing" data-tip-title="Dart" data-tip="Add a dart the cameras missed." class="ctl-btn rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold hidden"><i data-icon="plus" class="text-info-text"></i><span> Dart</span></button>
+      <!-- 💥 on an EMPTY slot asks which it was: these three take the
+           row's place for that moment and give it back. Words in <b>, not <span>: a narrow row hides
+           a key's span, and these keys are nothing but their words.-->
+      <button id="bounce-hit" class="ctl-btn ctl-choice rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-danger font-bold hidden"><b>Hit the board,<br>fell out</b></button>
+      <button id="bounce-missed" class="ctl-btn ctl-choice rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold hidden"><b>Missed<br>the board</b></button>
+      <button id="bounce-cancel" class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2 font-bold hidden" aria-label="Cancel">✕<span> Cancel</span></button>
+    </div>
+    <!-- Clear / Darts pulled sits beside Detect: one tap rarer than Confirm, never next to it.-->
+    <div id="secondary-row" class="ctl-row">
+    <button id="visit" data-tip-title="Clear / Darts pulled" data-tip="Reset this visit, or confirm the darts are pulled." class="ctl-btn rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold" data-look="pulled"><span class="ico-words">Darts pulled</span><i data-icon="check"></i></button>
+    <button id="detect" data-tip-title="Detect now" data-tip="Make the cameras look again, right now." class="ctl-btn rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold hidden"><i data-icon="target" class="text-info-text"></i> Detect now</button>
+    </div>
+    <!-- ONE neutral row for everything that is not this visit. Icon only (the words stay in
+         the DOM, hidden by custom.css, and every button carries an aria-label).-->
+    <div id="menu-row" class="ctl-row">
+      <button id="lb" data-tip-title="Leaderboards" data-tip="Top scores on this board and online." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Leaderboard" aria-label="Leaderboard"><i data-icon="trophy"></i><span> Leaderboard</span></button>
+      <button id="calib" data-tip-title="Cameras" data-tip="Check the camera feeds and drift, or recalibrate." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Cameras" aria-label="Cameras"><i data-icon="camera"></i><span> Cameras</span></button>
+      <button id="pause-detection" data-tip-title="Pause detection" data-tip="Stop scoring while you fix the board — straighten the number ring, wipe it. Nothing counts until Resume." class="ctl-btn hidden rounded-theme bg-surface-3 active:bg-surface-2" title="Pause detection" aria-label="Pause detection"><i data-icon="pause"></i><span> Pause detection</span></button>
+      <button id="fb" data-tip-title="Feedback" data-tip="Snap the screen or send a note." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Feedback" aria-label="Feedback"><i data-icon="message"></i><span> Feedback</span></button>
+      <button id="rules" data-tip-title="Rules" data-tip="The full instructions for this game." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Rules" aria-label="Rules">?</button>
+      <button id="settings" data-tip-title="Settings" data-tip="Caller voice, theme and correction options." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Correction settings" aria-label="Correction settings"><i data-icon="settings"></i></button>
+      <button id="repeatgame" data-tip-title="Repeat" data-tip="Start the same game with the same setup again." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2" title="Repeat — same game, same setup" aria-label="Repeat — same game, same setup"><i data-icon="repeat"></i></button>
+      <button id="newgame" data-tip-title="New game" data-tip="Back to the game picker." class="ctl-btn rounded-theme bg-surface-3 active:bg-surface-2 font-bold">New game</button>
+    </div>
+  </div>
+  </div>
+  <!-- LED-parity edge glow: last child of the shell so it paints over the board
+       without being a page-level position:fixed overlay (those steal edge
+       pointer events on Android Chromium even with pointer-events:none —
+       field, crosshair drag near the screen edge). glow.ts paints the colour;
+       pointer-events/touch-action stay none so the board keeps the gesture.-->
+  <div id="glow" aria-hidden="true"></div>
+</div>
+
+<!-- leaderboard overlay-->
+<div id="lb-pane" class="fixed inset-0 z-20 bg-app hidden">
+  <!-- The page shell of the setup screen: a head row with the title and the way out, cards under it.
+       The ids are the ones panes/leaderboard.ts fills.-->
+  <div class="su-page lb-page">
+    <div class="su-head">
+      <h2 class="su-title">Leaderboards</h2>
+      <!-- Feedback sits in the head beside the close button: this page otherwise has no way to send a note. -->
+      <button id="lb-fb" class="su-icon" title="Feedback" aria-label="Feedback">💬</button>
+      <button id="lb-close" class="su-icon" title="Close" aria-label="Close">✕</button>
+    </div>
+    <div id="lb-app">
+      <div id="lb-scope" class="su-seg" role="tablist" aria-label="Which boards"></div>
+      <div id="lb-time" class="su-seg" role="tablist" aria-label="Time window"></div>
+      <section class="su-card" id="lb-games-card">
+        <h3 class="su-h">Game</h3>
+        <nav id="lb-games"></nav>
+      </section>
+      <section class="su-card" id="lb-table">
+        <div id="lb-tags"></div>
+        <div class="lb-tw">
+          <!-- the Group tab's picker: shown only with two or more
+               groups to choose from; with one the tab looks as before-->
+          <div id="lb-groups" class="hidden" role="tablist" aria-label="Which group"></div>
+          <div id="lb-sub"></div>
+          <button id="lb-newgame" class="hidden mb-2 px-5 py-2 rounded-theme bg-accent active:bg-accent-active font-bold text-sm text-accent-contrast">New game</button>
+          <ol id="lb-list"></ol>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- The photo of each 180 (180s photos): opened from a row of the
+     180s board, above it (z-30 over the leaderboards' z-20); its ✕ shows the leaderboards again.-->
+<div id="big-pane" class="fixed inset-0 z-30 bg-app hidden">
+  <div class="su-page lb-page">
+    <div class="su-head">
+      <h2 class="su-title" id="big-title">180s</h2>
+      <button id="big-close" class="su-icon" title="Close" aria-label="Close">✕</button>
+    </div>
+    <div id="big-app">
+      <section class="su-card" id="big-photo-card">
+        <div id="big-cams" class="su-seg" role="tablist" aria-label="Camera"></div>
+        <div id="big-photo-box"><img id="big-photo" alt="The darts after the third dart of this 180" class="hidden"><p id="big-photo-note"></p></div>
+      </section>
+      <section class="su-card">
+        <h3 class="su-h">Every 180, newest first</h3>
+        <ol id="big-list"></ol>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- rules / help overlay-->
+<!-- z-40, NOT z-50: #offline-banner and #stale-tab-banner are z-50 and sit EARLIER in the DOM,
+     so an opaque z-50 pane here paints over both. The stale-tab banner is the click-to-recover
+     affordance for the race that voids a session — it must stay reachable with help open.
+     Help only ever needed to clear #setup-pane (z-30).-->
+<div id="help-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title" id="help-title">Rules</h2><button id="help-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body flex flex-col items-start gap-4">
+  <div id="help-body" class="text-ink-bright text-base max-w-md leading-relaxed"></div>
+    </div>
+  </div>
+</div>
+
+<!-- "How to train" — the player-facing version of docs/CORRECTION_POLICY.md. Keep the two in
+     sync: this page is what players actually read. Plain-CSS styled (see #guide in the sheet
+     above) so it cannot be broken by a Tailwind re-purge.-->
+<div id="guide" class="fixed inset-0 z-30 bg-app hidden">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">How to train</h2><button id="guide-x" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body ">
+ <div class="g-wrap">
+  <div class="g-sub">Every dart you throw teaches the board. Here's how to teach it well.</div>
+
+  <p>Three cameras watch the board. After each dart the app guesses the score and shows it.
+  <b>Your job is to tell it when it guessed wrong</b> — that's all the training there is.</p>
+
+  <div class="g-rule">
+    <p><b>The whole rule</b> — correct a dart when anything about <b>that one dart</b> is wrong:</p>
+    <ul>
+      <li>its <b>segment</b> — <span class="g-chip">S20</span> when it was a treble;</li>
+      <li>the <b>number after a miss</b> — <span class="g-chip">M1</span> when it flew past
+        the <b>20</b>;</li>
+      <li><b>which dart is which</b> — two darts swapped, or one dart counted twice;</li>
+      <li>the <b>marker sitting clearly away from the dart</b> — even inside the right segment.</li>
+    </ul>
+    <p><b>Leave it alone only when the segment is right AND the marker is roughly on the dart.</b></p>
+  </div>
+
+  <h3>Playing on is already an answer</h3>
+  <p>If the score is right, just throw the next dart.</p>
+  <p>You are not "skipping" anything —
+  moving on tells the app <b>"that score was correct"</b>, and that counts as a lesson.</p>
+  <p>Roughly half of everything the model knows comes from throws nobody corrected.</p>
+  <p class="g-why">So: never feel you must correct something to be useful. An honest "that was
+  right" is worth as much as a fix.</p>
+
+  <h3>When to correct</h3>
+  <div class="g-do">It shows <span class="g-chip">S20</span> but the dart is in the treble → correct.</div>
+  <div class="g-do">It shows <span class="g-chip">D16</span> but the dart is in the single → correct.</div>
+  <div class="g-do">It shows <span class="g-chip">M3</span> but the dart missed up by the
+  <b>20</b> → correct. <b>The number after M is part of the score.</b></div>
+  <div class="g-do">The score reads right but the <b>darts are muddled</b> — your 20 and your 5
+  swapped, or one dart shown twice → correct. <b>Each dart has to be right on its own</b>, not
+  just the total.</div>
+  <div class="g-do">It shows <span class="g-chip">S20</span> and it <i>is</i> a single 20 — but
+  the marker is near the bull and the dart is out by the wire (or the other way round) → correct.
+  <b>Same score, but the spot is 5–9 cm out.</b></div>
+  <div class="g-dont">It shows <span class="g-chip">T20</span>, that's right, and the marker sits
+  a few millimetres from the real dart → <b>leave it.</b></div>
+  <div class="g-dont">It shows <span class="g-chip">M3</span>, right direction, marker
+  slightly too far out → <b>leave it.</b></div>
+
+  <h3>How far off is "too far"?</h3>
+  <p>Simple test: <b>would your finger be more accurate than the marker?</b> You can tap to about
+  a centimetre. So:</p>
+  <ul>
+    <li>Marker <b>within a dart's width</b> of the real dart → <b>leave it.</b> Your tap is no
+      better than what's already there, so you'd only be swapping one small error for another.</li>
+    <li>Marker <b>clearly away</b> from the dart — say more than a centimetre or two, easy to see
+      at a glance → <b>correct it</b>, even if the score is right.</li>
+  </ul>
+  <p class="g-why">This matters more than it sounds.</p>
+  <p class="g-why">Two darts can both read
+  <span class="g-chip">S20</span> and still be <b>4 cm apart</b> across the segment, or <b>9 cm
+  apart</b> between the inner and outer single.</p>
+  <p class="g-why">A right score does not mean a right position —
+  and position is what the app is still learning.</p>
+
+  <h3>When you do correct, tap the truth</h3>
+  <p>Tap <b>where the dart actually is</b> — even if that's a hair inside the wire. Don't tap
+  comfortably in the middle of the field "to make sure the score comes out right".</p>
+  <p class="g-why">The score is worked out from wherever you tap, so a safe middle tap does score
+  correctly — but it quietly teaches the board that darts near a wire sit further away from it
+  than they really do.</p>
+  <p class="g-why">Wires are exactly where the app struggles most, so honest taps there are
+  the single most valuable thing you can give it.</p>
+
+  <h3>Misses matter more than they feel</h3>
+  <p>A miss shows as <span class="g-chip">M3</span> — the number is the segment it flew past.</p>
+  <p>A wrong number costs you nothing in the game, so it's tempting to wave through.</p>
+  <p>Please don't:
+  the outer edge of the board is where the app has the least practice, and this is the only way
+  it learns direction out there.</p>
+
+  <h3>Three special buttons</h3>
+  <p>These are for when the <b>number of darts</b> is wrong — not the score. All three work the
+  same way: <b>tap the dart slot first</b>, then press the button.</p>
+  <table>
+    <tr><td>💥 Bounce</td><td>A real dart that hit the board and fell out. It scores zero, and
+      there's no dart left to point at — the slot shows <span class="g-chip">BO</span>.
+      <b>The app usually spots these by itself</b> and records one for you. If it got that
+      wrong, tap the slot and press <b>👻 Phantom</b>. Use this button when it <i>didn't</i>
+      notice.
+      <br>On an <b>empty</b> slot 💥 asks which it was: <b>Hit the board, fell out</b> (BO) or
+      <b>Missed the board</b> — a dart that never touched the board shows
+      <span class="g-chip">M</span>, counts as a dart and scores nothing. (In the bull-off a
+      missed dart is thrown again, so there 💥 only adds the bounce-out.)</td></tr>
+    <tr><td>👻 Remove</td><td>A dart shown that you <b>never threw</b>. Remove it. This is the
+      opposite of a bounce — if you leave it in, the app learns that an empty board has a dart
+      in it.</td></tr>
+    <tr><td>➕ Dart</td><td>You threw a dart and the app <b>never noticed it</b>. Tap the slot it
+      <b>should</b> be — 1st, 2nd or 3rd by the order you threw — press <b>➕ Dart</b>, then tap
+      where it landed. Do it <b>before you pull the darts</b>.
+      <br><b>That slot is usually not the empty one.</b> Miss your second dart and the app scores
+      your 1st and 3rd into slots 1 and 2 — so the empty slot is 3, but your missing dart belongs
+      at <b>2</b>. Pick 2; the dart sitting there shifts down to 3 where it belongs.</td></tr>
+  </table>
+  <p class="g-why">Bounce and Remove are opposites — a real dart with no dart left to see, versus
+  a dart the app saw that was never there. A <b>missing</b> dart is the third case: a real dart
+  the app simply never noticed.</p>
+
+  <div class="g-rule">
+    <p><b>If you spot it straight away, press <span class="g-chip">🎯 Detect now</span> instead.</b></p>
+    <p>While the missing dart is still the <b>newest thing on the board</b> — nothing thrown after
+    it — <b>Detect now</b> finds it properly, and the app <i>learns</i> from that dart.</p>
+    <p>Once you've
+    thrown another one on top, it can no longer tell them apart, and <b>Missing dart</b> is the
+    right button.</p>
+    <p class="g-why">Both fix your score. Only the early one teaches the app anything — so it's
+    worth a glance at the board after each dart. Nothing bad happens if you miss the moment; you
+    just fall back to <b>Missing dart</b>.</p>
+  </div>
+
+  <h3>If you move or rotate the board</h3>
+  <p>Rotating the board to spread the wear moves the <i>numbers</i> without moving anything the
+  cameras can see.</p>
+  <p>So afterwards: <b>📷 Cameras → 🎯 Recalibrate → 🧭 Confirm orientation</b>.</p>
+  <p>Don't stop after
+  calibrating — until you confirm, every score can be a whole segment out.</p>
+  <p>The app will nag you
+  with a red banner until you do.</p>
+  <p class="g-why">Also worth knowing: bad scoring is not automatically a calibration problem.
+  If easy darts near the middle are sharp and only awkward ones fail, that's the model — and
+  correcting those throws is exactly the cure.</p>
+
+  <h3>Quick reference</h3>
+  <table>
+    <tr><td>Segment is wrong (or the number after MISS)</td><td>Correct — tap the true spot</td></tr>
+    <tr><td>Darts swapped, or one counted twice</td><td>Correct — every dart must be right on its own</td></tr>
+    <tr><td>Segment right, but the marker is clearly away from the dart</td><td>Correct — your tap beats a marker that's centimetres out</td></tr>
+    <tr><td>Segment right, marker within a dart's width</td><td>Leave it, throw on</td></tr>
+    <tr><td>Dart hit and bounced out</td><td>💥 Bounce button</td></tr>
+    <tr><td>Dart missed the board and nothing appeared</td><td>Tap the empty slot, 💥, then <b>Missed the board</b></td></tr>
+    <tr><td>A dart you never threw</td><td>👻 Remove it</td></tr>
+    <tr><td>You threw a dart and nothing appeared</td><td>➕ Dart — tap the slot it should be <i>by throw order</i> (often not the empty one), then tap where it landed</td></tr>
+    <tr><td>You honestly can't tell where it landed</td><td>If the score is right, accept — don't invent a spot</td></tr>
+    <tr><td>You rotated the board</td><td>📷 Cameras → 🎯 Recalibrate → 🧭 Confirm orientation</td></tr>
+  </table>
+
+  <p class="g-why">That's everything. Throw normally, fix what's actually wrong, and the board
+  gets better at reading you every week.</p>
+
+ </div>
+    </div>
+  </div>
+</div>
+
+<!-- z-40, NOT z-30: the setup pane is also z-30 and later in the DOM, so at equal z it paints
+     on top — the setup-screen ⚙ opened this pane INVISIBLY underneath, and it "appeared" only
+     when game-start hid the setup overlay.-->
+<!-- justify-start, not center: a centred column taller than the screen clips its TOP, and the
+     top is where the ocdarts.com section now lives — it was unreachable.-->
+<div id="settings-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Settings</h2><button id="settings-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+    <div class="set-cols">
+  <!-- Add-ons: filled from GET /plugins/ui when a plugin registered a same-origin script.
+       Hidden until that list is non-empty (panes/settings.ts).-->
+  <div id="addons-section" class="su-card hidden w-full max-w-md text-left">
+    <h3 class="su-h">Add-ons</h3>
+    <div id="addons-list" class="flex flex-col gap-2"></div>
+  </div>
+  <!-- Once after the update: one key backup of the players' IDs. The board's GET
+       /backup says when it shows; Not now ends it for good on this board. Never blocks anything.-->
+  <div id="ids-nudge" class="su-card hidden w-full max-w-md text-left">
+    <h3 id="ids-nudge-title" class="su-h"></h3>
+    <div id="ids-nudge-text" class="text-xs text-ink-faint"></div>
+    <div class="flex gap-2">
+      <button id="ids-nudge-go" type="button"
+ class="flex-1 px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold text-sm">Back up now</button>
+      <button id="ids-nudge-later" type="button"
+              class="flex-1 px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Not now</button>
+    </div>
+  </div>
+  <!-- Control API: which outside app this board is linked to. Hidden on
+       the hosted build (panes/control.ts).-->
+  <div id="control-section" class="hidden w-full max-w-md flex-col gap-2 text-left">
+    <div class="text-xs uppercase tracking-widest text-ink-faint mt-2">Outside control</div>
+    <div class="flex items-center gap-3">
+      <span id="control-line" class="flex-1 text-sm">Not linked</span>
+      <button id="control-unlink" type="button" class="hidden px-4 py-2 rounded-theme border border-line font-bold">Unlink</button>
+    </div>
+  </div>
+  <!-- ocdarts.com: pair this board with an account, then consent for the website to start a
+       match ON it. Shown whenever the dart-room add-on is loaded (panes/dartroom.ts); the
+       takeover switch is off until the person standing here turns it on.-->
+  <div id="dartroom-section" class="su-card hidden w-full max-w-md text-left">
+    <h3 class="su-h">ocdarts.com</h3>
+    <div class="text-sm text-ink-muted">Status: <span id="dartroom-status" class="text-ink">not paired</span></div>
+    <!-- Connection line + last action's outcome sit under the status, above the controls they
+         talk about (that line used to sit below the switch it describes).-->
+    <div id="dartroom-note" class="text-xs text-ink-faint min-h-[1em]"></div>
+    <div id="dartroom-msg" class="text-xs min-h-[1em]"></div>
+    <div id="dartroom-pair" class="hidden flex flex-col gap-1">
+      <div class="text-xs text-ink-faint">On <b>ocdarts.com → Account</b> press <b>Generate pair code</b>
+        and type the code it shows here.</div>
+      <div class="flex gap-2">
+        <input id="dartroom-code" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+               placeholder="XXXX-XXXX" class="flex-1 min-w-0 rounded-theme bg-surface-2 border border-line px-3 py-3 text-base font-mono">
+        <button id="dartroom-pair-btn" type="button" class="px-5 py-3 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold">Pair</button>
+      </div>
+    </div>
+    <div id="dartroom-token" class="hidden flex flex-col gap-1">
+      <div class="text-xs text-ink-faint">Back on the Account page press <b>Confirm</b> — it shows a
+        one-time pair token. Paste it here.</div>
+      <div class="flex gap-2">
+        <!-- Visible on purpose: 43 characters with l/I/0/O cannot be typed
+             blind. It is one-time and cleared the moment Finish is pressed.-->
+        <input id="dartroom-token-in" type="text" autocomplete="off" autocorrect="off" autocapitalize="off"
+               spellcheck="false" inputmode="text" enterkeyhint="done"
+               placeholder="pair token" class="flex-1 min-w-0 rounded-theme bg-surface-2 border border-line px-3 py-3 text-sm font-mono tracking-wide">
+        <button id="dartroom-token-btn" type="button" class="px-5 py-3 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold">Finish</button>
+      </div>
+    </div>
+    <div id="dartroom-takeover" class="hidden flex flex-col gap-2">
+      <div class="text-xs text-ink-faint">With this on, you can start an online match from
+        ocdarts.com on your tablet and <b id="dartroom-who">this board</b> joins it by itself — no
+        codes to type here. The board still refuses while a local game or tournament is running, and
+        you keep playing offline exactly as before.</div>
+      <label class="flex items-center gap-3 py-1">
+        <input id="set-takeover" type="checkbox" class="w-5 h-5 rounded-theme">
+        <!-- Word for word what ocdarts.com tells people to turn on (hub board_service
+             TABLET_ALLOW_SWITCH) — one name for the switch on every page.-->
+        <span class="text-sm text-ink">Allow ocdarts.com to start matches on this board</span>
+      </label>
+    </div>
+  </div>
+  <div class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Correction</h3>
+    <!-- A player's style lives on their Player ID screen; this is the
+         tablet's own, for a player who set none (and the hosted page's, which has no Player ID screen)-->
+    <p id="set-corr-note" class="text-xs text-ink-faint">Correction style is set per player on Player ID.</p>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Style on this tablet (for players who set none)</span>
+      <select id="set-style" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="tap">Tap board (current)</option>
+        <option value="crosshair">Crosshair + drag</option>
+      </select>
+    </label>
+    <!-- Board rendering is an axis of its own: it has nothing to do with HOW you place a
+         correction, and raster composes with both tap and crosshair. Never say "SVG" to a
+         player — the labels name the tradeoff.-->
+    <label class="block">
+      <span class="text-sm text-ink-muted">Board rendering</span>
+      <select id="set-render" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="svg">Vector — sharper</option>
+        <option value="raster">Raster — more performant on older devices</option>
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Match start</span>
+      <select id="set-starter" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="off">first player starts</option>
+        <option value="random">random</option>
+        <option value="bulloff_nearest" selected>bull-off — nearest dart</option>
+        <option value="bulloff_official">bull-off — official (zones)</option>
+      </select>
+    </label>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Theme</span>
+      <!-- swatch hexes DEPICT the other themes — tokens cannot express them; guard-allowlisted-->
+      <div id="set-theme" class="mt-1 grid grid-cols-2 gap-2">
+        <button type="button" data-th="ocd" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold"><span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:#f97316"></span>Open Core Darts</button>
+        <button type="button" data-th="dark" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold"><span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:#f59e0b"></span>Dark</button>
+        <button type="button" data-th="dart-room" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold"><span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:#00d4aa"></span>Dart-room</button>
+        <button type="button" data-th="light" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold"><span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:#f3f4f6"></span>Light</button>
+        <button type="button" data-th="amber" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold"><span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:#f59e0b"></span>Amber</button>
+      </div>
+    </label>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Edge glow (mirrors the LED ring: green throw · yellow pull)</span>
+      <div id="set-glow" class="mt-1 grid grid-cols-2 gap-2">
+        <button type="button" data-glow="on" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold">On</button>
+        <button type="button" data-glow="off" class="py-2.5 rounded-theme bg-surface-2 border border-line text-sm font-bold">Off</button>
+      </div>
+    </label>
+    <label class="block" id="set-confirm-wrap">
+      <span class="text-sm text-ink-muted">Confirm (crosshair only)</span>
+      <select id="set-confirm" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="timeout">After idle (2s)</option>
+        <option value="button">Press Confirm on dart slot</option>
+      </select>
+      <span id="set-confirm-hint" class="text-xs text-ink-faint mt-1 block hidden">Only applies to the Crosshair styles.</span>
+    </label>
+  </div>
+  <div id="caller-section" class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Caller</h3>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Caller</span>
+      <select id="caller-mode" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="off">Off</option>
+        <option value="tablet">Tablet</option>
+        <option value="pi">Pi speaker</option>
+        <option value="both">Both</option>
+      </select>
+    </label>
+    <p id="caller-echo" class="text-xs text-ink-faint hidden">Both: two speakers in one room echo</p>
+    <!-- Shown only with two voices installed (panes/settings.ts fills it from the board's list).-->
+    <label id="caller-voice-row" class="block hidden">
+      <span class="text-sm text-ink-muted">Voice</span>
+      <select id="caller-voice" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base"></select>
+      <!-- The chosen synthetic voice's own line about how it was made (EU AI Act).-->
+      <span id="caller-voice-ai" class="hidden block mt-1 text-xs text-ink-muted"></span>
+    </label>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Pi volume</span>
+      <input id="caller-volume" type="range" min="0" max="1" step="0.05" value="0.8"
+             class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+    </label>
+    <label class="flex items-center gap-3 py-1">
+      <input id="caller-each" type="checkbox" class="w-5 h-5 rounded-theme">
+      <span class="text-sm text-ink">Call each dart</span>
+    </label>
+    <label class="flex items-center gap-3 py-1">
+      <input id="caller-online" type="checkbox" class="w-5 h-5 rounded-theme">
+      <span class="text-sm text-ink">Call online matches</span>
+    </label>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Pi audio user</span>
+      <input id="caller-pi-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+    </label>
+    <div id="caller-status" class="text-xs text-ink-faint min-h-[1em]"></div>
+    <div id="caller-msg" class="text-xs min-h-[1em]"></div>
+  </div>
+  <div id="settings-groups" class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Groups</h3>
+    <!-- A player's groups are on their Player ID screen; this card is the board's
+         own group — every game on this board counts for it (a club's board). Off until one is joined.-->
+    <div class="text-xs text-ink-faint">A player's own groups are on their <b>Player ID</b> screen.
+      Here: the <b>board's group</b> — every game on this board counts for it, whoever plays (for a
+      club's board). Everyone types the <b>same secret passphrase</b>; only a fingerprint of it ever
+      leaves this board. The label is just how <i>this</i> board shows the group.</div>
+    <ul id="grp-list" class="flex flex-col gap-1"></ul>
+    <div class="flex flex-col gap-2">
+      <input id="grp-pass" type="text" autocomplete="off" placeholder="secret passphrase (shared)"
+             class="w-full rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-base">
+      <p id="grp-warn" class="hidden text-xs text-warn-text"></p>
+      <div class="flex gap-2">
+        <input id="grp-name" type="text" autocomplete="off" placeholder="label on this board"
+               class="flex-1 rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-sm">
+        <button id="grp-join" class="px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold text-sm">Join</button>
+      </div>
+    </div>
+    <div id="grp-msg" class="text-xs text-ink-faint min-h-[1em]"></div>
+  </div>
+  <!-- Which model scores this board. "Follow stable" is the promoted head every rig gets; "Manual"
+       pins one published version, which is how a candidate gets field-tested without ssh. A rig
+       whose config sets DT_MODEL_PIN shows both controls disabled.-->
+  <div id="model-section" class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Model</h3>
+    <div class="text-xs text-ink-faint">The trained model that reads your darts. Follow stable unless
+      you are testing a candidate — new versions arrive on their own.</div>
+    <label class="block">
+      <span class="text-sm text-ink-muted">Source</span>
+      <select id="set-model-src" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+        <option value="stable">Follow stable</option>
+        <option value="manual">Manual — pin a version</option>
+      </select>
+    </label>
+    <label class="block hidden">
+      <span class="text-sm text-ink-muted">Version</span>
+      <select id="set-model-ver" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base"></select>
+    </label>
+    <div id="model-note" class="text-xs text-ink-faint min-h-[1em]"></div>
+  </div>
+  <!-- The board's owner and admins. Hidden on hosted.-->
+  <div id="admins-section" class="su-card w-full max-w-md text-left hidden">
+    <h3 class="su-h">Admins</h3>
+    <div id="admins-lines" class="flex flex-col gap-2 hidden"></div>
+    <div id="admins-owner" class="text-sm font-bold text-ink"></div>
+    <div id="admins-claim" class="flex flex-wrap gap-2 hidden"></div>
+    <div id="admins-state" class="text-xs text-ink-faint"></div>
+    <ul id="admins-list" class="flex flex-col gap-1"></ul>
+    <div class="flex flex-wrap gap-2">
+      <button id="admins-add" type="button" class="admins-btn hidden">Add admin</button>
+      <button id="admins-mypin" type="button" class="admins-btn hidden">Change my PIN</button>
+      <button id="admins-off" type="button" class="admins-btn hidden">Turn off PIN protection</button>
+      <button id="admins-lock" type="button" class="admins-btn hidden">Lock</button>
+    </div>
+    <div id="admins-pick" class="flex flex-wrap gap-2 hidden"></div>
+    <div id="admins-copy-row" class="flex flex-wrap gap-2">
+      <button id="admins-copy-to" type="button" class="admins-btn hidden">Copy to another board</button>
+      <button id="admins-copy-from" type="button" class="admins-btn">Copy from another board</button>
+    </div>
+    <div id="admins-copy-out" class="hidden flex flex-col items-center gap-2">
+      <img id="admins-copy-qr" class="hidden w-40 h-40 rounded-theme bg-white p-1" alt="Copy code">
+      <p id="admins-copy-words" class="text-sm text-ink text-center"></p>
+    </div>
+    <div id="admins-copy-in" class="hidden flex flex-col gap-2">
+      <input id="admins-copy-addr" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="other board's address, like 192.168.1.20:8788"
+             class="w-full rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-base">
+      <div class="flex gap-2">
+        <input id="admins-copy-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="code" class="flex-1 rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-base">
+        <button id="admins-copy-scan" type="button" class="admins-btn hidden">Scan</button>
+        <button id="admins-copy-show" type="button" class="admins-btn admins-go">Show what changes</button>
+      </div>
+    </div>
+    <div id="admins-copy-preview" class="hidden flex flex-col gap-2">
+      <p id="admins-copy-what" class="text-sm text-ink"></p>
+      <button id="admins-copy-go" type="button" class="admins-btn admins-go">Copy</button>
+    </div>
+    <div class="text-xs text-ink-faint">The PIN keeps casual taps out at the oche. Someone tech-savvy on the
+      same Wi-Fi can still reach the board.</div>
+    <div id="admins-msg" class="text-xs min-h-[1em]"></div>
+  </div>
+  <!-- Lock the board's screens on Play (was Guest lock). Hidden on hosted.-->
+  <div id="guest-lock-section" class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Lock on Play</h3>
+    <div class="text-xs text-ink-faint">Keeps the screen on Play. Leaving Play, Settings,
+      Calibration, and deleting player keys need a PIN. Guests can still add players,
+      scan Guest Passes, toggle Stats, and play.</div>
+    <div id="guest-lock-line" class="text-xs text-ink-muted"></div>
+    <label class="flex items-center gap-3 py-1">
+      <input id="set-guest-lock" type="checkbox" class="w-5 h-5 rounded-theme">
+      <span class="text-sm text-ink">Lock the board's screens on Play</span>
+    </label>
+    <button id="set-guest-lock-move" type="button"
+            class="hidden px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Move this tablet's lock to the board</button>
+    <button id="set-guest-pin-change" type="button"
+            class="hidden px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Change PIN</button>
+    <div id="guest-lock-msg" class="text-xs text-ink-faint min-h-[1em]"></div>
+  </div>
+  <div id="backup-section" class="su-card w-full max-w-md text-left">
+    <h3 class="su-h">Backup</h3>
+    <div class="text-xs text-ink-faint">Games, highscores, the player list, groups, and calibration. Pick a folder
+      that is already on this board — a USB stick that is plugged in works. Once a folder is
+      saved, a copy is written there every day. <span id="backup-daily-no-keys">The daily backup never holds
+      player keys: only the key backup does (Export now with the box for the player keys ticked).</span></div>
+    <div id="backup-ids-line" class="text-xs text-ink-faint"></div>
+    <div id="backup-consent-note" class="hidden text-xs text-ink-faint"></div>
+    <input id="backup-dir" type="text" autocomplete="off" spellcheck="false"
+           placeholder="/mnt/usb/trainer-backups"
+           class="w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base font-mono">
+    <label class="flex items-center gap-2 text-sm">
+      <input id="backup-daily" type="checkbox" checked class="h-4 w-4">
+      Write a backup every day
+    </label>
+    <label class="flex items-center gap-2 text-sm">
+      <input id="backup-keys" type="checkbox" class="h-4 w-4">
+      Export now also takes this board's key and the player keys
+    </label>
+    <div id="backup-keys-box" class="hidden flex-col gap-2">
+      <div class="text-xs text-ink-faint">For moving to a new SD card. Anyone with this file can
+        upload as this board and sign as its players: keep it off shared drives, and give it a
+        password. The old card must not go back online afterwards.</div>
+      <input id="backup-pass" type="password" autocomplete="new-password" spellcheck="false"
+             placeholder="key password (at least 8 characters)"
+             class="w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+    </div>
+    <div class="flex gap-2">
+      <button id="backup-save" type="button"
+              class="flex-1 px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Save folder</button>
+      <button id="backup-export" type="button"
+ class="flex-1 px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold text-sm">Export now</button>
+    </div>
+    <div id="backup-msg" class="text-xs text-ink-faint min-h-[1em]"></div>
+    <ul id="backup-list" class="flex flex-col gap-1"></ul>
+    <div id="replace-key-section" class="flex flex-col gap-2 mt-2">
+      <button id="replace-key" type="button"
+              class="px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Replace board key</button>
+      <div id="replace-key-confirm" class="hidden flex flex-col gap-2">
+        <p id="replace-key-line" class="text-sm text-ink"></p>
+        <div class="flex gap-2">
+          <button id="replace-key-go" type="button"
+                  class="px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Replace</button>
+          <button id="replace-key-cancel" type="button"
+                  class="px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-2 font-bold text-sm">Cancel</button>
+        </div>
+      </div>
+      <div id="replace-key-msg" class="text-xs text-ink-faint min-h-[1em]"></div>
+    </div>
+  </div>
+  <!-- The build stamp is for a report, not for a player: behind Details, closed.-->
+  <details id="ver-details" class="text-xs text-ink-faint"><summary class="cursor-pointer inline-flex items-center">Details</summary><div id="ver-info" class="font-mono"></div></details>
+    </div>
+    </div>
+  </div>
+</div>
+
+<!-- multiplayer / solo setup (1–3 players)-->
+<div id="setup-pane" class="fixed inset-0 z-30 bg-app hidden flex-col">
+  <!-- One shell for EVERY game mode: what goes in the cards comes from lib/setup_schema.
+       The cogwheel is here too: a new game is when someone checks the correction style.-->
+  <div class="su-page">
+    <div class="su-head">
+      <h2 id="setup-title" class="su-title">New game</h2>
+      <button id="setup-settings" class="su-icon" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+    <div class="su-body" id="setup-body">
+      <section class="su-card" id="setup-players">
+        <h3 class="su-h" id="setup-h-players">Players</h3>
+        <div class="su-row" id="setup-count-row">
+          <span class="su-lbl">How many</span>
+          <div class="su-seg" id="setup-count" role="radiogroup" aria-label="How many players">
+            <button type="button" role="radio" aria-checked="false" data-n="1" class="setup-n">1</button>
+            <button type="button" role="radio" aria-checked="false" data-n="2" class="setup-n">2</button>
+            <button type="button" role="radio" aria-checked="false" data-n="3" class="setup-n">3</button>
+            <button type="button" role="radio" aria-checked="false" data-n="4" class="setup-n">4</button>
+          </div>
+        </div>
+        <div id="setup-slots" class="su-slots"></div>
+        <!-- Tappable roster: the picker that always shows everyone.-->
+        <div id="setup-roster" class="su-roster"></div>
+      </section>
+      <div class="su-col" id="setup-side">
+        <section class="su-card hidden" id="setup-game">
+          <h3 class="su-h">Game</h3>
+          <div id="setup-game-opts" class="su-opts"></div>
+        </section>
+        <section class="su-card hidden" id="setup-match">
+          <h3 class="su-h">Match</h3>
+          <div id="setup-match-opts" class="su-opts"></div>
+          <div id="setup-rank-state" class="su-note hidden" role="status"></div>
+        </section>
+      </div>
+    </div>
+    <div id="setup-msg" class="su-msg" role="alert"></div>
+    <div class="su-bar">
+      <button id="setup-cancel" class="su-cancel">Cancel</button>
+      <button id="setup-start" class="su-start">Start</button>
+    </div>
+  </div>
+</div>
+
+<!-- board / player stats (board overview + per-player heatmap / profile).
+     justify-start (not justify-center): with overflow-auto, center clips the top of tall
+     content so the first rows are unreachable — same trap as #start / #orient-pane.-->
+<div id="stats-pane" class="fixed inset-0 z-30 bg-app hidden flex-col">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 id="stats-title" class="su-title">Board stats</h2><div id="stats-who" class="flex items-center gap-1 flex-wrap"></div><button id="stats-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button><button id="stats-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div id="stats-body" class="flex flex-col items-center gap-3 text-center w-full"></div>
+    </div>
+  </div>
+</div>
+
+<!-- calibration result — confirm/feedback page after a solve.
+     justify-start + overflow (not justify-center): overlays + metrics are tall on a tablet;
+     center was clipping the Confirm / Feedback actions (same trap as #orient-pane).-->
+<div id="calib-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
+  <!-- One shell for the whole calibration flow: the head, then the
+       status cell at the top of the work, the work, and the action bar right under it — never a
+       status line at the top and another at the very bottom.-->
+  <div class="su-page pg-page pg-act cal-page">
+    <div class="su-head"><h2 class="su-title">Board calibration</h2>
+      <button id="calib-fb" type="button" class="su-icon hidden" title="Feedback" aria-label="Feedback">💬</button>
+      <button id="calib-close" type="button" class="su-icon hidden" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body cal-body">
+      <div id="calib-body" class="cal-col"></div>
+    </div>
+    <div id="calib-actions" class="su-bar pg-narrow cal-bar"></div>
+  </div>
+</div>
+
+<!-- 📷 Camera viewer: each feed with the SAVED calibration drawn on it. The question it
+     answers is "did a camera move?" — the wizard's live view answers a different one
+     (a FRESH solve), which is why this is not that.
+     The calibration layout — head (title, 💬, ✕) ·
+     ONE status cell that says the board's camera state once · the three feeds, each named by where it
+     sits and carrying only its own measurements · the action bar right under the work, with one
+     filled primary (Recalibrate). The drift / landmark results sit in the scroller above the bar,
+     never behind it.-->
+<div id="cameras-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
+  <div class="su-page pg-page pg-act cam-page">
+    <div class="su-head"><h2 class="su-title">Cameras</h2>
+      <button id="cam-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button>
+      <button id="cameras-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div id="cam-scroll" class="pg-body cam-body">
+      <div class="cam-col">
+        <div id="cam-status" class="cal-status" role="status">
+          <p id="cam-status-label" class="cal-status-label"></p>
+          <p id="cam-status-line" class="cal-status-line"></p>
+          <p id="cam-status-note" class="cal-status-note hidden"></p>
+          <ol id="cam-status-steps" class="cal-status-note cam-steps hidden"></ol>
+        </div>
+        <div id="cam-feeds" class="cam-feeds">
+        <figure class="cam-row" id="cam-row-0">
+          <img id="cam-feed-0" class="cam-pic" alt="">
+          <figcaption class="cam-cap">
+            <b id="cam-label-0" class="cam-name">Camera 1</b>
+            <span id="cam-fit-0" class="cam-state"></span>
+            <button id="cam-toggle-0" type="button" class="cam-raw">Hide rings</button>
+          </figcaption>
+        </figure>
+        <figure class="cam-row" id="cam-row-1">
+          <img id="cam-feed-1" class="cam-pic" alt="">
+          <figcaption class="cam-cap">
+            <b id="cam-label-1" class="cam-name">Camera 2</b>
+            <span id="cam-fit-1" class="cam-state"></span>
+            <button id="cam-toggle-1" type="button" class="cam-raw">Hide rings</button>
+          </figcaption>
+        </figure>
+        <figure class="cam-row" id="cam-row-2">
+          <img id="cam-feed-2" class="cam-pic" alt="">
+          <figcaption class="cam-cap">
+            <b id="cam-label-2" class="cam-name">Camera 3</b>
+            <span id="cam-fit-2" class="cam-state"></span>
+            <button id="cam-toggle-2" type="button" class="cam-raw">Hide rings</button>
+          </figcaption>
+        </figure>
+        </div>
+        <div id="cam-results" class="cam-results">
+          <div id="cam-drift-out" class="flex gap-1 flex-wrap text-sm empty:hidden"></div>
+          <div id="cam-verify-out" class="hidden w-full"></div>
+        </div>
+      </div>
+    </div>
+    <div id="cam-actions" class="su-bar cam-bar">
+      <button id="cam-drift" type="button" class="cam-tool hidden">Check drift</button>
+      <button id="cam-verify" type="button" class="cam-tool hidden">Verify landmarks</button>
+      <button id="cam-recal" type="button" class="su-start pg-calib"><i data-icon="target" class="cam-ico"></i><span>Recalibrate</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- abandon confirm: mid-game New game / Repeat — must not be a silent wipe (0.9.25)-->
+<div id="abandon-pane" class="fixed inset-0 z-50 bg-app hidden flex-col">
+  <!-- the page shell: title row, one scroller, Cancel left of the action-->
+  <div class="su-page pg-page pg-act">
+    <div class="su-head"><h2 class="su-title">Start a new game?</h2></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow">
+        <p id="abandon-what" class="text-base text-ink">This will <b class="text-danger-text">abandon the current game</b>. Finished legs and confirmed darts stay in the stats, but you cannot resume this match.</p>
+        <!-- a tournament match is paused, never lost -->
+        <p id="abandon-what-tournament" class="hidden text-base text-ink">This tournament match <b class="text-warn-text">stays in its tournament</b>. Every confirmed dart is kept: carry on with Tournaments → Resume match, or void it there.</p>
+        <p id="abandon-detail" class="su-note"></p>
+      </div>
+    </div>
+    <div class="su-bar pg-narrow">
+      <button id="abandon-no" type="button" class="su-cancel">Cancel</button>
+      <button id="abandon-yes" type="button" class="su-start pg-danger">Abandon &amp; continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- feedback: "something's wrong", straight from the person at the board-->
+<div id="fb-pane" class="fixed inset-0 z-50 bg-app hidden flex-col">
+  <div class="su-page pg-page pg-act">
+    <div class="su-head"><h2 class="su-title">💬 Send feedback</h2></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow">
+        <p class="su-note">What went wrong? The board state, your rig's health and its recent decisions
+          are attached automatically — you don't have to explain any of that.</p>
+        <textarea id="fb-text" rows="4" placeholder="e.g. it scored my T20 as a 5"
+                  class="w-full rounded-theme bg-surface-2 p-3 outline-none text-base"></textarea>
+        <label class="flex items-center gap-2 text-sm text-ink">
+          <input id="fb-shot" type="checkbox" checked class="w-5 h-5">
+          include a picture of the screen <span id="fb-shot-note" class="text-xs opacity-60"></span>
+        </label>
+        <p id="fb-shot-say" class="text-sm text-ink-muted">The picture shows every name on the screen.</p>
+        <img id="fb-preview" class="max-h-40 rounded-theme border border-surface-3 hidden" alt="">
+        <!-- Optional voice note: shown only when this screen or the board can record.-->
+        <div id="fb-voice" class="hidden fb-voice">
+          <button id="fb-rec" type="button" class="fb-rec-btn">🎙️ Record a voice note</button>
+          <div id="fb-rec-live" class="hidden fb-rec-live" role="status" aria-live="polite">
+            <span class="rec-dot" aria-hidden="true"></span><b>Recording</b>
+            <span id="fb-rec-time" class="tabular-nums">0:00</span><span class="opacity-60">/ 1:00</span>
+            <button id="fb-rec-stop" type="button" class="fb-rec-btn">■ Stop</button>
+          </div>
+          <div id="fb-rec-done" class="hidden fb-rec-done">
+            <audio id="fb-rec-play" controls preload="none"></audio>
+            <button id="fb-rec-del" type="button" class="fb-rec-btn">Delete</button>
+          </div>
+          <p id="fb-rec-msg" class="su-note"></p>
+        </div>
+        <p id="fb-quick-note" class="su-note">No time to type? <b>Quick snap</b> sends the screen now, and you
+          add the words later on a PC.</p>
+      </div>
+      <!-- After a quick snap: the reference and where to finish it.-->
+      <div id="fb-done" class="su-card pg-narrow hidden">
+        <p class="su-note">Sent as <b id="fb-done-ref" class="rep-ref"></b>. To add what went wrong, open
+          this on a PC on the same Wi-Fi:</p>
+        <p><a id="fb-done-link" class="underline text-ink-bright break-all" href="#feedback"></a></p>
+      </div>
+    </div>
+    <div id="fb-msg" class="su-msg"></div>
+    <div class="su-bar pg-narrow">
+      <button id="fb-close" type="button" class="su-cancel">Cancel</button>
+      <button id="fb-quick" type="button" class="su-alt">Quick snap</button>
+      <button id="fb-send" type="button" class="su-start pg-feedback">Send</button>
+    </div>
+  </div>
+</div>
+
+<!-- This board's recent reports, finished on a PC on the same Wi-Fi.
+     LAN only: the hosted page never opens it, and the bridge refuses its routes.-->
+<div id="reports-pane" class="fixed inset-0 z-50 bg-app hidden flex-col">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">💬 Your reports</h2><button id="reports-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <p class="su-note pg-narrow">The last reports sent from this board. Add what went wrong to any of them;
+        it goes to ocdarts.com with this board's own key.</p>
+      <div id="reports-list" class="flex flex-col gap-3 pg-narrow"></div>
+    </div>
+  </div>
+</div>
+
+<!-- orientation confirm/adjust — one camera per page (stacking 3 full boards clipped
+     the top/bottom; justify-center + overflow made scroll useless).-->
+<div id="orient-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
+  <!-- head · ONE status cell (how the fit went, what to do, "saved")
+       · the camera · the action bar right under it, on one centred column.-->
+  <div class="su-page pg-page pg-act cal-page">
+    <div class="su-head"><h2 class="su-title">Confirm board orientation</h2>
+      <button id="orient-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button></div>
+    <div class="pg-body cal-body">
+      <div class="cal-col">
+        <div id="orient-status" class="cal-status">
+          <p id="orient-msg" class="cal-status-line"></p>
+          <p id="orient-fit" class="hidden cal-status-note is-ok"></p>
+          <button id="orient-fit-back" type="button" class="hidden cal-link">← check the fit overlays</button>
+        </div>
+        <p id="orient-step" class="cal-step"></p>
+        <div id="orient-cams" class="flex flex-col gap-3 w-full items-center"></div>
+      </div>
+    </div>
+    <div class="su-bar pg-narrow cal-bar">
+      <button id="orient-close" type="button" class="su-cancel">Cancel</button>
+      <button id="orient-back" type="button" class="hidden su-cancel">← Back</button>
+      <button id="orient-next" type="button" class="hidden su-start pg-calib">Next camera →</button>
+      <button id="orient-confirm" type="button" class="hidden su-start">Confirm all</button>
+    </div>
+  </div>
+</div>
+
+<!-- player ID: an optional, permanent identity — 12 words shown ONCE, cleared from the DOM
+     the moment the pane closes. openFb() hard-refuses screenshots while this pane is open.-->
+<!-- Guest pass: the board shows a code, a visitor's phone signs a pass, the
+     host says yes. One code only (LAN), every way at once.-->
+<!-- Guest PIN pad (Play v2 Track D). Hosted never shows it.-->
+<div id="pin-pane" class="fixed inset-0 z-50 bg-app hidden flex-col">
+  <div class="su-page pg-page pg-act">
+    <div class="su-head">
+      <h2 id="pin-title" class="su-title">Enter PIN</h2>
+      <button id="pin-close" type="button" class="su-icon" title="Cancel" aria-label="Cancel">✕</button>
+    </div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow text-center">
+        <p id="pin-action" class="text-base font-bold text-ink hidden"></p>
+        <div id="pin-who" class="pin-who hidden"></div>
+        <div id="pin-dots" class="pin-dots my-4">· · · ·</div>
+        <p id="pin-msg" class="text-sm text-ink-muted min-h-[1.25rem] mb-3"></p>
+        <div id="pin-pad" class="pin-pad">
+          <button type="button" data-pin="1">1</button>
+          <button type="button" data-pin="2">2</button>
+          <button type="button" data-pin="3">3</button>
+          <button type="button" data-pin="4">4</button>
+          <button type="button" data-pin="5">5</button>
+          <button type="button" data-pin="6">6</button>
+          <button type="button" data-pin="7">7</button>
+          <button type="button" data-pin="8">8</button>
+          <button type="button" data-pin="9">9</button>
+          <span></span>
+          <button type="button" data-pin="0">0</button>
+          <button type="button" data-pin="del" class="pin-del">⌫</button>
+        </div>
+        <button id="pin-ok" type="button" class="pin-ok hidden">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="guest-pane" class="hidden fixed inset-0 bg-app z-50">
+  <div class="su-page pg-page pg-act">
+    <div class="su-head"><h2 id="guest-title" class="su-title">🎟 Waiting for a guest</h2></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow text-center">
+        <div id="guest-wait">
+          <div id="guest-digits" class="num text-5xl font-bold tracking-widest my-3"></div>
+          <p id="guest-digits-v1" class="hidden text-xs text-ink-muted"></p>
+          <img id="guest-qr" class="mx-auto my-2 hidden" alt="Guest pass code" width="220" height="220">
+          <p class="text-sm">On this Wi-Fi: scan with your phone</p>
+          <!-- the Player ID app's own way in: no product name, OCD names no app-->
+          <p id="guest-app-way" class="text-sm">Or in your Player ID app: tap "Play on a board".</p>
+          <p id="guest-url" class="text-xs text-ink-muted break-all"></p>
+          <p id="guest-left" class="text-sm text-ink-muted my-2"></p>
+          <button id="guest-newcode" type="button" class="hidden mx-auto my-2 px-5 py-2 rounded-theme bg-info-active text-info-contrast">New code</button>
+          <!-- In the OCD Board app the tap opens the app's live scanner (lib/live_scan.ts); in a browser, the photo-->
+          <label id="guest-reply-label" class="block my-3 text-sm"><span class="px-4 py-2 rounded-theme bg-surface-3 inline-block cursor-pointer">Phone has no network? Scan its reply code</span>
+            <input id="guest-reply" type="file" accept="image/*" class="hidden"></label>
+        </div>
+        <div id="guest-arrived" class="hidden my-4">
+          <p id="guest-who" class="text-base mb-3"></p>
+          <!-- a household arrival under a name that already plays here without an ID: ask-->
+          <div id="guest-same" class="hidden mb-3">
+            <p id="guest-same-say" class="text-sm mb-2"></p>
+            <button id="guest-same-yes" type="button" class="px-4 py-2 rounded-theme bg-surface-3">Same person, keep the games</button>
+          </div>
+          <input id="guest-display" class="hidden mx-auto block mb-3 px-3 py-2 rounded-theme bg-surface-2 text-ink-bright" placeholder="Name on this board tonight" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <div id="guest-residents" class="hidden mb-3">
+            <p id="guest-residents-say" class="text-sm mb-2"></p>
+            <div id="guest-resident-list" class="flex flex-wrap gap-2 justify-center"></div>
+          </div>
+          <button id="guest-add" type="button" class="px-6 py-2 rounded-theme bg-accent active:bg-accent-active text-accent-contrast">Add</button>
+          <button id="guest-not" type="button" class="px-6 py-2 rounded-theme bg-surface-3">Not them</button>
+        </div>
+        <p id="guest-msg" class="text-sm my-2"></p>
+      </div>
+    </div>
+    <div class="su-bar pg-narrow">
+      <button id="guest-close" type="button" class="su-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+<div id="claim-pane" class="hidden fixed inset-0 bg-app z-50">
+  <!-- the page shell. One order for every state: the head
+       (name · Player ID, the short ID with Copy, ✕ as the one way out), one main card with at most
+       one primary action, "On this board" as equal rows with Remove last, and "More", folded. What
+       each state shows is decided in lib/claim_view.ts. The other steps (the words, the import, a
+       resident's tap) are one card each, with their own heading and buttons.-->
+  <div class="su-page pg-page">
+    <div class="su-head">
+      <div class="cl-headtext">
+        <h2 class="su-title"><span id="claim-who"></span><span id="claim-who-sep" class="hidden"> · </span>Player ID</h2>
+        <p id="claim-linked" class="hidden cl-addr"><span id="claim-npub" class="text-ok-text font-bold"></span>
+          <span id="claim-npub-short" class="cl-npub"></span>
+          <button id="claim-npub-copy" type="button" class="cl-mini">Copy</button></p>
+      </div>
+      <!-- the one way out (for this screen); hidden on the steps, so the words that
+           are shown once can not be closed away by Escape or the back key-->
+      <button id="claim-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button>
+    </div>
+    <div class="pg-body">
+  <div id="claim-init" class="pg-narrow cl-init">
+    <!-- what just happened, for every action on this screen: linked, backed up, restored, freed, an error-->
+    <div class="cl-status" aria-live="polite">
+      <p id="claim-restore-msg"></p>
+      <p id="claim-switch-say" class="hidden"></p>
+      <p id="claim-free-msg"></p>
+    </div>
+    <!-- a player without an ID, or a closed name: the ways in-->
+    <section id="claim-start" class="hidden su-card cl-card">
+      <!-- Before anything technical, a player without an ID reads why it is worth it.
+           Filled from lib/id_nudge.ts: the one explainer, the same on ocdarts.com's account page.-->
+      <div id="claim-intro" class="hidden id-explainer text-sm text-ink-muted"></div>
+      <!-- the one closed state: the name is a Player ID's, and plays again with it-->
+      <div id="claim-closed" class="hidden cl-closed">
+        <p id="claim-closed-say" class="text-sm"></p>
+        <button id="claim-closed-guest" type="button" data-primary class="cl-primary bg-info-active text-info-contrast">Guest pass (QR)</button>
+      </div>
+      <button id="claim-new" type="button" data-primary class="hidden cl-primary bg-accent active:bg-accent-active text-accent-contrast">Create my player ID</button>
+      <button id="claim-have" type="button" class="hidden cl-secondary">I already have one (12/24 words)</button>
+    </section>
+    <!-- a key on this board: its backup -->
+    <section id="claim-idcard" class="hidden su-card cl-card">
+      <h3 id="claim-idcard-title" class="cl-h">Back up your ID</h3>
+      <!-- A key the board made when the player was added: it lives only here until backed up.-->
+      <div id="claim-backup" class="hidden cl-backup">
+        <p id="claim-backup-say" class="text-sm"></p>
+        <p id="claim-pin-nudge" class="hidden text-sm"></p>
+        <button id="claim-backup-show" type="button" data-primary class="cl-primary bg-info-active text-info-contrast">Show my 12 words</button>
+      </div>
+      <!-- once backed up the card says so, calmly, in place of its heading-->
+      <p id="claim-backed" class="hidden cl-backed">Backed up ✓</p>
+      <!-- Asked once per player whose key is on this board; the answer is kept on the board.-->
+      <div id="claim-words-check" class="hidden cl-check">
+        <p id="claim-words-ask" class="text-sm font-bold"></p>
+        <div id="claim-words-btns" class="cl-pair">
+          <button id="claim-words-yes" type="button" class="cl-secondary"></button>
+          <button id="claim-words-help" type="button" class="cl-secondary"></button>
+        </div>
+        <ul id="claim-words-how" class="hidden list-disc pl-5 flex flex-col gap-1 text-sm text-ink-muted"></ul>
+      </div>
+      <p id="claim-key-not-words" class="text-sm text-ink-muted">This board stores your key, not your 12 words. Keep your paper backup.</p>
+    </section>
+    <!-- a guest or someone who lives here: the pass-->
+    <section id="claim-guest" class="hidden su-card cl-card">
+      <p class="cl-h"><span id="claim-guest-kind">Guest pass</span> · <b id="claim-guest-until"></b></p>
+      <p id="claim-guest-note" class="hidden text-sm text-ink-muted">A pass ends by time. This board can not be told from a distance to stop sooner unless it is online.</p>
+    </section>
+    <!-- a name nobody plays with now: what still goes out, and the no to it-->
+    <section id="claim-still" class="hidden su-card cl-card">
+      <p id="claim-still-say" class="text-sm"></p>
+      <button id="claim-still-stop" type="button" class="cl-secondary">Stop sending them</button>
+    </section>
+    <!-- My settings: this player's own checkout, correction style, colour,
+         Stats and Global. Stored on the player's row; they follow whoever threw the dart.-->
+    <section id="claim-mine" class="hidden su-card cl-card">
+      <h3 class="cl-h">My settings</h3>
+      <p id="ms-note" class="text-sm text-ink-muted"></p>
+      <!-- where this player's games go; the key opens the question again (panes/sharing.ts)-->
+      <div id="ms-sharing" class="hidden sh-row">
+        <p id="ms-sharing-say" class="text-base text-ink"></p>
+        <button id="ms-sharing-go" type="button" class="cl-secondary"></button>
+      </div>
+      <label class="block">
+        <span class="text-sm text-ink-muted">Checkout</span>
+        <select id="ms-checkout" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+          <option value="d20">D20</option>
+          <option value="d16">D16</option>
+          <option value="aggressive">Aggressive</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-sm text-ink-muted">Correction</span>
+        <select id="ms-style" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+          <option value="">As this tablet</option>
+          <option value="tap">Tap board</option>
+          <option value="crosshair">Crosshair + drag</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-sm text-ink-muted">Confirm (crosshair only)</span>
+        <select id="ms-confirm" class="mt-1 w-full rounded-theme bg-surface-2 border border-line px-3 py-3 text-base">
+          <option value="timeout">After idle (2s)</option>
+          <option value="button">Press Confirm on dart slot</option>
+        </select>
+      </label>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-sm text-ink-muted">Colour</span>
+        <div class="roster-swatch-wrap relative shrink-0">
+          <button id="ms-color" type="button" class="roster-swatch hit-ext" aria-label="My colour" title="Pick a color"></button>
+          <div id="ms-color-pop" class="roster-cpop su-cpop absolute z-10 hidden"></div>
+        </div>
+        <button id="ms-stats" type="button" class="roster-pill px-2.5 py-1 rounded-theme text-sm shrink-0"></button>
+        <button id="ms-global" type="button" class="roster-pill px-2.5 py-1 rounded-theme text-sm shrink-0"></button>
+      </div>
+      <!-- my groups: they belong to the player's ID, open, no PIN-->
+      <div id="ms-groups" class="flex flex-col gap-2">
+        <span class="text-sm text-ink-muted">My groups</span>
+        <ul id="ms-grp-list" class="flex flex-col gap-1"></ul>
+        <p id="ms-grp-noid" class="hidden text-sm text-ink-muted"></p>
+        <div id="ms-grp-form" class="flex flex-col gap-2">
+          <input id="ms-grp-pass" type="text" autocomplete="off" placeholder="the group's passphrase"
+                 class="w-full rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-base">
+          <p id="ms-grp-warn" class="hidden text-xs text-warn-text"></p>
+          <div class="flex gap-2">
+            <input id="ms-grp-name" type="text" autocomplete="off" placeholder="label on this board"
+                   class="flex-1 min-w-0 rounded-theme bg-surface-2 border border-line px-3 py-2.5 text-sm">
+            <button id="ms-grp-join" type="button" class="px-4 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 text-ink-bright border-2 border-accent font-bold text-sm">Join</button>
+          </div>
+          <button id="ms-grp-new" type="button" class="cl-secondary">Start a new group</button>
+        </div>
+      </div>
+      <p id="ms-msg" class="text-sm text-ink-muted" aria-live="polite"></p>
+    </section>
+    <!-- who lives here with a household pass: any resident removes one-->
+    <section id="claim-household" class="hidden cl-section">
+      <h3 class="su-h">Lives here</h3>
+      <div id="claim-household-list" class="cl-list"></div>
+    </section>
+    <!-- On this board: equal rows, Remove last and set apart-->
+    <section id="claim-board" class="hidden cl-section">
+      <h3 class="su-h">On this board</h3>
+      <div id="claim-board-list" class="cl-list">
+        <!-- a player with an ID here changes their board name: the old name stays theirs-->
+        <div id="claim-rename-box" class="hidden cl-rename">
+          <button id="claim-rename" type="button" class="cl-row">Change my name</button>
+          <div id="claim-rename-form" class="hidden cl-rename-form">
+            <input id="claim-rename-name" type="text" maxlength="24" autocomplete="off"
+                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                   class="cl-input" placeholder="New name" aria-label="New name">
+            <button id="claim-rename-go" type="button" class="cl-mini">Save name</button>
+          </div>
+          <p id="claim-rename-msg" class="text-sm text-ink-muted"></p>
+        </div>
+        <!-- a key holder moves to a guest pass: the key leaves, the name and games stay-->
+        <button id="claim-switch" type="button" class="hidden cl-row">Switch to a guest pass</button>
+        <!-- Free this name: asks first; where someone lives, a resident taps their name.-->
+        <button id="claim-free" type="button" class="hidden cl-row">Free this name</button>
+        <button id="claim-guest-free" type="button" class="hidden cl-row">Free this name</button>
+        <button id="claim-forget" type="button" class="hidden cl-row cl-danger">Remove my ID from this board</button>
+        <button id="claim-guest-end" type="button" class="hidden cl-row cl-danger">Remove from this board</button>
+      </div>
+    </section>
+    <!-- More, folded: what is done rarely, on purpose -->
+    <details id="claim-more" class="hidden cl-more">
+      <summary class="cl-row">More</summary>
+      <div class="cl-list">
+        <button id="claim-restore" type="button" class="cl-row">Restore history from central</button>
+        <p id="claim-restore-say" class="hidden text-sm text-ink-muted">Restore sends your Player ID to the stats server.</p>
+        <button id="claim-archive" type="button" class="hidden cl-row">Personal archive</button>
+        <button id="claim-other" type="button" class="hidden cl-row">Use a different ID (12 words)</button>
+      </div>
+    </details>
+    <!-- the how-to, in place: a quiet link, a small card over the screen, never a page-->
+    <button id="claim-howto" type="button" class="howto-link">How does this work?</button>
+  </div>
+  <div id="claim-steps" class="hidden su-card pg-narrow text-center">
+  <div id="claim-words" class="hidden">
+    <h2 class="su-title pg-step-title">Write these down. Paper survives everything.</h2>
+    <p id="claim-words-warn" class="text-sm text-warn-text mb-3">Shown ONCE. These words ARE your player ID — anyone
+    who has them is you. Don't screenshot; write.</p>
+    <p id="claim-words-pin" class="hidden text-sm mb-3"></p>
+    <ol id="claim-wordlist" class="inline-block text-left text-base font-semibold leading-8 mb-3"></ol>
+    <div id="claim-qr" class="my-3"></div>
+    <button id="claim-copy" class="block mx-auto my-2 px-5 py-2 rounded-theme bg-surface-3">📋 Copy words</button>
+    <p class="text-xs text-warn-text/80 max-w-sm mx-auto mb-3">Sharing or pasting these words puts
+    your key in that app's cloud history — paper is safer.</p>
+    <button id="claim-done" class="px-6 py-3 rounded-theme bg-accent active:bg-accent-active text-accent-contrast">I wrote them down</button>
+  </div>
+  <div id="claim-import" class="hidden">
+    <h2 class="su-title pg-step-title">Enter your words</h2>
+    <!-- Players' "Type my 12 words" with no name typed asks for it here-->
+    <label id="claim-import-name-row" class="hidden block max-w-md mx-auto mb-2 text-sm text-left">Your name on this board
+      <input id="claim-import-name" class="block w-full mt-1 px-3 py-2 rounded-theme bg-surface-2" autocomplete="off"
+             autocorrect="off" autocapitalize="none" spellcheck="false"></label>
+    <p class="text-xs text-ink-muted max-w-md mx-auto mb-2">Use your name on this board before
+    scanning or typing — the key attaches to the name in the field.</p>
+    <button id="claim-scan" class="block mx-auto my-2 px-6 py-3 rounded-theme bg-info-active text-info-contrast">📷 Scan the QR</button>
+    <input id="claim-scan-file" type="file" accept="image/*" class="hidden">
+    <textarea id="claim-phrase" rows="3" class="w-full max-w-md rounded-theme bg-surface-2 p-3"
+              placeholder="…or type twelve words separated by spaces" autocomplete="off"
+              autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div id="claim-import-msg" class="text-danger-text text-sm my-2"></div>
+    <div id="claim-confirm" class="hidden max-w-md mx-auto my-3 rounded-theme bg-surface-2 p-3 text-left">
+      <p id="claim-confirm-notice" class="text-sm text-warn-text"></p>
+      <p class="text-sm mt-2">Key for <code id="claim-confirm-npub" class="text-ink-bright"></code></p>
+      <label class="flex items-center gap-2 mt-2 text-sm"><input id="claim-confirm-tick" type="checkbox"> This is my own board</label>
+      <button id="claim-confirm-go" type="button" disabled class="mt-3 px-5 py-2 rounded-theme bg-accent active:bg-accent-active text-accent-contrast disabled:opacity-40">Put my key on this board</button>
+    </div>
+    <button id="claim-import-go" class="px-6 py-3 rounded-theme bg-accent active:bg-accent-active text-accent-contrast">Import</button>
+    <button id="claim-import-back" class="px-6 py-3 rounded-theme bg-surface-3 ml-2">← Back</button>
+  </div>
+  <!-- a new permanent ID on a board where someone lives: a resident's tap -->
+  <div id="claim-approve" class="hidden">
+    <h2 class="su-title pg-step-title">Someone who lives here approves</h2>
+    <p id="claim-approve-say" class="text-sm text-ink-muted mb-3"></p>
+    <p id="claim-approve-key" class="hidden text-sm mb-3">Key for <code id="claim-approve-npub" class="text-ink-bright"></code></p>
+    <div id="claim-approve-list" class="flex flex-wrap gap-2 justify-center mb-3"></div>
+    <div id="claim-approve-msg" class="text-danger-text text-sm my-2"></div>
+    <button id="claim-approve-back" class="px-6 py-3 rounded-theme bg-surface-3">← Back</button>
+  </div>
+  <div id="claim-archive-step" class="hidden text-left">
+    <h2 class="su-title pg-step-title">Personal archive</h2>
+    <div id="arc-body" class="cl-archive"></div>
+    <p id="arc-msg" class="text-sm my-3" aria-live="polite"></p>
+    <button id="arc-back" type="button" class="cl-secondary">← Back</button>
+  </div>
+  </div>
+    </div>
+  </div>
+</div>
+
+<!-- may this player's games leave the board? One player at a time (panes/sharing.ts). The two
+     answers are drawn alike: neither is the filled key, and the only key in the bar is Cancel. It stands after the Player ID
+     screen, which opens it.-->
+<div id="sharing-pane" class="fixed inset-0 z-50 bg-app hidden flex-col">
+  <div class="su-page pg-page pg-act">
+    <div class="su-head"><h2 id="sharing-head" class="su-title"></h2><span id="sharing-step" class="su-note shrink-0"></span></div>
+    <div id="sharing-body" class="pg-body">
+      <p id="sharing-lead" class="sh-text text-base text-ink"></p>
+      <div class="sh-pair">
+        <section class="su-card sh-card">
+          <ul id="sharing-yes-lines" class="sh-lines"></ul>
+          <button id="sharing-yes" type="button" class="cl-secondary sh-choice"></button>
+        </section>
+        <section class="su-card sh-card">
+          <ul id="sharing-no-lines" class="sh-lines"></ul>
+          <button id="sharing-no" type="button" class="cl-secondary sh-choice"></button>
+        </section>
+      </div>
+      <p id="sharing-foot" class="sh-text su-note"></p>
+      <p id="sharing-msg" class="su-msg" aria-live="polite"></p>
+    </div>
+    <div class="su-bar">
+      <button id="sharing-cancel" type="button" class="su-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- user manager: pick default player, claim/scan ID per user, add/remove.
+     The list is the page column. Adding someone is its own segment under it:
+     a heading, then one point per way in.-->
+<div id="user-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Players</h2><button id="user-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div id="user-list" class="players-list roster-grid roster-grid-players"></div>
+      <!-- players who left the list while games of theirs wait: one card each, with the no-->
+      <div id="user-left" class="players-left hidden"></div>
+      <section class="players-add-seg" aria-labelledby="players-add-heading">
+        <h3 id="players-add-heading" class="players-add-heading">Add player</h3>
+        <div id="user-msg" class="players-msg"></div>
+        <!-- the one-time owner line: inline, never a sheet-->
+        <div id="user-admin-line" class="hidden"></div>
+        <ol class="players-methods">
+          <li>
+            <div class="players-add">
+              <input id="user-add" placeholder="Add player…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+              <button id="user-add-go" type="button">Add</button>
+            </div>
+          </li>
+          <!-- an ID this player already has (their 12 words): the words step for this name, no new ID made
+               first. The line under each button is the result, outside
+               the button so the control's own name stays the label.-->
+          <li>
+            <div class="players-method-block">
+              <button id="user-add-have" type="button" class="players-method" aria-describedby="user-add-have-note">Type my 12 words</button>
+              <p id="user-add-have-note" class="players-method-note">this board keeps your ID</p>
+            </div>
+          </li>
+          <li>
+            <div class="players-method-block">
+              <button id="user-guest-go" type="button" class="players-method" aria-describedby="user-guest-go-note">Guest pass (QR)</button>
+              <p id="user-guest-go-note" class="players-method-note">tonight, from your phone</p>
+            </div>
+          </li>
+          <li>
+            <div class="players-method-block">
+              <button id="user-household-go" type="button" class="players-method" aria-describedby="user-household-go-note">Home pass (QR)</button>
+              <p id="user-household-go-note" class="players-method-note">you stay, from your phone</p>
+            </div>
+          </li>
+        </ol>
+        <!-- household passes from another board id, kept aside: under Home pass (QR)-->
+        <p id="user-rescan" class="hidden players-note"></p>
+        <p id="user-rescan-where" class="hidden players-note players-note-quiet"></p>
+        <!-- the Player ID how-to: the same card as on the Player ID screen-->
+        <p class="players-howto"><button id="user-howto" type="button" class="howto-link">How does this work?</button></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- the Player ID how-to: one small card OVER the Player ID screen or
+     Players, never a page. ✕ top right is its only way out; Escape and the back key press it,
+     which closes the card and nothing under it. The words: lib/id_howto.ts.-->
+<div id="howto-pane" class="hidden fixed inset-0" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+  <div id="howto-card" class="howto-card">
+    <div class="howto-head">
+      <h2 id="howto-title" class="howto-title"></h2>
+      <button id="howto-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button>
+    </div>
+    <ol id="howto-steps" class="howto-steps"></ol>
+  </div>
+</div>
+
+<!-- post-game recap: spinner → player stats + board heatmap + model strip.
+     The results screen: the page shell on its edge, 💬 a
+     head icon, the Player ID card on the stats' column, and ONE bar right under the work whose one
+     filled key is ▶ Play again — every other key is quiet.-->
+<div id="summary-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 id="summary-title" class="su-title">Game over</h2><button id="summary-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button><button id="summary-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body sum-body">
+  <p class="sum-mode"><span id="summary-mode"></span><span id="summary-session" class="hidden font-normal"></span></p>
+  <div id="summary-spinner" class="hidden text-ink-muted py-8">loading stats…</div>
+  <div id="summary-fallback" class="hidden pg-narrow flex flex-col gap-2"></div>
+  <div id="summary-recap" class="hidden summary-recap-layout">
+    <!-- Match report (match501): ADDITIONAL headline block above the per-player recap.
+         0.9.11 wrongly replaced the recap body with it — destroying the tabs/hero/model/board
+         nodes outright. The match view and the per-player deep dive are complementary, never
+         either/or.-->
+    <div id="summary-match" class="hidden"></div>
+    <div id="summary-tabs" class="flex flex-wrap gap-2"></div>
+    <div class="summary-recap-main">
+      <div class="summary-recap-stats">
+        <!-- After a strong game, ONE card for a player without a Player ID. In the
+             result's own flow, on the stats' column: never over the board drawing, never during a game.-->
+        <div id="summary-id-nudge" class="hidden mb-3 px-3 py-3 rounded-theme bg-surface-1 border border-surface-2 text-left">
+          <p id="summary-id-nudge-why" class="text-sm text-ink-muted"></p>
+          <p id="summary-id-nudge-head" class="font-bold mt-1"></p>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button id="summary-id-nudge-save" type="button" class="sum-key border-2 border-info"></button>
+            <button id="summary-id-nudge-later" type="button" class="sum-key"></button>
+          </div>
+        </div>
+        <div id="summary-hero" class="grid grid-cols-2 gap-2 mb-3"></div>
+        <div id="summary-companions" class="grid grid-cols-3 gap-2 mb-3"></div>
+        <!-- The one diagnosis line of an x01 result. Hidden unless the server sends one.-->
+        <div id="summary-diagnosis" class="hidden mb-3 px-3 py-2 rounded-theme bg-surface-1 border border-surface-2 text-sm text-ink-muted text-left"></div>
+        <!-- Starts the practice that fits the line. Hidden unless the board names a drill.-->
+        <button id="summary-drill" type="button" class="hidden mb-3 sum-key"></button>
+        <!-- A Pressure game's stake, met or missed, and the forfeit's practice.-->
+        <div id="summary-pressure" class="hidden mb-3 px-3 py-2 rounded-theme text-sm font-semibold text-left"></div>
+        <button id="summary-forfeit" type="button" class="hidden mb-3 sum-key"></button>
+        <!-- This drill's weakest targets. Hidden unless the board sends rows.-->
+        <div id="summary-targets" class="hidden mb-3 text-left">
+          <div class="text-xs text-ink-muted uppercase mb-1">Targets</div>
+          <div id="summary-targets-rows"></div>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button id="summary-targets-drill" type="button" class="hidden sum-key"></button>
+            <button id="summary-targets-all" type="button" class="sum-key">See all targets</button>
+          </div>
+        </div>
+        <div id="summary-model" class="mb-4 text-left"></div>
+      </div>
+      <div class="summary-recap-board">
+        <div id="recap-board-host" class="mx-auto"></div>
+        <!-- Hosted: last-visit 178 mm board still. Hidden on LAN (no src).-->
+        <figure id="recap-warp" class="hidden mt-3">
+          <img id="recap-warp-img" alt="" class="w-full max-w-sm mx-auto rounded-theme"/>
+          <figcaption class="text-xs text-ink-muted mt-1">Last visit · the board, never the room</figcaption>
+        </figure>
+        <!-- Match play: filter the board's darts to one leg, or show the whole match.-->
+        <div id="recap-legs" class="hidden flex flex-wrap justify-center gap-1 mt-2"></div>
+        <div id="recap-board-legend" class="text-xs text-ink-muted mt-1"></div>
+      </div>
+    </div>
+  </div>
+  <!-- The 3-block practice session: the next block, or the finished session.-->
+  <div id="summary-practice" class="hidden pg-narrow mb-3 flex flex-col gap-2">
+    <div id="summary-practice-done" class="hidden w-full px-3 py-2 rounded-theme bg-ok-soft text-ok-text text-sm text-left"></div>
+  </div>
+  <!-- A player of this board who was never asked (an online match starts without the question).-->
+  <div id="summary-sharing" class="hidden pg-narrow mb-3 px-3 py-2 rounded-theme bg-surface-1 border border-surface-2 text-sm text-left">
+    <p id="summary-sharing-say"></p>
+    <button id="summary-sharing-go" type="button" class="sum-key mt-2">Answer</button>
+  </div>
+  <div id="summary-play-nudge" class="hidden pg-narrow mb-3 px-3 py-2 rounded-theme bg-surface-1 border border-surface-2 text-sm text-left"></div>
+    </div>
+  <!-- ONE bar: Play again is the one filled key (accent); the rest are quiet keys with
+       their icon. Play again shows wherever a game may start from here (a Play game, or a Trainer game
+       with a game to repeat); the hosted page has Back to room instead. Pick another game leads back
+       to where the game was started (Play's home, or the start screen), wherever a game may start
+       from here; Swap order is Play's own. The bar stands OUTSIDE the
+       scroller: right under a
+       short result, at the foot of the screen while the result scrolls behind it.-->
+  <div class="su-bar sum-bar">
+    <!-- the 3-block session's next block: the filled key while it is offered-->
+    <span id="summary-practice-keys" class="sum-group">
+      <button id="summary-practice-next" type="button" class="hidden sum-key sum-go"></button>
+      <button id="summary-practice-end" type="button" class="hidden sum-key"></button>
+    </span>
+    <button id="summary-play-again" type="button" class="hidden sum-key sum-go"><i data-icon="play"></i><span class="ico-words">Play again</span></button>
+    <span id="summary-play-actions" class="hidden sum-group">
+      <button id="summary-play-swap" type="button" class="sum-key"><i data-icon="shuffle"></i><span class="ico-words">Swap order &amp; rematch</span></button>
+      <button id="summary-play-pick" type="button" class="sum-key"><i data-icon="book"></i><span class="ico-words">Pick another game</span></button>
+    </span>
+    <button id="summary-lb" type="button" class="sum-key"><i data-icon="chart"></i><span class="ico-words">Leaderboards</span></button>
+    <button id="summary-share" type="button" class="sum-key"><i data-icon="share"></i><span class="ico-words">Share</span></button>
+    <!-- Hosted (the hosted board page) only. The LAN page never fills this in. Back to room
+         stays the one filled key; Same game again and Accept are quiet (Accept with the accent edge).-->
+    <span id="summary-rematch" class="hidden sum-group">
+      <span id="summary-rematch-line" class="text-sm text-ink-muted self-center" aria-live="polite"></span>
+      <button id="summary-rematch-go" type="button" class="hidden sum-key">Same game again</button>
+      <button id="summary-rematch-accept" type="button" class="hidden sum-key border-2 border-accent">Accept</button>
+      <button id="summary-rematch-no" type="button" class="hidden sum-key">No thanks</button>
+      <button id="summary-rematch-cancel" type="button" class="hidden sum-key">Cancel</button>
+    </span>
+    <button id="summary-room" type="button" class="hidden sum-key sum-go">Back to room</button>
+  </div>
+  </div>
+</div>
+<style>
+/* :not(.hidden) is load-bearing — this <style> sits AFTER the generated Tailwind sheet,
+   so a bare `.summary-recap-layout{display:flex}` ties `.hidden{display:none}` on
+   specificity and wins on order: #summary-recap was NEVER hidden. The fallback path
+   hides the recap without clearing it, so the PREVIOUS game's numbers stayed painted
+   under "stats unavailable". Same trap as #controls #objective above.*/
+.summary-recap-layout:not(.hidden){display:flex;flex-direction:column;gap:.75rem}
+.summary-recap-main{display:flex;flex-direction:column;gap:.75rem}
+.summary-recap-board{text-align:center}
+#recap-board-host{width:min(100%,28rem);aspect-ratio:1}
+/* The results screen on the shell: left-aligned on the edge, the type scale only.*/
+.sum-body{text-align:left}
+.sum-mode{font-size:1rem;font-weight:600;color:rgb(var(--c-ink-muted));margin:0 0 .75rem}
+.sum-label{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--c-ink-muted))}
+.sum-fig{font-size:2.75rem;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.sum-fig .sum-word{font-size:1rem;font-weight:700}
+.sum-bar{flex-wrap:wrap;align-items:center}
+/* The bar floats: it stands outside the scroller, so the scroller only takes
+   the height its result needs — right under a short result, at the foot while a long one scrolls
+   behind it. One line on top, flat, as the home bar's floor.*/
+#summary-pane .pg-body.sum-body{flex:0 1 auto}
+#summary-pane .sum-bar{border-top:1px solid rgb(var(--c-line))}
+.sum-group:not(.hidden){display:contents}
+.sum-key{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:52px;padding:0 1.1rem;
+  border-radius:var(--radius);font-size:1rem;font-weight:700;background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+.sum-key.hidden{display:none}
+.sum-key:active{background:rgb(var(--c-surface-2))}
+.sum-key .ico{width:1.25rem;height:1.25rem;flex:none}
+.sum-bar>.sum-key,.sum-group>.sum-key{height:auto;font-size:1rem}
+.sum-key.sum-go{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+.sum-key.sum-go:active{background:rgb(var(--c-accent-active))}
+/* One deliberate bar across the column: every row runs edge to edge, the quiet keys share it evenly (never narrower)
+   than their words), and the filled key comes last — the right end of the bottom row, the widest.*/
+.sum-bar>.sum-key,.sum-group>.sum-key{flex:1 1 0;min-width:max-content}
+/* The filled key is never narrower than a quiet key's words: where the row is too short for that,
+   it takes the row under them.*/
+.sum-bar .sum-key.sum-go{order:99;flex-grow:1.5;min-width:16rem}
+#summary-rematch-line{order:-1;flex:1 0 100%}
+@media (max-width:600px){
+  /* a phone: two even columns of quiet keys (a long label takes two lines; an odd last key takes its
+     row), the filled key a whole row under them*/
+  .sum-bar>.sum-key,.sum-group>.sum-key{flex:1 1 calc(50% - 12px);min-width:0;white-space:normal;text-align:center;line-height:1.2;padding:.4rem .75rem}
+  .sum-bar .sum-key.sum-go{flex:1 0 100%;min-width:0}
+}
+@media (orientation:landscape) and (min-width:700px){
+  .summary-recap-main{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}
+  #recap-board-host{width:100%;max-height:70dvh}
+}
+</style>
+
+<script type="module" src="/src/main.ts"></script>
+
+<script>
+// Fullscreen toggle — Fullscreen API (works over HTTP; needs the click gesture, not a secure context).
+(function(){
+  var btn = document.getElementById('fs-toggle'), de = document.documentElement;
+  var req = de.requestFullscreen || de.webkitRequestFullscreen;
+  var exit = document.exitFullscreen || document.webkitExitFullscreen;
+  var ua = navigator.userAgent || '';
+  // Android standalone PWAs still show system status/nav bars, so only hide on true fullscreen
+  // display-mode or iOS navigator.standalone (where Fullscreen API is absent anyway).
+  var standalone = (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches)
+                   || window.navigator.standalone;
+  // The OCD Board tablet app and the dart-room app are already fullscreen and say who they are in
+  // their user agent. In the dart-room app the app's own menu sits where this button would be
+  //.
+  var inApp = /\b(OCDBoard|DartRoomApp)\//.test(ua);
+  if (!req || standalone || inApp) { btn.style.display = 'none'; return; }   // iOS iPhone (no FS API), fullscreen PWA, or the app
+  function inFs(){ return document.fullscreenElement || document.webkitFullscreenElement; }
+  // Does the page have the whole screen although it never asked? Then something outside it made
+  // it fullscreen (an app shell, a kiosk, F11) and this button has nothing to offer. Measured,
+  // not declared: no shell has to announce itself for it. 2px absorbs rounding on scaled screens.
+  // Skip on Firefox Android / GeckoView Custom Tabs, where window.screen matches innerWidth/Height
+  // even when Firefox's toolbar and Android nav bar are visibly shown.
+  var mobileGecko = /Android.*Firefox\//i.test(ua);
+  function filled(){
+    if (mobileGecko) return false;
+    var sc = window.screen || {};
+    return !inFs() && sc.width > 0 && sc.height > 0
+        && Math.abs(window.innerWidth - sc.width) <= 2 && Math.abs(window.innerHeight - sc.height) <= 2;
+  }
+  // Corners pointing out = go fullscreen, pointing in = leave it.
+  var ICON = function(d){
+    return '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" '
+         + 'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  };
+  var OUT = ICON('M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5');
+  var IN = ICON('M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5');
+  var shown = null;
+  function upd(){
+    var full = !!inFs(), hide = filled();
+    btn.style.display = hide ? 'none' : '';
+    if (hide) dismissHint(true);
+    if (shown !== full) {
+      shown = full;
+      btn.innerHTML = full ? IN : OUT;
+      btn.title = full ? 'Leave fullscreen' : 'Fullscreen';
+      btn.dataset.fs = full ? 'on' : 'off';
+    }
+  }
+
+  // First-launch promotion: the resting button is intentionally subtle, so nudge it ONCE — a labelled
+  // pill + a glow next to it. Dismissed permanently the first time the button is used, the pill is
+  // tapped, or after 8s. Remembered in localStorage so it never nags again.
+  var SEEN = 'dt-fs-hint-seen', hint = null;
+  function dismissHint(keep){     // keep: the button went away, the hint is still unseen
+    if (!hint) return;
+    if (keep !== true) { try { localStorage.setItem(SEEN, '1'); } catch(e){} }
+    hint.remove(); hint = null;
+    btn.classList.remove('ring-2','ring-info-text','animate-pulse');
+  }
+  function promote(){
+    var seen; try { seen = localStorage.getItem(SEEN); } catch(e){ seen = '1'; }  // storage off -> don't nag
+    if (seen || filled()) return;
+    btn.classList.add('ring-2','ring-info-text','animate-pulse');
+    hint = document.createElement('div');
+    hint.textContent = 'Tap for fullscreen';
+    hint.className = 'fixed top-4 left-20 z-[60] px-3 py-1.5 rounded-theme bg-info text-info-contrast '
+                  + 'text-sm font-semibold shadow-lg animate-pulse select-none cursor-pointer';
+    hint.addEventListener('click', dismissHint);
+    document.body.appendChild(hint);
+    setTimeout(dismissHint, 8000);
+  }
+
+  btn.addEventListener('click', function(){
+    dismissHint();
+    try { inFs() ? exit.call(document) : req.call(de); } catch(e){}
+  });
+  document.addEventListener('fullscreenchange', upd);
+  document.addEventListener('webkitfullscreenchange', upd);
+  window.addEventListener('resize', upd);
+  upd();
+  promote();
+})();
+</script>
+</body>
+</html>

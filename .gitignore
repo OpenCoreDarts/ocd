@@ -1,0 +1,18 @@
+# Package build output
+dist/
+packaging/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Editor and OS junk
+*~
+.DS_Store

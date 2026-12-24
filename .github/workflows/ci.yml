@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: DCO Signed-off-by
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by on every PR commit
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          BAD=0
+          for sha in $(git rev-list --no-merges "${BASE}..${HEAD}"); do
+            msg="$(git log -1 --format=%B "$sha")"
+            if ! printf '%s\n' "$msg" | grep -qE '^Signed-off-by: .+ <.+@.+>$'; then
+              echo "::error::Commit $sha is missing a valid 'Signed-off-by: Name <email>' DCO trailer (run: git commit --amend -s)"
+              BAD=1
+            fi
+          done
+          exit "$BAD"
+
+  python:
+    name: Python (import smoke + pytest, no torch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: open-dart-detection/requirements.txt
+      - name: Install runtime & test dependencies (no PyTorch)
+        run: |
+          pip install -r open-dart-detection/requirements.txt
+          pip install onnxruntime==1.31.1 pytest-xdist==3.8.0 ruff==0.17.6
+      - name: Serving import smoke (no torch)
+        working-directory: open-dart-detection
+        run: |
+          python3 -c '
+          import importlib, sys
+          for m in ("model.constants", "model.paths", "model.infer", "model.geometry_tip",
+                    "model.ring_fit", "model.wire_crops", "trainer.throw_source",
+                    "trainer.pipeline.wire_refine", "trainer.pipeline.step3_shadow",
+                    "trainer.server"):
+              importlib.import_module(m)
+          assert "torch" not in sys.modules, "torch must not be imported by serving modules"
+          print("serving import smoke: PASS")
+          '
+      - name: Run core tests
+        working-directory: open-dart-detection
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          python3 -m pytest trainer/games/tests trainer/stats/tests ocd_dartswitch/tests calibration/tests -q
+          python3 -m pytest ocd-wled/tests -q
+          python3 -m pytest ocd-sfx/tests -q
+      - name: Ruff
+        run: ruff check .
+
+  trainer-tests:
+    # In parts: the whole suite in one run needs more memory than a hosted runner has.
+    name: Trainer tests (part ${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: open-dart-detection/requirements.txt
+      - name: Install runtime & test dependencies (no PyTorch)
+        run: |
+          pip install -r open-dart-detection/requirements.txt
+          pip install onnxruntime==1.31.1 pytest-xdist==3.8.0
+      - name: Run trainer tests
+        working-directory: open-dart-detection
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          PART: ${{ matrix.part }}
+        # A file named on the command line is collected even when pytest.ini ignores it.
+        run: |
+          grep -oE -- '--ignore=[^ ]+\.py' pytest.ini | cut -d= -f2 > "$RUNNER_TEMP/ignored"
+          ls trainer/tests/test_*.py | grep -vxFf "$RUNNER_TEMP/ignored" \
+            | awk -v part="$PART" 'NR % 4 == part % 4' > "$RUNNER_TEMP/files"
+          test -s "$RUNNER_TEMP/files"
+          xargs python3 -m pytest -q -n 2 < "$RUNNER_TEMP/files"
+
+  ui:
+    name: Tablet UI (check + test + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: open-dart-detection/trainer/ui/package-lock.json
+      - name: Install, typecheck, test, and build UI
+        working-directory: open-dart-detection/trainer/ui
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      - name: Verify committed trainer/static/index.html is up to date
+        run: git diff --exit-code open-dart-detection/trainer/static/index.html
+      - name: Sound-kit node tests
+        working-directory: open-dart-detection
+        run: |
+          node ocd-sfx/tests/cues_test.mjs
+          node ocd-sfx/tests/widget_test.mjs

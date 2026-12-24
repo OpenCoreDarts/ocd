@@ -1,0 +1,20 @@
+# Files that still contain the online-product name. This list may only shrink.
+# See test_control_no_product_names.py.
+backup.py
+context.py
+games/match501.py
+pipeline/events.py
+ui/index.html
+ui/src/app/hosted_boot.ts
+ui/src/app/relay_none.ts
+ui/src/app/render.ts
+ui/src/lib/online/pair_errors.ts
+ui/src/lib/online/rematch.ts
+ui/src/lib/theme.ts
+ui/src/lib/types.ts
+ui/src/panes/dartroom.ts
+ui/src/panes/feedback.ts
+ui/src/panes/settings.ts
+ui/styles/custom.css
+ui/styles/theme.css
+ui/vite.config.ts

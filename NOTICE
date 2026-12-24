@@ -1,0 +1,149 @@
+Open Core Darts (OCD)
+Copyright 2026 z3nlabs (https://ocdarts.com)
+
+This product includes software developed by z3nlabs and Open Core Darts
+contributors, dual-licensed under the MIT License or the Apache License,
+Version 2.0 (see LICENSE-MIT, LICENSE-APACHE, and LICENSING.md).
+
+Trained ONNX model weights distributed separately or bundled in official
+packages are governed by the Open Core Darts Model License (MODEL_LICENSE.md),
+not MIT or Apache-2.0.
+
+===============================================================================
+Third-Party Open-Source Software Notices
+===============================================================================
+
+The following third-party open-source packages are used by the board runtime,
+web UI build, or Android companion app. Full license texts are carried in each
+upstream package's distribution metadata.
+
+Python Runtime Dependencies (packaging/pydeps/trainer.lock.json and system packages)
+-------------------------------------------------------------------------------
+Locked distributions (every target in trainer.lock.json, including onnxruntime):
+- onnxruntime (1.31.1)         — MIT. The packaged board uses our build with telemetry off. That build bundles Eigen (MPL-2.0), Abseil (Apache-2.0), Protocol Buffers (BSD-3-Clause), ONNX (Apache-2.0) and RE2 (BSD-3-Clause). The six lock wheels and the cp314 development wheel are at https://ocdarts.com/ocd/wheels/ (sha256 in packaging/pydeps/trainer.lock.json and scripts/ort_wheel.dev.json); the recipe is packaging/pydeps/README.md. Public CI and a source checkout use PyPI's wheel of the same version.
+- annotated-doc (0.0.4)        — MIT
+- annotated-types (0.7.0)      — MIT
+- anyio (4.12.1)               — MIT
+- click (8.3.1)                — BSD-3-Clause
+- coincurve (21.0.0)           — MIT OR Apache-2.0. The wheel bundles libsecp256k1 (MIT).
+- fastapi (0.128.0)            — MIT
+- flatbuffers (25.12.19)       — Apache-2.0
+- h11 (0.16.0)                 — MIT
+- httpcore (1.0.9)             — BSD-3-Clause
+- httpx (0.28.1)               — BSD-3-Clause
+- idna (3.10)                  — BSD-3-Clause
+- packaging (25.0)             — Apache-2.0 OR BSD-2-Clause
+- protobuf (7.35.1)            — BSD-3-Clause
+- pydantic (2.12.5)            — MIT
+- pydantic-core (2.41.5)       — MIT
+- starlette (0.50.0)           — BSD-3-Clause
+- typing-extensions (4.15.0)   — PSF-2.0
+- typing-inspection (0.4.2)    — MIT
+- uvicorn (0.40.0)             — BSD-3-Clause
+- uvloop (0.21.0)              — MIT OR Apache-2.0
+
+System packages the board also loads (not in the lock):
+- OpenCV (python3-opencv)      — Apache-2.0
+- NumPy (python3-numpy)        — BSD-3-Clause
+- SciPy (python3-scipy)        — BSD-3-Clause
+- python-mnemonic              — MIT
+- segno                        — BSD-3-Clause
+- cryptography                 — Apache-2.0 OR BSD-3-Clause
+- python3-certifi              — MPL-2.0
+- python3-spidev               — MIT
+- python3-websockets           — BSD-3-Clause
+
+Web UI Dependencies (open-dart-detection/trainer/ui/package-lock.json)
+-------------------------------------------------------------------------------
+The built UI bundle redistributes Tailwind CSS 3.4.17 preflight (MIT) and Vite 8.1.5's modulepreload helper (MIT). The licence texts ship in the board package at /opt/ocd-core/licenses/tailwindcss-MIT.txt and /opt/ocd-core/licenses/vite-MIT.txt. The rest of the toolchain is not shipped at runtime.
+The board UI also ships two self-hosted typefaces under the SIL Open Font License 1.1: Bungee (Copyright 2023 The Bungee Project Authors) and Atkinson Hyperlegible (Copyright 2020 Braille Institute of America, Inc.). The licence texts ship beside the font files and at /opt/ocd-core/licenses/OFL-Bungee.txt and /opt/ocd-core/licenses/OFL-AtkinsonHyperlegible.txt.
+Licence types in that lock: MIT, ISC, Apache-2.0, (MIT OR Apache-2.0), BSD-3-Clause, CC-BY-4.0, MPL-2.0, 0BSD.
+Packages whose licence is not MIT, ISC or Apache-2.0:
+- ocd-core-ui                             — (MIT OR Apache-2.0)
+- source-map-js (1.2.1)                   — BSD-3-Clause
+- caniuse-lite (1.0.30001806)             — CC-BY-4.0
+- tslib (2.8.1)                           — 0BSD
+- lightningcss (1.33.0)                   — MPL-2.0
+- lightningcss-android-arm64 (1.33.0)     — MPL-2.0
+- lightningcss-darwin-arm64 (1.33.0)      — MPL-2.0
+- lightningcss-darwin-x64 (1.33.0)        — MPL-2.0
+- lightningcss-freebsd-x64 (1.33.0)       — MPL-2.0
+- lightningcss-linux-arm-gnueabihf (1.33.0) — MPL-2.0
+- lightningcss-linux-arm64-gnu (1.33.0)   — MPL-2.0
+- lightningcss-linux-arm64-musl (1.33.0)  — MPL-2.0
+- lightningcss-linux-x64-gnu (1.33.0)     — MPL-2.0
+- lightningcss-linux-x64-musl (1.33.0)    — MPL-2.0
+- lightningcss-win32-arm64-msvc (1.33.0)  — MPL-2.0
+- lightningcss-win32-x64-msvc (1.33.0)    — MPL-2.0
+Other build-time packages are MIT, ISC or Apache-2.0 (Vite, Tailwind CSS, TypeScript, picocolors, yaml, fastq and the rest of the lock).
+
+Android Companion App (open-dart-detection/android/)
+-------------------------------------------------------------------------------
+- Kotlin standard library — Apache-2.0
+- AndroidX libraries, including CameraX 1.4.1, WebKit 1.12.1 and AppCompat — Apache-2.0
+- Material Components for Android 1.12.0 — Apache-2.0
+- ZXing core (com.google.zxing:core:3.5.3)     — Apache-2.0
+- Gradle Wrapper (gradle-wrapper.jar)          — Apache-2.0
+
+Bech32 (trainer/identity.py)
+-------------------------------------------------------------------------------
+The functions `_polymod`, `_hrp_expand`, `_convertbits`, `bech32_encode` and
+`bech32_decode` in `trainer/identity.py` are adapted from the BIP-173 reference
+implementation.
+
+Copyright (c) 2017, 2020 Pieter Wuille
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Sound effects (open-dart-detection/ocd-sfx/)
+-------------------------------------------------------------------------------
+- SFX Kit (https://github.com/wyzowl/sfx-kit) v1.0.0, commit 92780e7ab0cdfb557497a988089c47f46e8c7412 — CC0 1.0
+  A subset of the WAVs, under ocd-sfx/ocd_sfx/vendor/sfx-kit/. Credit: "SFX Kit by Wyzowl".
+  Provenance and per-file sha256: ocd-sfx/ocd_sfx/vendor/sfx-kit/IMPORT.json.
+
+LED shim (open-dart-detection/ocd-wled/)
+-------------------------------------------------------------------------------
+ocd-wled's LED shim speaks WLED's HTTP/JSON and DDP interface and uses WLED's
+effect names and numbers so WLED apps work with it. WLED is a separate project
+(EUPL-1.2) and is not included.
+
+Two pieces of the shim's effects (ocd-wled/ocd_wled/shim/effects.py) follow other
+projects' published code, both under the MIT License:
+- The fire effect follows the Fire2012 example of FastLED
+  (https://github.com/FastLED/FastLED). Copyright (c) 2013 FastLED
+- The rainbow colour helper follows the wheel() example of
+  Adafruit_CircuitPython_NeoPixel (https://github.com/adafruit/Adafruit_CircuitPython_NeoPixel).
+  SPDX-FileCopyrightText: 2021 ladyada for Adafruit Industries
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

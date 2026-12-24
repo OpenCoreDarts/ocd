@@ -1,0 +1,353 @@
+/**
+ * Board calibration: re-derive the board
+ * geometry on demand, report per-camera reprojection, and hand off to the
+ * orientation confirm.
+ *
+ * Moved VERBATIM out of main.ts. Only edit: LAST_CALIB -> st.LAST_CALIB, which
+ * panes/feedback snapshots into a report while this pane is open.
+ *
+ * The success button carries an inline onclick="hideCalib();openOrient()".
+ * That attribute resolves against `window` and has therefore been dead since
+ * the script became an ES module — see the note in main.ts. It is moved here
+ * unchanged; repairing it is a fix, not an extraction.
+*/
+
+import { $, esc } from '../lib/dom'
+import { hideScreen, showScreen } from '../app/panes'
+import { st } from '../lib/state'
+import { openCameras } from './cameras'
+import { boardFetch } from '../lib/transport'
+import { boardJson } from '../lib/api'
+import { AT_BOARD, isAtBoard } from '../lib/admin_session'
+import type { GameView } from '../lib/types'
+import { requestUnlock } from '../lib/guest_lock'
+import { calibPhase, camLabel, camLabelsFrom, type CamLabels } from '../lib/calib_result'
+
+// --- board calibration: re-derive the board geometry on demand ---
+function hideCalib(){ hideScreen('calib-pane'); }
+
+/** True when the rig already has a live calibration id (any camera compose).
+ *  Prefer the last poll view; fall back to a one-shot /status because the start
+ *  screen early-outs the poller and LAST_VIEW is often still null there.*/
+async function hasLiveCalibration(): Promise<boolean> {
+  const fromView = st.LAST_VIEW && st.LAST_VIEW.calibration && st.LAST_VIEW.calibration.id
+  if (fromView) return true
+  const out = await boardJson<GameView>('/status')
+  const d = out.ok ? out.body : null
+  return !!(d && d.calibration && d.calibration.id)
+}
+
+/** Start-screen 🎯 button: look first if already calibrated (same rule as the
+ * in-game 📷 Cameras button). Fresh install → run the wizard.*/
+async function calibStartClick(): Promise<void> {
+  if (await hasLiveCalibration()) {
+    openCameras()
+    return
+  }
+  await calibrate()
+}
+
+// The last /calibrate answer the result page was drawn from. Its orientation flag is NOT the
+// truth once the player has been to the orientation screen: the page re-reads /status whenever it
+// opens again (showCalibResult) and when an orientation save goes through (noteOrientationSaved).
+// Before this it was drawn once from this answer and kept asking for a confirm already given.
+type CalibCam = { cam: number|string, ok?: boolean, reproj_mm?: number, wires?: number, interp?: number,
+  orientation_resolved?: boolean, error?: string, why?: { code: string, text?: string } | null,
+  overlays?: string[], ring_fit?: number }
+type CalibResult = { rejected: boolean, info: any, cams: CalibCam[], confirmed: boolean, labels: CamLabels }
+let RESULT: CalibResult | null = null
+
+/** /status once: where each camera sits and whether the live orientation is confirmed.*/
+async function boardCalibView(): Promise<{ labels: CamLabels, confirmed: boolean | null }> {
+  try {
+    const out = await boardJson<GameView>('/status')
+    const v = out.ok ? out.body : null
+    const c = v && v.calibration
+    return { labels: camLabelsFrom(v), confirmed: c ? c.orientation_confirmed === true : null }
+  } catch { return { labels: {}, confirmed: null } }
+}
+
+export async function calibrate(){
+  showScreen('calib-pane');
+  RESULT = null;
+  $('calib-close').classList.add('hidden'); $('calib-fb').classList.add('hidden');
+  $('calib-actions').innerHTML='';
+  $('calib-body').innerHTML='<div class="cal-status"><p class="cal-status-line">Capturing the empty board and calibrating…</p>'
+    +'<p class="cal-status-note">Make sure the board is empty: no darts, no hands.</p></div>';
+  const out = await boardJson<any>('/calibrate', { method: 'POST' });
+  const d = out.body;
+  if (!out.status) { calibMessage('Network or camera error. Try again.'); return; }
+  st.LAST_CALIB = {
+    status: out.status,
+    cams: (d && (d.cams || (d.detail && d.detail.cams))) || null,
+    error: (d && d.detail && d.detail.error) || null,
+  };
+  if (isAtBoard(out)) { calibMessage(AT_BOARD); return; }
+  if (out.status === 409) {                  // board not empty (visit in progress) or cancelled PIN
+    calibMessage(String((d && d.detail) || 'Board not empty: pull the darts first.')); return;
+  }
+  // 0.3.40+: a poor fit is REJECTED (422) and the previous calibration is kept (rolled back).
+  const rejected = (out.status === 422);
+  if (!out.ok && !rejected) { calibMessage('Server error ' + out.status + '.'); return; }
+  const info=rejected?(d.detail||{}):d, cams=info.cams||[];
+  const board=await boardCalibView();
+  RESULT={rejected, info, cams, labels:board.labels,
+          // the answer's own flag: it describes exactly the calibration just written
+          confirmed: !rejected && info.orientation_confirmed===true};
+  renderCalibResult();
+  // A clean fit has nothing to review, and skipping orientation scores every dart a sector off. Anything
+  // doubtful stays above: moving on hid a bad fit behind a green tick. The ring score goes along.
+  if(!rejected && info.fit_clean && !RESULT.confirmed){
+    const worst=Math.min(...cams.map((c: {ring_fit: number})=>c.ring_fit));
+    hideCalib();
+    void (window as unknown as {openOrient: (n?: string) => Promise<void>}).openOrient('✓ Calibrated, the fit looks good (rings on the board: '+Math.round(worst*100)+' % in the worst camera)');
+  }
+}
+
+/** A calibration that never produced a result: the one status line, the ✕ and Feedback.*/
+function calibMessage(text: string){
+  $('calib-body').innerHTML='<div class="cal-status" data-tone="warn"><p class="cal-status-line">'+esc(text)+'</p></div>';
+  $('calib-actions').innerHTML='';
+  $('calib-close').classList.remove('hidden'); $('calib-fb').classList.remove('hidden');
+}
+
+/** Open the result page again (from the orientation screen's "← check the fit overlays"): it
+ *  re-reads the board, so an orientation confirmed since then shows as done.*/
+export async function showCalibResult(): Promise<void> {
+  showScreen('calib-pane');
+  if (!RESULT) return;
+  const board = await boardCalibView();
+  // only ever UP to confirmed: a save made on the orientation screen this session stands, so a
+  // /status answer that raced it can never bring the stale warning back
+  if (board.confirmed === true) RESULT.confirmed = true;
+  if (Object.keys(board.labels).length) RESULT.labels = board.labels;
+  renderCalibResult();
+}
+
+/** The orientation screen saved: the result page, if it is open again later, is done.*/
+export function noteOrientationSaved(confirmed: boolean): void {
+  if (!RESULT || RESULT.rejected) return;
+  RESULT.confirmed = confirmed;
+  renderCalibResult();
+}
+
+/** Draw the result page from RESULT. Segments, top to bottom: the status cell · each
+ *  camera's numbers · what each camera saw · the action bar under it.*/
+function renderCalibResult(){
+  if (!RESULT) return;
+  const { rejected, info, cams, labels } = RESULT;
+  const phase = calibPhase(rejected, RESULT.confirmed);
+  let s;
+  if(phase==='rejected'){
+    const lim=(info.limits&&info.limits.max_reproj_mm)||12;
+    // "kept your previous calibration" reads as reassurance, and it IS — but ONLY if the rig has
+    // not moved. Rotate the board or nudge a camera and the kept calibration no longer describes
+    // reality: every score is silently wrong while the message says nothing is. That is the
+    // failure mode of keeping a calibration that no longer describes the board. Only the player knows which case they are in,
+    // so ask them instead of implying the safe one.
+    const whys=(cams||[]).map(c=>c.why&&c.why.text).filter(Boolean) as string[];
+    s='<div class="cal-status" data-tone="warn">'
+     +'<p class="cal-status-label">Not calibrated</p>'
+     +'<p class="cal-status-line">⚠ rejected — still using your PREVIOUS calibration</p>'
+     +(whys.length
+        ? '<ul class="cal-status-note text-left list-disc pl-4">'+whys.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>'
+        : '<p class="cal-status-note">The new fit was too poor (need reproj ≤ '+esc(lim)+' mm and all 20 wires seen).</p>')
+     +'<p class="cal-status-note"><b class="text-danger-text">Did you move the board or a camera?</b> '
+     +'Then the kept calibration no longer describes your setup and '
+     +'<b class="text-danger-text">scores will be wrong until a calibration succeeds.</b> Keep trying until it passes — '
+     +'don\'t play on. If you changed nothing, your old calibration is still good: check the board is '
+     +'empty and evenly lit and that nothing crosses a wire, then retry.</p></div>';
+  }else if(phase==='confirm'){
+    s='<div class="cal-status" data-tone="danger">'
+     +'<p class="cal-status-label">One step left</p>'
+     +'<p class="cal-status-line">✓ Calibrated — the new geometry is live</p>'
+     +'<p class="cal-status-note">Calibrating reset the board orientation to autodetect. '
+     +'Confirm it now — until you do, every score is a whole sector off.</p></div>';
+  }else{
+    s='<div class="cal-status" data-tone="ok">'
+     +'<p class="cal-status-label">Ready</p>'
+     +'<p class="cal-status-line">✓ Calibrated and orientation confirmed</p>'
+     +'<p class="cal-status-note">Scores are live. '
+     +'<button type="button" id="calib-orient-again" onclick="hideCalib();openOrient()" class="cal-link">Confirm orientation again</button></p></div>';
+  }
+  s+='<div class="cal-cams">';
+  for(const c of cams){
+    const tone=!c.ok?'text-danger-text':(rejected?'text-warn-text':'text-ok-text');
+    // " orient" is the per-camera form of the warning above: gone once the board says it is confirmed
+    const orient=(phase==='confirm' && !c.orientation_resolved)?' · ⚠ orient':'';
+    s+='<div class="cal-cam">'
+      +'<span>'+esc(camLabel(labels, c.cam))+'</span>'
+      +'<span class="cal-cam-num '+tone+'">'
+      +(c.why?esc(c.why.code)+' · ':'')
+      +esc(c.ok?(c.reproj_mm+' mm · '+c.wires+' wires'+(c.interp?' · ⚠ '+c.interp+' guessed':'')+orient):('✗ '+(c.error||'failed')))
+      +'</span></div>';
+  }
+  s+='</div>';
+  // WHAT EACH CAMERA ACTUALLY SAW. These overlays were written on every calibrate — including
+  // failures — and thrown away unseen, so a rejection said "cam2 14.4mm" and nothing more. A number
+  // cannot tell a defocused lens from a bracket across the board from a black frame; the picture
+  // can, in one glance. // Cache-busted per attempt: the ramdisk file is overwritten, and a stale image here would be
+  // worse than none — you would be diagnosing the previous run.
+  const withShots = cams.filter(c => (c.overlays||[]).length);
+  if(withShots.length){
+    s+='<div class="cal-shots">'
+      +'<p class="cal-shots-head">What each camera saw · tap for a live view</p>'
+      +'<div class="cal-shots-grid">';
+    for(const c of withShots){
+      // stage3 = the SOLVED board (rings on the metal); fall back to the wire/ring stages.
+      const ovs=c.overlays||[];
+      const stage=ovs.indexOf('stage3_blueprint')>=0?'stage3_blueprint'
+                 :(ovs.indexOf('stage2_wires')>=0?'stage2_wires':ovs[0]);
+      // data-ovl, not src: on ocdarts.com the page's origin is the HUB, so a bare
+      // board path in an <img> never reaches the Pi at all. paintCalibOverlays()
+      // fills these through boardFetch, which is the one place the transport is
+      // swapped — LAN fetches the route, hosted streams it over the byte lane.
+      const url='/calibrate/overlay/'+c.cam+'/'+stage;
+      s+='<figure class="m-0">'
+        +'<img data-ovl="'+esc(url)+'" alt="'+esc(camLabel(labels, c.cam))+'" onclick="liveCalibCam('+Number(c.cam)+')" '
+        +'class="w-full aspect-square object-cover rounded-theme bg-black border '
+        +(c.ok && !rejected ? 'border-ok-active' : 'border-warn')+'"/>'
+        +'<figcaption class="cal-shot-cap">'+esc(camLabel(labels, c.cam))+'</figcaption>'
+        +'</figure>';
+    }
+    s+='</div>'
+      +'<p class="cal-shots-note">'
+      +'<span style="color:#f0f">●</span> wire found &nbsp; '
+      +'<span style="color:#0ff">●</span> <b>guessed</b> (it could not see that wire) &nbsp; '
+      +'<span style="color:#ff0">—</span> the ray it measured along. '
+      +'The dots should sit on the wire ends, at the outer edge of the double ring.'
+      +(rejected?' A rejected camera? Tap it for a live view: move or focus it until the wireframe '
+        +'sits on the metal and turns green, then calibrate again.':'')
+      +'</p></div>';
+  }
+  $('calib-body').innerHTML=s;
+  void paintCalibOverlays($('calib-body'));
+  // The action bar: ONE filled button, under the work. Success AND rejection both stay on
+  // this page — never auto-dismiss: the player reviews the fit, can send feedback, and only then
+  // moves on (auto-returning to the game hid a bad fit behind a green tick).
+  let a;
+  if(phase==='confirm'){
+    a='<button type="button" id="calib-orient" onclick="hideCalib();openOrient()" class="su-start pg-calib">🧭 Confirm orientation →</button>';
+  }else if(phase==='done'){
+    // Done leaves, like ✕: nothing here restarts the flow
+    a='<button type="button" id="calib-done" onclick="hideCalib()" class="su-start">Done</button>';
+  }else{
+    a='<button type="button" id="calib-retry" onclick="calibrate()" class="su-start pg-calib">🔄 Try again</button>';
+  }
+  $('calib-actions').innerHTML=a;
+  $('calib-close').classList.remove('hidden');
+  // Feedback is the other exit from this page — available on success too, not only on reject.
+  $('calib-fb').classList.remove('hidden');
+}
+
+/** Fill every `data-ovl` tile through boardFetch, as a blob URL.
+ *
+ * The overlay is a ramdisk file overwritten by the next attempt, so it is
+ * cache-busted per request — a stale image here is worse than none, you would be
+ * diagnosing the previous run. Each tile fails on its own: one unreadable
+ * overlay must still leave the other two showing.*/
+async function paintCalibOverlays(root: HTMLElement): Promise<void> {
+  const imgs = Array.from(root.querySelectorAll('img[data-ovl]')) as HTMLImageElement[];
+  await Promise.all(imgs.map(async img => {
+    const p = img.getAttribute('data-ovl');
+    if (!p) return;
+    try {
+      const r = await boardFetch(p + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const url = URL.createObjectURL(await r.blob());
+      img.onload = () => URL.revokeObjectURL(url);
+      img.src = url;
+    } catch { /* a missing overlay just leaves an empty tile*/ }
+  }));
+}
+
+/** Full-screen a calibration overlay. Thumbnails are ~100px on a tablet — enough to see that a
+ *  camera is black, not enough to see that a wire is soft or a bracket clips the double ring.
+ *  Built as one throwaway element so it cannot leak state between attempts, and dismissed by a tap
+ *  anywhere: on a board-side tablet a small ✕ is the wrong target.*/
+export function zoomCalibShot(src: string): void {
+  const old = document.getElementById('calib-zoom');
+  if (old) old.remove();
+  const d = document.createElement('div');
+  d.id = 'calib-zoom';
+  d.className = 'fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-2';
+  d.innerHTML = '<img src="' + esc(src) + '" class="max-w-full max-h-full object-contain rounded-theme"/>'
+    + '<div class="absolute bottom-4 text-ink-muted text-sm">tap anywhere to close</div>';
+  d.onclick = () => d.remove();
+  document.body.appendChild(d);
+}
+
+/** Live per-camera view for physically re-aiming a camera whose calibration was rejected.
+ *  Polls /calibrate/live/{cam}.jpg — which draws the current solve on the current frame and reports
+ *  the ring verdict in headers — and re-requests only after each image loads, so it self-throttles
+ *  to the Pi's solve rate instead of piling up requests. The banner turns green the moment the
+ *  wireframe locks on the metal, which is the "stop adjusting, calibrate now" signal.
+ *  One throwaway element, dismissed by a tap outside the image; polling stops on close.*/
+export function liveCalibCam(cam: number): void {
+  const name = camLabel(RESULT ? RESULT.labels : null, cam);   // "Camera 3 (right)", never "cam 2"
+  const old = document.getElementById('calib-live');
+  if (old) old.remove();
+  const d = document.createElement('div');
+  d.id = 'calib-live';
+  d.className = 'fixed inset-0 z-[80] bg-black/95 flex flex-col items-center justify-center p-2';
+  d.innerHTML =
+    '<div id="calib-live-badge" class="mb-2 px-3 py-1 rounded-theme text-sm font-bold bg-surface-2 text-ink">' + esc(name) + ' — live…</div>'
+    + '<img id="calib-live-img" class="max-w-full max-h-[80vh] object-contain rounded-theme"/>'
+    + '<div class="absolute bottom-4 text-ink-muted text-sm">move / focus ' + esc(name) + ' until the wireframe sits on the metal · tap outside to close</div>';
+  document.body.appendChild(d);
+
+  let alive = true;
+  const img = d.querySelector('#calib-live-img') as HTMLImageElement;
+  const badge = d.querySelector('#calib-live-badge') as HTMLElement;
+  const tick = async () => {
+    if (!alive) return;
+    try {
+      const r = await boardFetch('/calibrate/live/' + cam + '.jpg?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) {
+        const ok = r.headers.get('x-cal-ok') === '1';
+        const reproj = r.headers.get('x-cal-reproj-mm') || '';
+        const rings = r.headers.get('x-cal-rings') || '';
+        badge.textContent = name + (reproj ? ' — ' + reproj + ' mm · ' + rings : ' — no lock (check framing / light)');
+        badge.className = 'mb-2 px-3 py-1 rounded-theme text-sm font-bold '
+          + (ok ? 'bg-ok text-ok-contrast' : 'bg-warn text-warn-contrast');
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => { URL.revokeObjectURL(url); if (alive) setTimeout(tick, 150); };
+        img.src = url;
+        return;
+      }
+    } catch { /* transient — retry below*/ }
+    if (alive) setTimeout(tick, 700);           // no frame / error: back off, keep trying
+  };
+  tick();
+
+  d.onclick = (e) => { if (e.target === d) { alive = false; d.remove(); } };
+}
+
+export function init(): void {
+
+// The UI GENERATES inline handlers in innerHTML strings (e.g. the 🧭 Confirm orientation
+// button, the rotate arrows, the drift-warning link). An inline onclick="foo()" is evaluated
+// in GLOBAL scope, but since 0.7.0 this file is an ES module, so its top-level functions are
+// module-scoped and those attributes resolved to nothing — clicking them threw
+// "ReferenceError: foo is not defined" and silently did nothing. That killed the orientation
+// confirm, the step a board needs after it was turned: skip it and every score is a sector off.
+// Publish exactly the names the generated markup names. Guarded by
+// test_every_inline_onclick_target_is_reachable, which scans the shipped page for ANY inline
+// handler and asserts its target resolves — so a future one cannot regress the same way.
+  // Guest lock: outside entry points ask for PIN; in-pane Recalibrate stays ungated
+  // (the user already unlocked to open cameras / the wizard).
+  window.calibrate = async () => { requestUnlock('calib', () => { void calibrate() }) };
+  window.hideCalib = hideCalib;
+  window.zoomCalibShot = zoomCalibShot;
+  window.liveCalibCam = liveCalibCam;
+
+  $('calib-close').onclick=hideCalib;
+  // Look first when a calibration already exists: same policy as
+  // #calib → openCameras. Never-calibrated /status still launches the wizard.
+  $('calib-start').onclick = () => {
+    requestUnlock('calib', () => { void calibStartClick() })
+  }
+  // #calib utility-row button is owned by panes/cameras (📷 Cameras → openCameras).
+  // calibrate() stays on window for setup-pane, Recalibrate, and the never-calibrated status link.
+}

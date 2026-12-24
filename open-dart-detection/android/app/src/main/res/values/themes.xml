@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One 6 dp corner on every native control. Material buttons default to a full pill. -->
+    <style name="ShapeAppearance.OCDBoard" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/corner_radius</item>
+    </style>
+
+    <style name="Widget.OCDBoard.Button" parent="Widget.Material3.Button">
+        <item name="shapeAppearance">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <style name="Widget.OCDBoard.Button.TextButton" parent="Widget.Material3.Button.TextButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <style name="Widget.OCDBoard.Button.OutlinedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <style name="Theme.OCDBoard" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="shapeAppearanceCornerExtraSmall">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.OCDBoard</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.OCDBoard</item>
+        <item name="materialButtonStyle">@style/Widget.OCDBoard.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.OCDBoard.Button.OutlinedButton</item>
+        <item name="borderlessButtonStyle">@style/Widget.OCDBoard.Button.TextButton</item>
+        <item name="buttonBarButtonStyle">@style/Widget.OCDBoard.Button.TextButton</item>
+    </style>
+</resources>

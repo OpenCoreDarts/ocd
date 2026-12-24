@@ -1,0 +1,110 @@
+{
+  "celebration-applause-small": {
+    "duration": 2.938,
+    "file": "sounds/celebration/celebration-applause-small.wav",
+    "gain": 0.85,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -5
+  },
+  "celebration-fireworks": {
+    "duration": 3.334,
+    "file": "sounds/celebration/celebration-fireworks.wav",
+    "gain": 0.8,
+    "sync": {
+      "at": 0.989
+    },
+    "under_voiceover_db": -5
+  },
+  "celebration-popper": {
+    "duration": 0.953,
+    "file": "sounds/celebration/celebration-popper.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0.01
+    },
+    "under_voiceover_db": -5
+  },
+  "digital-power-up": {
+    "duration": 1.131,
+    "file": "sounds/digital/digital-power-up.wav",
+    "gain": 0.9,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -4
+  },
+  "impact-light-hard": {
+    "duration": 0.087,
+    "file": "sounds/impacts/impact-light-hard.wav",
+    "gain": 0.5,
+    "sync": {
+      "at": 0.01
+    },
+    "under_voiceover_db": -2
+  },
+  "impact-light-soft": {
+    "duration": 0.166,
+    "file": "sounds/impacts/impact-light-soft.wav",
+    "gain": 0.35,
+    "sync": {
+      "at": 0.012
+    },
+    "under_voiceover_db": -2
+  },
+  "notification-failure-deflate": {
+    "duration": 0.541,
+    "file": "sounds/notifications/notification-failure-deflate.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0.002
+    },
+    "under_voiceover_db": -3
+  },
+  "notification-success-chime": {
+    "duration": 0.963,
+    "file": "sounds/notifications/notification-success-chime.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -3
+  },
+  "notification-success-fanfare": {
+    "duration": 0.524,
+    "file": "sounds/notifications/notification-success-fanfare.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -3
+  },
+  "notification-success-flourish": {
+    "duration": 0.535,
+    "file": "sounds/notifications/notification-success-flourish.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -3
+  },
+  "tone-ding-high": {
+    "duration": 0.812,
+    "file": "sounds/tones/tone-ding-high.wav",
+    "gain": 1.0,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -3
+  },
+  "tone-ding-mid": {
+    "duration": 1.064,
+    "file": "sounds/tones/tone-ding-mid.wav",
+    "gain": 0.85,
+    "sync": {
+      "at": 0
+    },
+    "under_voiceover_db": -3
+  }
+}

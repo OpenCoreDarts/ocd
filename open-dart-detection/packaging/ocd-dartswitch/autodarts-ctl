@@ -1,0 +1,144 @@
+#!/bin/sh
+# autodarts-ctl — start, stop or query the autodarts board, whichever generation is installed.
+#
+#   autodarts-ctl start | stop | is-active | which
+#
+# TWO GENERATIONS, TWO SERVICE MANAGERS (autodarts 2.0.2):
+#
+#   v1  a SYSTEM unit, /etc/systemd/system/autodarts.service — what setup-autodarts.sh and the
+#       old get.autodarts.io installer write. `systemctl start autodarts`.
+#   v2  a USER unit, ~<user>/.config/systemd/user/autodarts.service, written by the board's own
+#       setup screen (autodarts.sh installs no service). Reached from root with
+#       `systemctl --user -M <user>@ …`, and only while that user's manager runs (linger).
+#
+# Same unit name, different namespaces — so `sudo systemctl stop autodarts` on a v2 board says
+# "not loaded" and the board keeps the cameras. And the v2 installer DELETES the v1 system unit,
+# so a board can move from v1 to v2 underneath us at any time. Every caller asks this script
+# instead of naming a unit, and this script looks every time rather than remembering.
+#
+# RUN AS ROOT, through a sudoers grant naming each verb exactly. It takes no user name, unit or
+# path from its caller: the v2 user is found by scanning /etc/passwd for a login account whose
+# own home holds the unit, owned by that account — so the grant stays static on every rig
+# (the account name differs from board to board) and a caller cannot point
+# it anywhere. The worst a caller can do is start or stop the board, which is what it is for.
+#
+# Exit status: 0 done / active; 1 not active or the action failed; 2 bad usage or no board.
+# POSIX sh: it must run wherever /bin/sh is dash.
+set -u
+
+UNIT=autodarts.service
+PASSWD=/etc/passwd
+SYSTEMCTL=systemctl
+UNIT_DIRS="/etc/systemd/system /usr/lib/systemd/system /lib/systemd/system"
+
+# NO override from the environment or arguments, on purpose: this runs as root on a caller's
+# say-so. Tests edit a copy of the three lines above instead (ocd_dartswitch/tests/test_autodarts_ctl.py).
+
+v1_present() {
+    for d in $UNIT_DIRS; do
+        [ -f "$d/$UNIT" ] && return 0
+    done
+    return 1
+}
+
+# Login accounts (uid 1000-59999) with a v2 board. $1 = "unit": the service is installed;
+# $1 = "bare": the v2 bundle is there but its service never was — the board then only runs
+# while someone has `ad` open, and there is nothing for us to start.
+v2_users() {
+    while IFS=: read -r name _pw uid _gid _gecos home _shell; do
+        case "$uid" in ''|*[!0-9]*) continue ;; esac
+        [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+        case "$home" in /?*) ;; *) continue ;; esac
+        unit_file="$home/.config/systemd/user/$UNIT"
+        if [ -f "$unit_file" ]; then
+            # Owned by the account itself, or it is not that account's board.
+            [ "$(stat -c %u "$unit_file" 2>/dev/null)" = "$uid" ] || continue
+            [ "$1" = "unit" ] && printf '%s\n' "$name"
+        elif [ -x "$home/.local/share/autodarts/autodarts" ]; then
+            [ "$1" = "bare" ] && printf '%s\n' "$name"
+        fi
+    done < "$PASSWD"
+}
+
+# "Holds the cameras" is the question every caller is asking, so a unit on its way up counts:
+# v2 is Type=notify and sits in `activating` until its cameras are open.
+holds_cameras() {
+    case "$("$@" is-active "$UNIT" 2>/dev/null)" in
+        active|activating|reloading) return 0 ;;
+    esac
+    return 1
+}
+
+cmd_is_active() {
+    for u in $(v2_users unit); do
+        holds_cameras "$SYSTEMCTL" --user -M "$u@" && return 0
+    done
+    if v1_present; then
+        holds_cameras "$SYSTEMCTL" && return 0
+    fi
+    return 1
+}
+
+# Everything found, both generations: a v1 unit left beside a v2 one would fight it for the
+# cameras, and "stop" has to mean the cameras are free.
+cmd_stop() {
+    rc=0
+    for u in $(v2_users unit); do
+        if holds_cameras "$SYSTEMCTL" --user -M "$u@"; then
+            "$SYSTEMCTL" --user -M "$u@" stop "$UNIT" || rc=1
+        fi
+    done
+    if v1_present; then
+        "$SYSTEMCTL" stop "$UNIT" || rc=1
+    fi
+    return "$rc"
+}
+
+# Exactly one board: v2 when there is one (the installer deleted v1 on the way in, so a v1 unit
+# still present beside it is a leftover), else v1. v2 with --no-block: its start returns only
+# once the cameras are open, and our callers poll is-active rather than hang on that.
+cmd_start() {
+    users="$(v2_users unit)"
+    n=$(printf '%s' "$users" | grep -c . || true)
+    if [ "$n" -gt 1 ]; then
+        echo "autodarts-ctl: v2 boards for several users ($(printf "%s" "$users" | tr "\n" " ")) — refusing to guess" >&2
+        return 2
+    fi
+    if [ "$n" -eq 1 ]; then
+        "$SYSTEMCTL" --user -M "$users@" start --no-block "$UNIT"
+        return $?
+    fi
+    if v1_present; then
+        "$SYSTEMCTL" start "$UNIT"
+        return $?
+    fi
+    bare="$(v2_users bare)"
+    if [ -n "$bare" ]; then
+        echo "autodarts-ctl: autodarts v2 has no service (user $(printf "%s" "$bare" | tr "\n" " ")) — install it from \`ad\`'s Service section" >&2
+    else
+        echo "autodarts-ctl: no autodarts board installed" >&2
+    fi
+    return 2
+}
+
+# One line per board found, for people and for ocd-dartswitch's status:
+#   v1                    the system unit
+#   v2 <user>             the user unit
+#   v2-no-service <user>  the bundle without its service
+#   none
+cmd_which() {
+    found=""
+    for u in $(v2_users unit); do echo "v2 $u"; found=1; done
+    for u in $(v2_users bare); do echo "v2-no-service $u"; found=1; done
+    if v1_present; then echo "v1"; found=1; fi
+    [ -n "$found" ] || echo "none"
+    return 0
+}
+
+case "${1:-}" in
+    start)     cmd_start ;;
+    stop)      cmd_stop ;;
+    is-active) cmd_is_active ;;
+    which)     cmd_which ;;
+    *)         echo "usage: autodarts-ctl start|stop|is-active|which" >&2; exit 2 ;;
+esac

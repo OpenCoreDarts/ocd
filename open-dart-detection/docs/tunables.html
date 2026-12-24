@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#18212a">
+<title>Between darts — timing controls</title>
+<style>
+  :root {
+    --paper:#eef1f2;
+    --surface:#ffffff;
+    --surface-2:#e3e8ea;
+    --ink:#18212a;
+    --ink-soft:#52606b;
+    --line:#c7d0d5;
+    --line-hard:#8c9aa3;
+    --ready:#176b4d;
+    --ready-bg:#dcece5;
+    --blocked:#aa352b;
+    --blocked-bg:#f3dfdc;
+    --light:#a56805;
+    --light-bg:#f3e8cb;
+    --wait:#496a7a;
+    --wait-bg:#dfe9ee;
+    --display:Georgia,"Times New Roman",serif;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"JetBrains Mono","Cascadia Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --shadow:0 14px 40px rgba(24,33,42,.08);
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --paper:#11181e;
+      --surface:#182129;
+      --surface-2:#202d36;
+      --ink:#edf1f2;
+      --ink-soft:#a8b5bc;
+      --line:#35434c;
+      --line-hard:#64747d;
+      --ready:#67c59d;
+      --ready-bg:#18382d;
+      --blocked:#ec887e;
+      --blocked-bg:#452521;
+      --light:#e2b55b;
+      --light-bg:#3c311d;
+      --wait:#8fc0d2;
+      --wait-bg:#223943;
+      --shadow:0 14px 40px rgba(0,0,0,.22);
+    }
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body {
+    margin:0;
+    background:
+      linear-gradient(90deg,transparent 49.9%,rgba(140,154,163,.08) 50%,transparent 50.1%) 0 0/5rem 5rem,
+      var(--paper);
+    color:var(--ink);
+    font:clamp(.96rem,.93rem + .15vw,1.04rem)/1.62 var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  a { color:var(--ready); text-underline-offset:.2em; }
+  a:focus-visible,summary:focus-visible {
+    outline:3px solid var(--light);
+    outline-offset:3px;
+    border-radius:3px;
+  }
+  code,.code { font-family:var(--mono); font-size:.9em; }
+  code {
+    background:var(--surface-2);
+    border-radius:3px;
+    padding:.08em .3em;
+  }
+  .skip {
+    position:absolute; left:1rem; top:-5rem; z-index:10;
+    background:var(--surface); padding:.6rem 1rem; border:2px solid var(--ready);
+  }
+  .skip:focus { top:1rem; }
+  .wrap { width:min(74rem,calc(100% - 2rem)); margin:0 auto; }
+  .top {
+    padding:clamp(2rem,7vw,5.5rem) 0 2.5rem;
+    border-bottom:1px solid var(--line-hard);
+  }
+  .eyebrow {
+    margin:0 0 .7rem;
+    color:var(--ready);
+    font:700 .76rem/1.3 var(--mono);
+    letter-spacing:.13em;
+    text-transform:uppercase;
+  }
+  h1,h2,h3 { color:var(--ink); text-wrap:balance; }
+  h1 {
+    max-width:14ch;
+    margin:0;
+    font:600 clamp(3rem,8vw,6.7rem)/.91 var(--display);
+    letter-spacing:-.055em;
+  }
+  .lede {
+    max-width:43rem;
+    margin:1.4rem 0 0;
+    color:var(--ink-soft);
+    font-size:clamp(1.08rem,1rem + .45vw,1.35rem);
+  }
+  .topnav,.toc { display:flex; flex-wrap:wrap; gap:.45rem 1rem; }
+  .topnav { margin-top:1.5rem; }
+  .toc {
+    position:sticky; top:0; z-index:5;
+    width:100%;
+    padding:.7rem max(1rem,calc((100vw - 74rem)/2));
+    background:color-mix(in srgb,var(--paper) 90%,transparent);
+    border-bottom:1px solid var(--line);
+    backdrop-filter:blur(12px);
+  }
+  .toc a {
+    color:var(--ink-soft);
+    font:650 .74rem/1.4 var(--mono);
+    text-decoration:none;
+    white-space:nowrap;
+  }
+  .toc a:hover { color:var(--ready); }
+  main { padding:0 0 6rem; }
+  section { padding-top:clamp(3.8rem,8vw,6.5rem); scroll-margin-top:2.5rem; }
+  .section-head {
+    display:grid;
+    grid-template-columns:5.5rem minmax(0,44rem);
+    gap:1rem;
+    align-items:start;
+    margin-bottom:1.8rem;
+  }
+  .section-no {
+    padding-top:.42rem;
+    color:var(--ready);
+    font:700 .75rem/1 var(--mono);
+    letter-spacing:.1em;
+  }
+  h2 {
+    margin:0;
+    font:600 clamp(2rem,3.7vw,3.4rem)/1.02 var(--display);
+    letter-spacing:-.035em;
+  }
+  .section-head p { margin:.75rem 0 0; color:var(--ink-soft); }
+  h3 { margin:0; font-size:1rem; line-height:1.35; }
+  .key {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:1px;
+    overflow:hidden;
+    margin:1.8rem 0;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--line);
+  }
+  .key div { min-height:7rem; padding:1rem; background:var(--surface); }
+  .swatch { display:block; width:2.5rem; height:.45rem; margin-bottom:.8rem; border-radius:999px; }
+  .swatch.wait { background:var(--wait); }
+  .swatch.blocked { background:repeating-linear-gradient(135deg,var(--blocked) 0 5px,transparent 5px 8px); }
+  .swatch.light { background:var(--light); }
+  .swatch.ready { background:var(--ready); }
+  .key b { display:block; font-size:.86rem; }
+  .key span:last-child { display:block; margin-top:.2rem; color:var(--ink-soft); font-size:.78rem; line-height:1.42; }
+  .truth {
+    max-width:50rem;
+    margin:1.5rem 0;
+    padding:1rem 1.1rem;
+    border-left:4px solid var(--light);
+    background:var(--light-bg);
+    color:var(--ink);
+  }
+  .truth b { color:var(--light); }
+  .journey {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:1rem;
+    margin-top:2rem;
+  }
+  .journey article {
+    position:relative;
+    min-height:11rem;
+    padding:1.2rem;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--surface);
+    box-shadow:var(--shadow);
+  }
+  .journey .duration {
+    display:block;
+    margin:.8rem 0 .2rem;
+    font:700 clamp(1.65rem,3vw,2.4rem)/1 var(--mono);
+    color:var(--ready);
+  }
+  .journey p { margin:.55rem 0 0; color:var(--ink-soft); font-size:.84rem; }
+  .journey article::after {
+    content:"";
+    position:absolute; left:1.2rem; right:1.2rem; bottom:1rem;
+    height:4px;
+    background:linear-gradient(90deg,var(--blocked) 0 var(--busy),var(--ready) var(--busy) 100%);
+    border-radius:999px;
+  }
+  figure {
+    margin:1.8rem 0;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--surface);
+    box-shadow:var(--shadow);
+  }
+  .figure-head {
+    display:flex;
+    justify-content:space-between;
+    gap:1rem;
+    padding:1rem 1.2rem;
+    border-bottom:1px solid var(--line);
+  }
+  .figure-head span {
+    color:var(--ink-soft);
+    font:.74rem/1.4 var(--mono);
+    text-align:right;
+  }
+  .timeline-scroll { overflow-x:auto; padding:1.4rem 1.2rem 1.1rem; }
+  .timeline { min-width:42rem; }
+  .ticks,.track {
+    display:grid;
+    grid-template-columns:10rem minmax(0,1fr);
+    gap:1rem;
+  }
+  .ticks { margin-bottom:.65rem; }
+  .tickplot {
+    display:grid;
+    grid-template-columns:repeat(var(--ticks),1fr);
+    color:var(--ink-soft);
+    font:.67rem/1 var(--mono);
+  }
+  .tickplot span { transform:translateX(-.25em); }
+  .tickplot span:last-child { text-align:right; transform:none; }
+  .track { min-height:2.85rem; align-items:center; }
+  .track-label {
+    font:650 .76rem/1.25 var(--sans);
+    color:var(--ink-soft);
+  }
+  .plot {
+    position:relative;
+    height:2.15rem;
+    background:
+      repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--step)),
+      linear-gradient(var(--paper),var(--paper));
+    border-bottom:1px solid var(--line-hard);
+  }
+  .bar {
+    position:absolute;
+    top:.35rem;
+    height:1.2rem;
+    min-width:3px;
+    border-radius:3px;
+  }
+  .bar.wait { background:var(--wait-bg); border:1px solid var(--wait); }
+  .bar.blocked {
+    background:repeating-linear-gradient(135deg,var(--blocked-bg) 0 7px,color-mix(in srgb,var(--blocked-bg) 70%,var(--blocked)) 7px 9px);
+    border:1px solid var(--blocked);
+  }
+  .bar.light { background:var(--light-bg); border:1px solid var(--light); }
+  .bar.ready { background:var(--ready-bg); border:1px solid var(--ready); }
+  .marker {
+    position:absolute; top:-.2rem; bottom:-.15rem; width:2px;
+    z-index:2; background:var(--ink);
+  }
+  .marker::after {
+    content:attr(data-label);
+    position:absolute; top:-1.15rem; left:.35rem;
+    color:var(--ink); font:700 .67rem/1 var(--mono); white-space:nowrap;
+  }
+  .marker.end::after { right:.35rem; left:auto; }
+  figcaption {
+    padding:.9rem 1.2rem 1.1rem;
+    border-top:1px solid var(--line);
+    color:var(--ink-soft);
+    font-size:.82rem;
+  }
+  .cards {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:1rem;
+    margin-top:1.4rem;
+  }
+  .card {
+    padding:1.15rem;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--surface);
+  }
+  .card .code { display:block; color:var(--ready); font-weight:700; overflow-wrap:anywhere; }
+  .card .default { margin:.35rem 0 .7rem; font:700 1.45rem/1 var(--mono); }
+  .card p { margin:.45rem 0 0; color:var(--ink-soft); font-size:.84rem; }
+  .constraint {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    align-items:center;
+    gap:.8rem;
+    margin:1.8rem 0;
+    padding:1.2rem;
+    border:1px solid var(--blocked);
+    border-radius:8px;
+    background:var(--blocked-bg);
+    text-align:center;
+  }
+  .constraint code { background:transparent; font-weight:700; }
+  .constraint .sign { color:var(--blocked); font:800 1.8rem/1 var(--mono); }
+  details {
+    max-width:54rem;
+    margin:1rem 0;
+    border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+  }
+  summary {
+    cursor:pointer;
+    padding:.85rem .1rem;
+    color:var(--ink);
+    font-weight:700;
+  }
+  details p { margin:0 0 1rem; color:var(--ink-soft); }
+  .reference {
+    display:grid;
+    gap:.65rem;
+    margin-top:1.5rem;
+  }
+  .ref-row {
+    display:grid;
+    grid-template-columns:minmax(13rem,1.2fr) 6.5rem minmax(16rem,2fr);
+    gap:1rem;
+    align-items:start;
+    padding:1rem;
+    border:1px solid var(--line);
+    border-radius:7px;
+    background:var(--surface);
+  }
+  .ref-row code { background:transparent; padding:0; color:var(--ready); overflow-wrap:anywhere; }
+  .ref-row .value { font:700 .84rem/1.4 var(--mono); font-variant-numeric:tabular-nums; }
+  .ref-row p { margin:0; color:var(--ink-soft); font-size:.83rem; }
+  .tag {
+    display:inline-block;
+    margin-top:.35rem;
+    padding:.15rem .45rem;
+    border:1px solid var(--line-hard);
+    border-radius:999px;
+    color:var(--ink-soft);
+    font:650 .7rem/1.2 var(--mono);
+    text-transform:uppercase;
+  }
+  .tag.derived { color:var(--light); border-color:var(--light); }
+  .tag.advanced { color:var(--blocked); border-color:var(--blocked); }
+  .edit {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(18rem,.8fr);
+    gap:1.2rem;
+    padding:clamp(1.2rem,3vw,2rem);
+    border:1px solid var(--line-hard);
+    border-radius:10px;
+    background:var(--surface);
+    box-shadow:var(--shadow);
+  }
+  .edit p { color:var(--ink-soft); }
+  pre {
+    margin:0;
+    padding:1rem;
+    overflow-x:auto;
+    border-radius:7px;
+    background:#111820;
+    color:#e7eef2;
+    font:.75rem/1.65 var(--mono);
+  }
+  .checklist { margin:1rem 0 0; padding-left:1.2rem; }
+  .checklist li { margin:.35rem 0; }
+  footer {
+    margin-top:5rem;
+    padding-top:1.5rem;
+    border-top:1px solid var(--line-hard);
+    color:var(--ink-soft);
+    font-size:.78rem;
+  }
+  @media (max-width:760px) {
+    .wrap { width:min(100% - 1.25rem,74rem); }
+    .section-head { grid-template-columns:1fr; gap:.45rem; }
+    .section-no { padding:0; }
+    .key,.journey,.cards { grid-template-columns:1fr 1fr; }
+    .edit { grid-template-columns:1fr; }
+    .ref-row { grid-template-columns:1fr 5rem; }
+    .ref-row p { grid-column:1/-1; }
+  }
+  @media (max-width:480px) {
+    .key,.journey,.cards { grid-template-columns:1fr; }
+    .toc { overflow-x:auto; flex-wrap:nowrap; }
+    .constraint { grid-template-columns:1fr; }
+    .constraint .sign { transform:rotate(90deg); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    html { scroll-behavior:auto; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="top wrap">
+  <p class="eyebrow">Open Core Darts · timing</p>
+  <h1>Between darts</h1>
+  <p class="lede">The board is not merely waiting. It is deciding whether motion was a dart,
+  protecting its empty-board reference from changing light, or handing the turn to the next
+  player. This page shows every player-visible timing control on an honest clock.</p>
+  <nav class="topnav" aria-label="Related pages">
+    <a href="./">← Trainer</a>
+    <a href="./flows.html">How scoring works</a>
+    <a href="https://ocdarts.com/ocd/changelog.html">Changelog</a>
+  </nav>
+</header>
+
+<nav class="toc" aria-label="On this page">
+  <a href="#read">00 read the clocks</a>
+  <a href="#throw">01 after a throw</a>
+  <a href="#pull">02 after a pull</a>
+  <a href="#finish">03 celebrations</a>
+  <a href="#start">04 game start</a>
+  <a href="#reference">05 reference</a>
+  <a href="#edit">06 change safely</a>
+</nav>
+
+<main id="content" class="wrap">
+<section id="read">
+  <div class="section-head">
+    <span class="section-no">00 / LEGEND</span>
+    <div>
+      <h2>Four states, one ruler</h2>
+      <p>Every timeline starts at the event named in its title. Vertical grid lines are real
+      seconds. A bar's width therefore means the same thing everywhere on the page.</p>
+    </div>
+  </div>
+
+  <div class="key" aria-label="Timeline legend">
+    <div><span class="swatch wait"></span><b>Waiting for evidence</b><span>The board is still deciding what happened.</span></div>
+    <div><span class="swatch blocked"></span><b>Ignoring motion</b><span>Striped red means a dart cannot register in that lane.</span></div>
+    <div><span class="swatch light"></span><b>Changing light</b><span>The LEDs are active; references need protection.</span></div>
+    <div><span class="swatch ready"></span><b>Ready</b><span>The relevant guard has ended. This does not override another active lane.</span></div>
+  </div>
+
+  <div class="truth"><b>Important:</b> overlapping bars are independent protections. The board is
+  fully ready only when every blocking lane that applies has ended.</div>
+
+  <div class="journey" aria-label="Typical player journey">
+    <article style="--busy:25%"><h3>Dart lands</h3><span class="duration">1.0 s</span><p>Minimum detection gap before another dart can register.</p></article>
+    <article style="--busy:60%"><h3>Darts pulled</h3><span class="duration">≈2 s</span><p>One breath lets the arm and new player lighting settle.</p></article>
+    <article style="--busy:70%"><h3>Leg won</h3><span class="duration">3.5 s</span><p>Rainbow plus its one-second vision guard.</p></article>
+    <article style="--busy:25%"><h3>New game</h3><span class="duration">0–3 s</span><p>Up to four clean-board photographs, one second apart.</p></article>
+  </div>
+</section>
+
+<section id="throw">
+  <div class="section-head">
+    <span class="section-no">01 / THROW</span>
+    <div>
+      <h2>After a dart lands</h2>
+      <p>The white score flash and the detection cooldown begin together, but they protect
+      different things. The flash does not itself block throws; the cooldown does.</p>
+    </div>
+  </div>
+
+  <figure>
+    <div class="figure-head"><h3>Dart landed = 0 s</h3><span>scale 0–4 seconds</span></div>
+    <div class="timeline-scroll">
+      <div class="timeline" style="--ticks:5;--step:25%">
+        <div class="ticks"><span></span><div class="tickplot"><span>0</span><span>1</span><span>2</span><span>3</span><span>4 s</span></div></div>
+        <div class="track"><span class="track-label">score flash</span><div class="plot"><span class="bar light" style="left:0;width:37.5%"></span><span class="marker" style="left:37.5%" data-label="1.5 s"></span></div></div>
+        <div class="track"><span class="track-label">empty-photo guard</span><div class="plot"><span class="bar blocked" style="left:0;width:45%"></span><span class="marker" style="left:45%" data-label="1.8 s"></span></div></div>
+        <div class="track"><span class="track-label">next-dart cooldown</span><div class="plot"><span class="bar blocked" style="left:0;width:25%"></span><span class="bar ready" style="left:25%;width:75%"></span><span class="marker" style="left:25%" data-label="1.0 s"></span></div></div>
+      </div>
+    </div>
+    <figcaption>The empty-photo guard is <code>flash + 0.3 s</code>. It prevents the lit board
+    becoming the remembered “empty” board. The separate 1 s cooldown prevents one wobbling dart
+    from being counted twice.</figcaption>
+  </figure>
+
+  <div class="cards">
+    <article class="card"><span class="code">DT_LED_FLASH_S</span><div class="default">1.5 s</div><h3>What you feel</h3><p>Shorter is a quicker blink; longer gives the score more stage time.</p></article>
+    <article class="card"><span class="code">DT_ANCHOR_FLASH_GUARD_S</span><div class="default">flash + 0.3</div><h3>Safety rule</h3><p>Leave this derived. Setting it below the flash lets lit frames poison the empty reference.</p></article>
+    <article class="card"><span class="code">DT_COOLDOWN_S</span><div class="default">1.0 s</div><h3>What you trade</h3><p>Shorter accepts rapid throws sooner but increases double-count risk. Longer can swallow a genuinely fast next dart.</p></article>
+    <article class="card"><span class="code">DT_IGNORE_COOLDOWN_S</span><div class="default">0.0 s</div><h3>Do not raise casually</h3><p>After a “nothing landed” result, zero returns the unused cooldown immediately. At ≥0.24 s the field regression reappears.</p></article>
+  </div>
+
+  <details>
+    <summary>Why “nothing landed” must release the cooldown</summary>
+    <p>Before v0.9.58, a harmless motion blip could reserve the full second even though no dart
+    landed. A normal dart arriving 0.24 s later was then dropped until the player pressed
+    <em>Detect now</em>. Only a real landed dart now earns the full cooldown.</p>
+  </details>
+</section>
+
+<section id="pull">
+  <div class="section-head">
+    <span class="section-no">02 / TAKEOUT</span>
+    <div>
+      <h2>After you pull the darts</h2>
+      <p>This is two clocks, not one. First the board confirms that the pull is real. Only after
+      the visit is booked do the suppression, player-colour change, and bounce lockout begin.</p>
+    </div>
+  </div>
+
+  <figure>
+    <div class="figure-head"><h3>A · tentative pull detected = 0 s</h3><span>confirmation clock · outcome varies</span></div>
+    <div class="timeline-scroll">
+      <div class="timeline" style="--ticks:4;--step:33.333%">
+        <div class="ticks"><span></span><div class="tickplot"><span>0</span><span>1</span><span>2</span><span>3 s</span></div></div>
+        <div class="track"><span class="track-label">continuous quiet needed</span><div class="plot"><span class="bar wait" style="left:0;width:11.667%"></span><span class="marker" style="left:11.667%" data-label="0.35 s"></span></div></div>
+        <div class="track"><span class="track-label">confirmation ceiling</span><div class="plot"><span class="bar wait" style="left:0;width:100%"></span><span class="marker end" style="left:100%" data-label="3.0 s max"></span></div></div>
+      </div>
+    </div>
+    <figcaption>A clean, quiet board can book the visit after 0.35 s of continuous stillness.
+    A restless or partial pull may wait up to 3 s. The ceiling prevents noise from wedging play
+    forever; it is not a typical delay.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="figure-head"><h3>B · visit booked = 0 s</h3><span>protection clock · one square = one second</span></div>
+    <div class="timeline-scroll">
+      <div class="timeline" style="--ticks:5;--step:25%">
+        <div class="ticks"><span></span><div class="tickplot"><span>0</span><span>1</span><span>2</span><span>3</span><span>4 s</span></div></div>
+        <div class="track"><span class="track-label">clean pull: motion ignored</span><div class="plot"><span class="bar blocked" style="left:0;width:25%"></span><span class="bar ready" style="left:25%;width:75%"></span><span class="marker" style="left:25%" data-label="1.0 s"></span></div></div>
+        <div class="track"><span class="track-label">messy pull: motion ignored</span><div class="plot"><span class="bar blocked" style="left:0;width:45%"></span><span class="bar ready" style="left:45%;width:55%"></span><span class="marker" style="left:45%" data-label="1.8 s"></span></div></div>
+        <div class="track"><span class="track-label">player colour</span><div class="plot"><span class="bar light" style="left:10%;width:1.5%"></span><span class="marker" style="left:10%" data-label="flip 0.4 s"></span></div></div>
+        <div class="track"><span class="track-label">refresh reference</span><div class="plot"><span class="marker" style="left:17.5%" data-label="≥0.7 s, quiet"></span><span class="bar wait" style="left:17.5%;width:20%"></span></div></div>
+        <div class="track"><span class="track-label">bounce lockout</span><div class="plot"><span class="bar blocked" style="left:0;width:62.5%"></span><span class="bar ready" style="left:62.5%;width:37.5%"></span><span class="marker" style="left:62.5%" data-label="2.5 s"></span></div></div>
+      </div>
+    </div>
+    <figcaption>The colour flip deliberately happens inside the motion-suppression window. Once
+    motion and LED flashes are quiet, the board photographs the empty scene under the new player's
+    final lighting. The first eligible recheck is at 0.7 s; a recent score flash can delay it.</figcaption>
+  </figure>
+
+  <div class="constraint" role="note" aria-label="Required timing constraint">
+    <code>DT_TURN_FLIP_DELAY_S<br>0.4 s</code>
+    <span class="sign">&lt;</span>
+    <code>DT_POST_PULL_SUPPRESS_S<br>1.0 s</code>
+  </div>
+  <p class="truth"><b>Hard constraint:</b> the colour flip must remain inside the clean-pull
+  suppression window. A delay at or beyond 1.0 s moves the lighting transition back into live
+  detection and recreates the phantom-dart failure.</p>
+
+  <div class="cards">
+    <article class="card"><span class="code">DT_TAKEOUT_CONFIRM_MIN_QUIET_S</span><div class="default">0.35 s</div><p>Less feels faster but can book while the hand is still present. More is calmer but adds delay to every confirmed pull.</p></article>
+    <article class="card"><span class="code">DT_TAKEOUT_CONFIRM_MAX_S</span><div class="default">3.0 s</div><p>The fail-open ceiling for a noisy or partial pull. Raising it adds patience; lowering it accepts a less-settled scene.</p></article>
+    <article class="card"><span class="code">DT_POST_PULL_SUPPRESS_S</span><div class="default">1.0 s</div><p>Protection after a clean pull. Shortening it lets the next dart count sooner, but also the retreating arm and LED transition.</p></article>
+    <article class="card"><span class="code">DT_POST_PULL_SUPPRESS_DIRTY_S</span><div class="default">1.8 s</div><p>The longer version used after a dirty or ceiling-booked pull, when the scene is less trustworthy.</p></article>
+    <article class="card"><span class="code">DT_BOUNCE_TAKEOUT_LOCKOUT_S</span><div class="default">2.5 s</div><p>No bounce is recorded or hinted here: the impact signature is assumed to be the pull tail, not a new throw.</p></article>
+    <article class="card"><span class="code">DT_REF_ADOPT_MAX</span><div class="default">150 px</div><p>A vision threshold, not a delay. Drift from 30–149 px with no darts down is treated as lighting and becomes the new visit reference.</p></article>
+  </div>
+
+  <details>
+    <summary>Why the player colour waits 0.4 seconds</summary>
+    <p>The previous design photographed the new visit under the old player's light and changed
+    colour immediately afterwards. Camera exposure and reflection drift crossed the throw trigger
+    at a repeatable 2.1 s, creating four phantom first darts in one field session. The delayed flip
+    plus the refreshed reference remove both halves of that failure.</p>
+  </details>
+  <details>
+    <summary>Why the bounce lockout is longer than motion suppression</summary>
+    <p>Six false “BOUNCE” events arrived 2.05–2.13 s after a takeout. Real first darts measured
+    much later (5th percentile 3.5 s, n=271), so the 2.5 s window removes the pull-tail signature
+    without taxing normal play.</p>
+  </details>
+</section>
+
+<section id="finish">
+  <div class="section-head">
+    <span class="section-no">03 / LEG END</span>
+    <div>
+      <h2>After a winning dart</h2>
+      <p>The rainbow is visible celebration. The extra second after it is invisible protection:
+      the strip's return to normal lighting must not look like a bounce-out.</p>
+    </div>
+  </div>
+
+  <figure>
+    <div class="figure-head"><h3>Winning dart = 0 s</h3><span>scale 0–5 seconds</span></div>
+    <div class="timeline-scroll">
+      <div class="timeline" style="--ticks:6;--step:20%">
+        <div class="ticks"><span></span><div class="tickplot"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5 s</span></div></div>
+        <div class="track"><span class="track-label">rainbow</span><div class="plot"><span class="bar light" style="left:0;width:50%"></span><span class="marker" style="left:50%" data-label="2.5 s"></span></div></div>
+        <div class="track"><span class="track-label">vision guard</span><div class="plot"><span class="bar blocked" style="left:0;width:70%"></span><span class="bar ready" style="left:70%;width:30%"></span><span class="marker" style="left:70%" data-label="3.5 s"></span></div></div>
+      </div>
+    </div>
+    <figcaption><code>DT_CELEBRATE_GUARD_S</code> derives as
+    <code>DT_LED_CELEBRATE_S + 1.0 s</code>. If the rainbow changes, the safe default follows it.</figcaption>
+  </figure>
+
+  <div class="cards">
+    <article class="card"><span class="code">DT_LED_CELEBRATE_S</span><div class="default">2.5 s</div><p>Shorter gets to the next leg sooner; longer makes the win more prominent.</p></article>
+    <article class="card"><span class="code">DT_CELEBRATE_GUARD_S</span><div class="default">rainbow + 1.0</div><p>Leave derived. An explicit value shorter than the rainbow reopens the fake-bounce hole.</p></article>
+  </div>
+</section>
+
+<section id="start">
+  <div class="section-head">
+    <span class="section-no">04 / GAME START</span>
+    <div>
+      <h2>Before the first dart</h2>
+      <p>A clean empty-board photograph is more valuable than a fast poisoned one. The trainer
+      retries if a hand or shadow is present, but never blocks play indefinitely.</p>
+    </div>
+  </div>
+
+  <figure>
+    <div class="figure-head"><h3>New game = 0 s</h3><span>attempts, not a mandatory four-second wait</span></div>
+    <div class="timeline-scroll">
+      <div class="timeline" style="--ticks:5;--step:25%">
+        <div class="ticks"><span></span><div class="tickplot"><span>0</span><span>1</span><span>2</span><span>3</span><span>4 s</span></div></div>
+        <div class="track"><span class="track-label">clean-board attempts</span><div class="plot">
+          <span class="marker" style="left:0" data-label="try 1"></span>
+          <span class="marker" style="left:25%" data-label="try 2"></span>
+          <span class="marker" style="left:50%" data-label="try 3"></span>
+          <span class="marker" style="left:75%" data-label="try 4"></span>
+          <span class="bar wait" style="left:0;width:75%"></span>
+        </div></div>
+      </div>
+    </div>
+    <figcaption>The first clean photograph wins. Four attempts one second apart therefore mean
+    a worst-case delay of about 3 s between first and final capture, not 4 s. After the final
+    attempt the best available frame is used and play continues.</figcaption>
+  </figure>
+
+  <div class="cards">
+    <article class="card"><span class="code">DT_CLEAN_BOARD_WAIT_S</span><div class="default">1.0 s</div><p>Spacing between retries. Shorter samples a hand still in motion more often; longer makes a dirty start more noticeable.</p></article>
+    <article class="card"><span class="code">DT_CLEAN_BOARD_TRIES</span><div class="default">4 tries</div><p>More attempts improve the chance of a clean reference but extend the worst case. The trainer remains best-effort.</p></article>
+    <article class="card"><span class="code">DT_MODEL_GATE_S</span><div class="default">8.0 s</div><p>Only when a manually pinned model is not yet serving: wait once for download and swap, then start with an explicit warning rather than block offline play.</p></article>
+    <article class="card"><span class="code">DT_SAVE_FIRST_MAX_S</span><div class="default">4.0 s</div><p>During an open score correction, a pull waits this long for the edit to save before it books the visit.</p></article>
+  </div>
+</section>
+
+<section id="reference">
+  <div class="section-head">
+    <span class="section-no">05 / REFERENCE</span>
+    <div>
+      <h2>Complete timing reference</h2>
+      <p>Defaults are the values the current release ships. “Derived” means another setting computes the
+      default; an explicit environment value still overrides it.</p>
+    </div>
+  </div>
+
+  <div class="reference" role="list">
+    <article class="ref-row" role="listitem"><div><code>DT_LED_FLASH_S</code><br><span class="tag">player-visible</span></div><span class="value">1.5 s</span><p>White/red score flash emitted by the WLED sidecar.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_ANCHOR_FLASH_GUARD_S</code><br><span class="tag derived">derived</span></div><span class="value">flash + 0.3</span><p>Rejects empty-reference photographs while the score flash can still be visible.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_COOLDOWN_S</code></div><span class="value">1.0 s</span><p>Minimum gap after a detected throw before another trigger may fire.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_IGNORE_COOLDOWN_S</code><br><span class="tag advanced">regression guard</span></div><span class="value">0.0 s</span><p>Cooldown retained after an IGNORE. Keep below 0.24 s; zero releases it next tick.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_TAKEOUT_CONFIRM_MIN_QUIET_S</code></div><span class="value">0.35 s</span><p>Continuous stillness required before a clean takeout re-read may execute.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_TAKEOUT_CONFIRM_MAX_S</code></div><span class="value">3.0 s</span><p>Fail-open ceiling for takeout confirmation in a noisy scene.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_POST_PULL_SUPPRESS_S</code></div><span class="value">1.0 s</span><p>Motion suppression after a clean pull.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_POST_PULL_SUPPRESS_DIRTY_S</code></div><span class="value">1.8 s</span><p>Longer suppression after a dirty or ceiling-booked pull.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_TURN_FLIP_DELAY_S</code><br><span class="tag advanced">must be &lt; suppress</span></div><span class="value">0.4 s</span><p>Defers the new player-colour event into the protected window.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_BOUNCE_TAKEOUT_LOCKOUT_S</code></div><span class="value">2.5 s</span><p>Forbids bounce records and hints while pull-tail impacts are plausible.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_LED_CELEBRATE_S</code><br><span class="tag">player-visible</span></div><span class="value">2.5 s</span><p>Rainbow duration after a leg or game ends.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_CELEBRATE_GUARD_S</code><br><span class="tag derived">derived</span></div><span class="value">rainbow + 1.0</span><p>Suppresses lighting-driven false bounces through the rainbow's return transition.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_GAME_START_ANCHOR_SETTLE_S</code></div><span class="value">1.5 s</span><p>A new game writes its empty-board anchor at once, then re-captures it this long after the start, once lighting and motion are quiet and no dart is down. The game-start LED repaint lands a few milliseconds after the first frames, so without this the anchor shows the idle colour and the game plays under another (650–880 px on every empty board until the auto-heal, four minutes later).</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_CLEAN_BOARD_WAIT_S</code></div><span class="value">1.0 s</span><p>Interval between clean-board reference attempts.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_SAVE_FIRST_MAX_S</code></div><span class="value">4.0 s</span><p>Maximum pull deferral while a score correction is saving.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_MODEL_GATE_S</code></div><span class="value">8.0 s</span><p>One-time game-start wait for a manually pinned model that has not swapped in yet.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_RECONCILE_EVERY_S</code><br><span class="tag advanced">feature off</span></div><span class="value">1.5 s</span><p>Cadence of the optional reconcile recheck. It matters only with <code>DT_RECONCILE=1</code>; reconciliation is off by default because it invented phantom darts.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_GEOM_BLOB</code><br><span class="tag advanced">since 0.9.158</span></div><span class="value">colinear</span><p>Which changed patches the geometry estimators treat as the dart. <code>colinear</code> takes the largest patch plus every patch on its own line; <code>largest</code> takes the largest patch alone (what shipped before 0.9.158). A shaft with no contrast against what is behind it (a black shaft over the black number ring) splits the dart into flight and barrel, and <code>largest</code> threw the barrel away in 372 of 417 camera views on one board. Pairing run over 29,367 throws: three-line coverage 0.35 to 0.47 (huber) and 0.52 to 0.66 (huber_shaft), error and bias unchanged. Geometry only: the learned model's own input is not affected.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_GEOM_SHADOW</code><br><span class="tag advanced">on since 0.9.108</span></div><span class="value">1</span><p>Geometry shadow. <code>1</code> runs the classical line-intersection tip estimator on a low-priority worker beside every live proposal and logs the pair (<code>geom_shadow</code> events, counters under <code>/status.geom_shadow</code>). It never changes a score. Measured on a Pi 5: about 97 ms per answered throw off the decide path, settle and fps unchanged. <code>0</code> turns it off on this board.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_PULL_WINDOW_SHADOW</code><br><span class="tag advanced">log only</span></div><span class="value">1</span><p>After-pull shadow. <code>1</code> scores a quiet dart-sized change the after-pull check saw on at least two cameras, against the visit reference, and logs <code>pull_window_shadow</code>. It never holds or commits a dart. The next detection logs whether it held two darts. <code>0</code> turns the log off on this board.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_WIRE_REFINER_MIN_P_ONTO_BOARD</code><br><span class="tag advanced">serve</span></div><span class="value">0.90</span><p>A change from a miss onto the board is scored only at this probability or more. A dart the first estimate placed outside the scoring area is moved inside only when the refiner is sure; a wrong move gives points for a miss. Other field changes stay on <code>DT_WIRE_REFINER_MIN_P</code>.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_WIRE_REFINER_DIST_MM</code><br><span class="tag advanced">shadow</span></div><span class="value">8.0</span><p>Distance shadow for the wire refiner. After the refiner names a field, the board measures how far the bias-shifted tip sits from that field and stamps <code>ref_dist_mm</code>, <code>ref_dist_rule</code> (<code>allow</code> or <code>block</code>) and <code>ref_dist_d</code> on the dart. A change would be allowed only when that distance is at most this many millimetres and the refiner probability is at least the gate that applies to the change (<code>DT_WIRE_REFINER_MIN_P</code>, or <code>DT_WIRE_REFINER_MIN_P_ONTO_BOARD</code> for a miss onto the board). The stamp is logged only: the served field still follows the probability gate alone.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_CAM_VERT</code><br><span class="tag advanced">serve</span></div><span class="value">1</span><p>Camera-roll alignment. <code>1</code> turns the picture of a camera that is mounted rolled, sideways or at an angle, upright before the per-camera tip model and the wire refiner read it. Upright means the top or the bottom of the picture points at the bull, as on a camera ring; a camera that stands level with the room at the side of the board counts as rolled. The angle comes from that camera's own calibration. A camera within <code>DT_CAM_VERT_DEADZONE_DEG</code> of upright or of upside-down is read exactly as before. On the calibrations of three boards with a ring, 1 of 417 cameras was past that limit. A dart read through a turned camera carries <code>cam_vert_deg</code>, the three angles, on its stamp and in the decision log. <code>0</code> turns the alignment off on this board. Measured with cameras rolled in simulation: a wire refiner fed a camera rolled 90° scored 87 to 88 % of fields, below the 91 % of the estimate it refines, and 97 % once the picture was turned.</p></article>
+    <article class="ref-row" role="listitem"><div><code>DT_CAM_VERT_DEADZONE_DEG</code><br><span class="tag advanced">serve</span></div><span class="value">20.0</span><p>How far a camera may be rolled from upright, or from upside-down, before <code>DT_CAM_VERT</code> turns its picture. Inside this limit nothing changes. Measured on 3,000 held-back throws: left unturned at 20° a camera reads the same fields as a turned one, with a tip median of 2.2 px against 1.8 px. Left unturned at 25° or 30° it loses 0.2 to 0.5 points of field accuracy.</p></article>
+  </div>
+
+  <details>
+    <summary>Related non-time controls</summary>
+    <p><code>DT_CLEAN_BOARD_TRIES=4</code> limits clean-board attempts.
+    <code>DT_REF_ADOPT_MAX=150</code> pixels caps lighting-sized reference adoption.
+    <code>DT_RECONCILE=0</code> keeps the reconcile net off.
+    <code>DT_AUTO_BOUNCE=1</code> auto-records strong bounce candidates into review.
+    <code>DT_GEOM_SHADOW=0</code> turns the geometry shadow off (on by default since 0.9.108).
+    <code>DT_PULL_WINDOW_SHADOW=0</code> turns the after-pull shadow log off (on by default; it never scores).
+    <code>DT_CAM_VERT=0</code> turns the camera-roll alignment off (on by default; it changes nothing on a board whose cameras are mounted upright or upside-down).</p>
+  </details>
+</section>
+
+<section id="edit">
+  <div class="section-head">
+    <span class="section-no">06 / OPERATION</span>
+    <div>
+      <h2>Change one thing, then play</h2>
+      <p>These are per-board experiments, not universal physics. Camera position, lighting, strip
+      brightness, and throwing pace all change the safe operating range.</p>
+    </div>
+  </div>
+
+  <div class="edit">
+    <div>
+      <h3>Safe tuning loop</h3>
+      <ol class="checklist">
+        <li>Edit <code>/etc/ocd-core/config.env</code> on the Pi.</li>
+        <li>Change one value only and note the old value.</li>
+        <li>Restart the board software; switching it off and on in the Dart Switcher does this.</li>
+        <li>Play complete visits, including quick throws, messy pulls, and a leg end.</li>
+        <li>Revert immediately if darts disappear or the board invents motion.</li>
+      </ol>
+      <p>No software update is required. Invalid floating-point values in the
+      <code>params.py</code> timing controls fall back to their defaults, but do not rely on that
+      as validation: constraint-breaking numbers can still be syntactically valid.</p>
+    </div>
+<pre aria-label="Example configuration"># /etc/ocd-core/config.env
+
+# Shorter celebration; guard follows to 3.0 s.
+DT_LED_CELEBRATE_S=2.0
+
+# Brisker clean-pull handoff.
+DT_POST_PULL_SUPPRESS_S=0.8
+
+# Keep the flip safely inside that window.
+DT_TURN_FLIP_DELAY_S=0.4</pre>
+  </div>
+</section>
+
+<footer>
+  <p>On every release a test checks this page against the trainer's code: every setting named
+  here still exists, and every plain-number default in the reference table matches. Defaults that
+  are words or derived, and the examples in the cards, are reviewed by hand. Code is the source of
+  truth.</p>
+</footer>
+</main>
+</body>
+</html>

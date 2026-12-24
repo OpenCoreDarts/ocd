@@ -1,0 +1,235 @@
+/* ── OCD design tokens — the single source of truth for every UI color ──
+   Chrome tokens are RGB TRIPLETS (`30 41 59`) so Tailwind opacity modifiers
+   work: rgb(var(--c-x) / <alpha-value>). Board-diagram colors are FIXED on
+   :root and identical in every theme — a dartboard's double is red in every
+   theme (fixed constraint). Shared contract with
+   modes.html/changelog.html and (follow-up) ocdarts.com.
+   data-theme is set on <html> by a head script BEFORE stylesheets load;
+   the SPA inlines this file at build, /modes + /changelog link /theme.css.
+   A board that never chose a theme gets [data-theme="ocd"] (Open Core Darts). */
+:root {
+  --ring-triple: #34d399; --ring-double: #ef4444; --ring-single: #9ca3af;
+  --ring-bull: #fbbf24;   --ring-miss: #4b5563;
+  --board-bg: #0b0f14;    --board-bed-green: #16a34a; --board-bed-red: #dc2626;
+  --board-bed-light: #f8fafc; --board-wire: #374151;  --board-wire-faint: #1f2937;
+  --board-num: #9ca3af;   --board-dart: #60a5fa;      --board-dart-hot: #ef4444;
+  --board-missed-stroke: #fecaca; --board-label: #e5e7eb;
+}
+
+/* Default: ocdarts.com's orange on charcoal. The named colour tokens below
+   are those values; the inks and the families they leave alone keep the
+   dart-room values, which already clear 4.5:1 on these surfaces. calib is
+   sky (#0ea5e9), not orange — the accent is orange, and a calibration chip
+   in that orange would read as the primary button. White on this sky is
+   2.77:1, so the ink is the same near-black as the accent (6.93:1 on the
+   fill, 4.69:1 on the pressed shade). */
+[data-theme="ocd"] {
+  --c-app: 13 17 23;
+  --c-surface-1: 21 27 35;
+  --c-surface-2: 31 39 51;
+  --c-surface-3: 42 52 67;
+  --c-line: 61 74 92;
+  --c-ink-bright: 255 255 255;
+  --c-ink: 238 238 238;
+  --c-ink-muted: 154 164 178;
+  --c-ink-faint: 109 118 138;
+  --c-accent: 249 115 22;      --c-accent-active: 234 88 12;
+  --c-accent-soft: 74 29 10;   --c-accent-text: 251 146 60;
+  --c-accent-contrast: 12 15 20;
+  --c-ok: 5 150 105;           --c-ok-active: 4 120 87;
+  --c-ok-soft: 6 78 59;        --c-ok-text: 110 231 183;
+  --c-ok-contrast: 12 12 24;
+  --c-info: 2 116 177;         --c-info-active: 3 100 153;
+  --c-info-soft: 12 74 110;    --c-info-text: 125 211 252;
+  --c-info-contrast: 255 255 255;
+  --c-warn: 234 179 8;         --c-warn-active: 202 138 4;
+  --c-warn-soft: 113 63 18;    --c-warn-text: 253 224 71;
+  --c-warn-contrast: 12 15 20;
+  --c-danger: 225 29 72;       --c-danger-active: 190 18 60;
+  --c-danger-soft: 76 5 25;    --c-danger-text: 248 113 113;
+  --c-danger-contrast: 255 255 255;
+  --c-tournament: 124 58 237;  --c-tournament-active: 109 40 217;
+  --c-tournament-soft: 76 29 149; --c-tournament-text: 196 181 253;
+  --c-tournament-contrast: 255 255 255;
+  --c-feedback: 162 28 175;    --c-feedback-active: 134 25 143;
+  --c-feedback-soft: 112 26 117; --c-feedback-text: 240 171 252;
+  --c-feedback-contrast: 255 255 255;
+  --c-calib: 14 165 233;       --c-calib-active: 2 132 199;
+  --c-calib-soft: 12 50 80;    --c-calib-text: 56 189 248;
+  --c-calib-contrast: 12 15 20;
+  --font-sign: "Bungee", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+}
+
+/* Slate+amber — selectable in Settings. accent == warn here on purpose: that
+   is today's reality (amber plays both roles); they diverge in other themes. */
+[data-theme="dark"] {
+  --c-app: 11 15 20;
+  --c-surface-1: 15 23 42;
+  --c-surface-2: 30 41 59;
+  --c-surface-3: 51 65 85;
+  --c-line: 71 85 105;
+  --c-ink-bright: 243 244 246;
+  --c-ink: 229 231 235;
+  --c-ink-muted: 156 163 175;
+  --c-ink-faint: 107 114 128;
+  --c-accent: 180 83 9;        --c-accent-active: 146 64 14;
+  --c-accent-soft: 120 53 15;  --c-accent-text: 252 211 77;
+  --c-accent-contrast: 255 251 235;
+  --c-ok: 4 120 87;            --c-ok-active: 6 95 70;
+  --c-ok-soft: 6 78 59;        --c-ok-text: 110 231 183;
+  --c-ok-contrast: 255 255 255;
+  --c-info: 3 105 161;         --c-info-active: 7 89 133;
+  --c-info-soft: 12 74 110;    --c-info-text: 125 211 252;
+  --c-info-contrast: 255 255 255;
+  --c-warn: 180 83 9;          --c-warn-active: 146 64 14;
+  --c-warn-soft: 120 53 15;    --c-warn-text: 252 211 77;
+  --c-warn-contrast: 255 251 235;
+  --c-danger: 190 18 60;       --c-danger-active: 159 18 57;
+  --c-danger-soft: 136 19 55;  --c-danger-text: 253 164 175;
+  --c-danger-contrast: 255 255 255;
+  --c-tournament: 109 40 217;  --c-tournament-active: 91 33 182;
+  --c-tournament-soft: 76 29 149; --c-tournament-text: 196 181 253;
+  --c-tournament-contrast: 255 255 255;
+  --c-feedback: 134 25 143;    --c-feedback-active: 112 26 117;
+  --c-feedback-soft: 74 4 78;  --c-feedback-text: 240 171 252;
+  --c-feedback-contrast: 255 255 255;
+  --c-calib: 194 65 12;        --c-calib-active: 154 52 27;
+  --c-calib-soft: 124 45 18;   --c-calib-text: 253 186 116;
+  --c-calib-contrast: 255 255 255;
+  --font-sign: "Bungee", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+}
+
+/* ocdarts.com family: navy + teal, values lifted from the hub's base.html
+   (#1a1a2e / #16213e / #00d4aa / #e74c3c) so trainer and dart-room read as one. */
+/* The ink on ok, danger and calib fills is near-black: white on those fills was
+   3.6-3.8:1, under WCAG AA. The fills are unchanged (the app and ocdarts.com share them). */
+[data-theme="dart-room"] {
+  --c-app: 26 26 46;
+  --c-surface-1: 22 33 62;
+  --c-surface-2: 31 42 78;
+  --c-surface-3: 42 56 99;
+  --c-line: 58 74 122;
+  --c-ink-bright: 255 255 255;
+  --c-ink: 238 238 238;
+  --c-ink-muted: 154 164 178;
+  --c-ink-faint: 109 118 138;
+  --c-accent: 0 212 170;       --c-accent-active: 0 184 148;
+  --c-accent-soft: 6 61 51;    --c-accent-text: 94 234 212;
+  --c-accent-contrast: 0 26 20;
+  --c-ok: 5 150 105;           --c-ok-active: 4 120 87;
+  --c-ok-soft: 6 78 59;        --c-ok-text: 110 231 183;
+  --c-ok-contrast: 12 12 24;
+  /* info was 2 132 199: white text on it is 4.10:1, under WCAG AA (4.5). 2 116 177 is 5.08. */
+  --c-info: 2 116 177;         --c-info-active: 3 100 153;
+  --c-info-soft: 12 74 110;    --c-info-text: 125 211 252;
+  --c-info-contrast: 255 255 255;
+  --c-warn: 217 119 6;         --c-warn-active: 180 83 9;
+  --c-warn-soft: 120 53 15;    --c-warn-text: 252 211 77;
+  --c-warn-contrast: 26 26 46;
+  --c-danger: 231 76 60;       --c-danger-active: 192 57 43;
+  --c-danger-soft: 85 32 26;   --c-danger-text: 245 167 157;
+  --c-danger-contrast: 12 12 24;
+  --c-tournament: 124 58 237;  --c-tournament-active: 109 40 217;
+  --c-tournament-soft: 76 29 149; --c-tournament-text: 196 181 253;
+  --c-tournament-contrast: 255 255 255;
+  --c-feedback: 162 28 175;    --c-feedback-active: 134 25 143;
+  --c-feedback-soft: 112 26 117; --c-feedback-text: 240 171 252;
+  --c-feedback-contrast: 255 255 255;
+  --c-calib: 234 88 12;        --c-calib-active: 194 65 12;
+  --c-calib-soft: 124 45 18;   --c-calib-text: 253 186 116;
+  --c-calib-contrast: 12 12 24;
+  --font-sign: "Bungee", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+}
+
+/* accent was 15 157 132: white on it is 3.40:1, under WCAG AA (4.5). 11 122 103 is 5.26. */
+[data-theme="light"] {
+  color-scheme: light;
+  --c-app: 243 244 246;
+  --c-surface-1: 232 235 240;
+  --c-surface-2: 255 255 255;
+  --c-surface-3: 226 230 237;
+  --c-line: 176 184 197;
+  --c-ink-bright: 15 23 42;
+  --c-ink: 31 41 55;
+  --c-ink-muted: 85 96 110;
+  --c-ink-faint: 138 147 162;
+  --c-accent: 11 122 103;      --c-accent-active: 9 100 84;
+  --c-accent-soft: 215 245 238; --c-accent-text: 11 110 93;
+  --c-accent-contrast: 255 255 255;
+  --c-ok: 4 120 87;            --c-ok-active: 6 95 70;
+  --c-ok-soft: 209 250 229;    --c-ok-text: 6 95 70;
+  --c-ok-contrast: 255 255 255;
+  --c-info: 3 105 161;         --c-info-active: 7 89 133;
+  --c-info-soft: 224 242 254;  --c-info-text: 7 89 133;
+  --c-info-contrast: 255 255 255;
+  --c-warn: 180 83 9;          --c-warn-active: 146 64 14;
+  --c-warn-soft: 254 243 199;  --c-warn-text: 146 64 14;
+  --c-warn-contrast: 255 255 255;
+  --c-danger: 220 38 38;       --c-danger-active: 185 28 28;
+  --c-danger-soft: 254 226 226; --c-danger-text: 185 28 28;
+  --c-danger-contrast: 255 255 255;
+  --c-tournament: 109 40 217;  --c-tournament-active: 91 33 182;
+  --c-tournament-soft: 237 233 254; --c-tournament-text: 91 33 182;
+  --c-tournament-contrast: 255 255 255;
+  --c-feedback: 162 28 175;    --c-feedback-active: 134 25 143;
+  --c-feedback-soft: 250 232 255; --c-feedback-text: 134 25 143;
+  --c-feedback-contrast: 255 255 255;
+  --c-calib: 194 65 12;        --c-calib-active: 154 52 27;
+  --c-calib-soft: 255 237 213; --c-calib-text: 154 52 27;
+  --c-calib-contrast: 255 255 255;
+  --font-sign: "Bungee", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+}
+
+/* Preview: dart-room's navy with a golden-orange highlight in place of its teal.
+   Only the accent family differs from dart-room; warn keeps its own orange beside it. */
+[data-theme="amber"] {
+  --c-app: 26 26 46;
+  --c-surface-1: 22 33 62;
+  --c-surface-2: 31 42 78;
+  --c-surface-3: 42 56 99;
+  --c-line: 58 74 122;
+  --c-ink-bright: 255 255 255;
+  --c-ink: 238 238 238;
+  --c-ink-muted: 154 164 178;
+  --c-ink-faint: 109 118 138;
+  --c-accent: 245 158 11;      --c-accent-active: 217 119 6;
+  --c-accent-soft: 92 56 8;     --c-accent-text: 251 191 36;
+  --c-accent-contrast: 12 12 24;
+  --c-ok: 5 150 105;           --c-ok-active: 4 120 87;
+  --c-ok-soft: 6 78 59;        --c-ok-text: 110 231 183;
+  --c-ok-contrast: 12 12 24;
+  --c-info: 2 116 177;         --c-info-active: 3 100 153;
+  --c-info-soft: 12 74 110;    --c-info-text: 125 211 252;
+  --c-info-contrast: 255 255 255;
+  --c-warn: 217 119 6;         --c-warn-active: 180 83 9;
+  --c-warn-soft: 120 53 15;    --c-warn-text: 252 211 77;
+  --c-warn-contrast: 26 26 46;
+  --c-danger: 231 76 60;       --c-danger-active: 192 57 43;
+  --c-danger-soft: 85 32 26;   --c-danger-text: 245 167 157;
+  --c-danger-contrast: 12 12 24;
+  --c-tournament: 124 58 237;  --c-tournament-active: 109 40 217;
+  --c-tournament-soft: 76 29 149; --c-tournament-text: 196 181 253;
+  --c-tournament-contrast: 255 255 255;
+  --c-feedback: 162 28 175;    --c-feedback-active: 134 25 143;
+  --c-feedback-soft: 112 26 117; --c-feedback-text: 240 171 252;
+  --c-feedback-contrast: 255 255 255;
+  --c-calib: 234 88 12;        --c-calib-active: 194 65 12;
+  --c-calib-soft: 124 45 18;   --c-calib-text: 253 186 116;
+  --c-calib-contrast: 12 12 24;
+  --font-sign: "Bungee", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+}

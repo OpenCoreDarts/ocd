@@ -1,0 +1,1013 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Core Darts: the flows</title>
+
+<style>
+  :root {
+    --ink:      #1b1e1a;
+    --ink-soft: #4a5148;
+    --muted:    #6e756b;
+    --paper:    #f4f6f3;
+    --surface:  #ffffff;
+    --line:     #dbe0d9;
+    --line-hard:#b8c0b6;
+    --green:    #1f6f4a;
+    --green-dim:#e6efe9;
+    --red:      #b3352c;
+    --red-dim:  #f7e9e7;
+    --amber:    #9a6a0c;
+    --amber-dim:#f7f0df;
+
+    --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans:  system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono:  ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+    --step--1: clamp(.78rem,.76rem +.1vw,.84rem);
+    --step-0:  clamp(.98rem,.95rem +.15vw, 1.06rem);
+    --step-1:  clamp(1.18rem, 1.1rem +.4vw, 1.4rem);
+    --step-2:  clamp(1.5rem, 1.3rem +.9vw, 2.05rem);
+    --step-3:  clamp(1.9rem, 1.5rem + 1.7vw, 2.9rem);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink:#e7ece6; --ink-soft:#b3bcb1; --muted:#8b9488;
+      --paper:#141815; --surface:#1c211d; --line:#2c332d; --line-hard:#414a42;
+      --green:#5cbc8b; --green-dim:#1a2c22;
+      --red:#e2867c; --red-dim:#2e1e1c;
+      --amber:#d9a748; --amber-dim:#2b2418;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink:#e7ece6; --ink-soft:#b3bcb1; --muted:#8b9488;
+    --paper:#141815; --surface:#1c211d; --line:#2c332d; --line-hard:#414a42;
+    --green:#5cbc8b; --green-dim:#1a2c22;
+    --red:#e2867c; --red-dim:#2e1e1c;
+    --amber:#d9a748; --amber-dim:#2b2418;
+  }
+  :root[data-theme="light"] {
+    --ink:#1b1e1a; --ink-soft:#4a5148; --muted:#6e756b;
+    --paper:#f4f6f3; --surface:#ffffff; --line:#dbe0d9; --line-hard:#b8c0b6;
+    --green:#1f6f4a; --green-dim:#e6efe9;
+    --red:#b3352c; --red-dim:#f7e9e7;
+    --amber:#9a6a0c; --amber-dim:#f7f0df;
+  }
+
+  body {
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--sans); font-size:var(--step-0); line-height:1.62;
+    -webkit-font-smoothing:antialiased;
+  }
+.wrap { max-width:78rem; margin:0 auto; padding:clamp(1.5rem,4vw,4rem) clamp(1rem,4vw,3rem) 6rem; }
+.col  { max-width:44rem; }
+
+  h1,h2,h3 { font-family:var(--serif); font-weight:600; text-wrap:balance; letter-spacing:-.012em; }
+  h1 { font-size:var(--step-3); line-height:1.1; margin:0 0.5rem; }
+  h2 { font-size:var(--step-2); line-height:1.18; margin:0 0.35rem; }
+  h3 { font-size:var(--step-1); line-height:1.25; margin:0 0.3rem; }
+  p  { margin:0 0 1rem; }
+  a  { color:var(--green); text-underline-offset:.18em; }
+  a:focus-visible, summary:focus-visible { outline:2px solid var(--green); outline-offset:3px; border-radius:2px; }
+
+.eyebrow {
+    font-family:var(--mono); font-size:var(--step--1); letter-spacing:.1em;
+    text-transform:uppercase; color:var(--muted); margin:0 0.6rem;
+  }
+.lede { font-size:var(--step-1); line-height:1.5; color:var(--ink-soft); }
+  code,.m { font-family:var(--mono); font-size:.92em; }
+  code { background:var(--green-dim); padding:.1em.32em; border-radius:3px; }
+
+  header.top { border-bottom:1px solid var(--line-hard); padding-bottom:2rem; margin-bottom:3rem; }
+.meta { display:flex; flex-wrap:wrap; gap:.4rem 1.5rem; font-family:var(--mono);
+          font-size:var(--step--1); color:var(--muted); margin-top:1.2rem; }
+.toc { display:flex; flex-wrap:wrap; gap:.4rem.5rem; margin-top:1.4rem; }
+.toc a {
+    font-family:var(--mono); font-size:var(--step--1); color:var(--ink-soft);
+    text-decoration:none; border:1px solid var(--line); border-radius:999px;
+    padding:.16rem.7rem; background:var(--surface); white-space:nowrap;
+  }
+.toc a:hover { border-color:var(--green); color:var(--green); }
+
+  section { margin-bottom:4.5rem; scroll-margin-top:1.5rem; }
+.sec-head { display:flex; gap:1rem; align-items:baseline; margin-bottom:1.4rem; }
+.sec-head.n { font-family:var(--mono); font-size:var(--step--1); color:var(--green);
+                 letter-spacing:.08em; padding-top:.45rem; }
+
+  /* plain-language strip: the same fact, minus the jargon */
+.plain {
+    border-left:2px solid var(--green); padding:.15rem 0.15rem 1.1rem;
+    margin:0 0 1.5rem; max-width:44rem; color:var(--ink-soft);
+  }
+.plain.pl {
+    display:block; font-family:var(--mono); font-size:.72rem; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--green); margin-bottom:.2rem;
+  }
+
+  /* --- figure plates --- */
+  figure { margin:1.8rem 0; }
+.plate {
+    background:var(--surface); border:1px solid var(--line); border-radius:6px;
+    padding:clamp(1rem,2.5vw,1.9rem); overflow-x:auto;
+  }
+  figcaption { font-size:var(--step--1); color:var(--muted); margin-top:.7rem; max-width:44rem; }
+
+  /* --- SVG flow diagrams --- */
+.diagram { display:block; width:100%; height:auto; min-width:640px; max-width:62rem; margin:0 auto; }
+.diagram.box      { fill:var(--surface);   stroke:var(--line-hard); stroke-width:1.2; }
+.diagram.box-ok   { fill:var(--green-dim); stroke:var(--green);     stroke-width:1.4; }
+.diagram.box-warn { fill:var(--amber-dim); stroke:var(--amber);     stroke-width:1.4; }
+.diagram.box-bad  { fill:var(--red-dim);   stroke:var(--red);       stroke-width:1.4; }
+.diagram.dia      { fill:var(--surface);   stroke:var(--ink-soft);  stroke-width:1.4; }
+.diagram.grp      { fill:none; stroke:var(--line-hard); stroke-width:1.2; stroke-dasharray:5 4; }
+.diagram.edge     { stroke:var(--line-hard); stroke-width:1.4; fill:none; }
+.diagram.n-t { font-family:var(--mono); font-size:12.5px; font-weight:600; fill:var(--ink); }
+.diagram.n-s { font-family:var(--sans); font-size:11px;   fill:var(--muted); }
+.diagram.n-m { font-family:var(--mono); font-size:11px;   fill:var(--muted); }
+.diagram.e-l { font-family:var(--mono); font-size:10.5px; fill:var(--ink-soft); }
+.diagram.sep { font-family:var(--mono); font-size:15px;   fill:var(--muted); }
+.diagram.mid { text-anchor:middle; }
+
+  /* legend */
+.legend-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(17rem, 1fr)); gap:1rem 1.6rem; }
+.lg { display:flex; gap:.9rem; align-items:center; font-size:var(--step--1); color:var(--ink-soft); }
+.lg svg { flex:0 0 auto; }
+.lg b { color:var(--ink); }
+
+  table { border-collapse:collapse; width:100%; font-size:var(--step--1); }
+.tbl { overflow-x:auto; margin:1.4rem 0; }
+  th,td { text-align:left; padding:.5rem.8rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-family:var(--mono); font-weight:600; text-transform:uppercase; letter-spacing:.07em;
+       font-size:.78rem; color:var(--muted); border-bottom:1px solid var(--line-hard); }
+  td.num { font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+
+.note {
+    border-left:2px solid var(--line-hard); padding:.1rem 0.1rem 1.1rem;
+    margin:1.4rem 0; color:var(--ink-soft); max-width:44rem;
+  }
+.note.trap { border-left-color:var(--red); }
+.note.trap b { color:var(--red); }
+.note b { font-family:var(--sans); }
+
+  ul.tight { margin:0 0 1rem; padding-left:1.2rem; }
+  ul.tight li { margin-bottom:.35rem; }
+
+.ring-fig { display:flex; gap:2rem; align-items:center; flex-wrap:wrap; }
+.ring-fig svg { flex:0 0 auto; }
+.ring-key { font-size:var(--step--1); display:flex; flex-direction:column; gap:.35rem; min-width:14rem; }
+.ring-key div { display:flex; gap:.6rem; align-items:baseline; }
+.ring-key.r { font-family:var(--mono); font-variant-numeric:tabular-nums; color:var(--muted); min-width:4.2rem; }
+
+  /* glossary */
+.gloss { display:grid; grid-template-columns:repeat(auto-fill, minmax(20rem, 1fr));
+           gap:1.2rem 2.4rem; margin:1.6rem 0 0; padding:0; }
+.gloss dt { font-family:var(--mono); font-weight:600; font-size:var(--step--1); }
+.gloss dd { margin:.2rem 0 0; color:var(--ink-soft); font-size:var(--step--1); }
+
+  footer { border-top:1px solid var(--line-hard); padding-top:1.5rem; margin-top:1rem;
+           font-size:var(--step--1); color:var(--muted); }
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <p class="eyebrow">open-dart-detection · how the system works</p>
+  <h1>How a dart becomes a score</h1>
+  <p class="lede col">The paths a throw takes through detection, the live scorer, and the checks that
+  can override a point — plus what each record type asserts, and which instruments can settle which
+  questions. The stages interlock: a conclusion about one stage is only as good as the stage
+  above it.</p>
+  <p class="col" style="color:var(--ink-soft)">The diagrams and the <a href="#legend">legend</a> carry
+  the story; the <code>mono</code> annotations and the <a href="#glossary">glossary</a> carry the
+  exact names. If a word is unfamiliar, it is in the glossary.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#legend">00 how to read</a>
+    <a href="#throw">01 a throw</a>
+    <a href="#gates">02 the gates</a>
+    <a href="#sight">03 what TipNet sees</a>
+    <a href="#records">04 record types</a>
+    <a href="#sinks">05 where data lands</a>
+    <a href="#release">06 shipping a model</a>
+    <a href="#correction">!! correction</a>
+    <a href="#instruments">07 instruments</a>
+    <a href="#traps">08 traps</a>
+    <a href="#board">09 around the throw</a>
+    <a href="#glossary">a–z glossary</a>
+  </nav>
+  <div class="meta">
+    <span>throw, gates, records, instruments</span>
+    <span>describes trainer 0.12.17</span>
+  </div>
+</header>
+
+<section id="legend">
+  <div class="sec-head"><span class="n">00</span><div>
+    <h2>How to read this page</h2>
+    <p class="col" style="margin:0">Every diagram reads top to bottom. Each box is something the
+    software does on its own — no person is involved anywhere on these charts until a player
+    corrects a score afterwards.</p>
+  </div></div>
+
+  <div class="plate legend-grid">
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <rect x="4" y="6" width="56" height="24" rx="4" class="box" style="fill:var(--surface); stroke:var(--line-hard); stroke-width:1.2"/>
+      </svg>
+      <span><b>A box</b> is a step the system performs.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <polygon points="32,2 61,18 32,34 3,18" style="fill:var(--surface); stroke:var(--ink-soft); stroke-width:1.3"/>
+      </svg>
+      <span><b>A diamond</b> is an automatic decision. The labels on its outgoing arrows say which
+      condition sends a throw down which path.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <defs><marker id="ah-lg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--line-hard)"/></marker></defs>
+        <line x1="6" y1="18" x2="52" y2="18" style="stroke:var(--line-hard); stroke-width:1.4" marker-end="url(#ah-lg)"/>
+      </svg>
+      <span><b>An arrow</b> means "then". Order matters everywhere here.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <rect x="4" y="6" width="56" height="24" rx="4" style="fill:var(--green-dim); stroke:var(--green); stroke-width:1.4"/>
+      </svg>
+      <span><b>Green</b> is a settled outcome — recorded, done.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <rect x="4" y="6" width="56" height="24" rx="4" style="fill:var(--amber-dim); stroke:var(--amber); stroke-width:1.4"/>
+      </svg>
+      <span><b>Amber</b> is caution — recorded but held back, or waiting for its moment.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <rect x="4" y="6" width="56" height="24" rx="4" style="fill:var(--red-dim); stroke:var(--red); stroke-width:1.4"/>
+      </svg>
+      <span><b>Red</b> is an override or a must-not.</span>
+    </div>
+    <div class="lg">
+      <svg width="64" height="36" viewBox="0 0 64 36" aria-hidden="true">
+        <rect x="3" y="4" width="58" height="28" rx="4" style="fill:none; stroke:var(--line-hard); stroke-width:1.2; stroke-dasharray:5 4"/>
+        <text x="32" y="22" text-anchor="middle" style="font-family:var(--mono); font-size:11px; fill:var(--muted)">1 › 2 › 3</text>
+      </svg>
+      <span><b>A dashed group</b> is a list of options in priority order — the first that applies
+      wins. It is not a sequence.</span>
+    </div>
+    <div class="lg">
+      <code style="flex:0 0 auto">miss_mass</code>
+      <span><b>Mono names</b> are the exact identifiers in code and data. Engineers can search for
+      them; everyone else can read straight past them.</span>
+    </div>
+  </div>
+</section>
+
+<section id="throw">
+  <div class="sec-head"><span class="n">01</span><div>
+    <h2>A throw, end to end</h2>
+    <p class="col" style="margin:0">The classification happens <em>before</em> any scorer runs. The
+    scorer is only ever asked <b>where</b>, never <b>whether</b> — it cannot see if a dart stayed in
+    the board, so it gets no say. Live default: Step 3. Fallback: TipNet, then geometry, then the
+    wire refiner (§02).</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  When the cameras see movement stop, the software first decides <em>what happened</em> — did a dart
+  land, bounce out, or did the player just collect their darts — purely by comparing pictures of the
+  board from before and after. Only when it is sure a new dart is sitting in the board does it ask
+  the scorer where that dart is.</div>
+
+  <figure>
+    <div class="plate">
+      <svg class="diagram" viewBox="0 0 900 470" role="img"
+           aria-label="Flow diagram: motion settles, then a decision on what changed on the board branches to bounce, ignore, takeout or disputed, or throw; only a throw goes on to the scorer.">
+        <defs>
+          <marker id="ah1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--line-hard)"/>
+          </marker>
+        </defs>
+
+        <!-- motion settles -->
+        <rect x="280" y="14" width="340" height="66" rx="6" class="box"/>
+        <text x="450" y="38" class="n-t mid">motion settles</text>
+        <text x="450" y="54" class="n-s mid">the monitor (MAX over all 3 cameras)</text>
+        <text x="450" y="68" class="n-s mid">sees the movement stop</text>
+
+        <line x1="450" y1="80" x2="450" y2="104" class="edge" marker-end="url(#ah1)"/>
+
+        <!-- verdict diamond -->
+        <polygon points="450,110 565,150 450,190 335,150" class="dia"/>
+        <text x="450" y="146" class="n-t mid">what changed</text>
+        <text x="450" y="162" class="n-t mid">on the board?</text>
+        <text x="585" y="144" class="e-l">decided from BOARD CHANGE —</text>
+        <text x="585" y="158" class="e-l">the scorer gets no say</text>
+
+        <!-- fan-out bus -->
+        <line x1="450" y1="190" x2="450" y2="222" class="edge"/>
+        <line x1="115" y1="222" x2="775" y2="222" class="edge"/>
+
+        <!-- branch 1: bounce -->
+        <line x1="115" y1="222" x2="115" y2="232" class="edge"/>
+        <text x="115" y="246" class="e-l mid">IGNORE + hard impact</text>
+        <text x="115" y="260" class="e-l mid">hint ≥ 120 · auto ≥ 250</text>
+        <line x1="115" y1="268" x2="115" y2="296" class="edge" marker-end="url(#ah1)"/>
+        <rect x="15" y="300" width="200" height="58" rx="6" class="box-ok"/>
+        <text x="115" y="324" class="n-t mid">BOUNCE</text>
+        <text x="115" y="340" class="n-s mid">a dart hit and fell out</text>
+        <line x1="115" y1="358" x2="115" y2="384" class="edge" marker-end="url(#ah1)"/>
+        <rect x="15" y="388" width="200" height="68" rx="6" class="box"/>
+        <text x="115" y="412" class="n-t mid">MISS · sector None</text>
+        <text x="115" y="428" class="n-s mid">held for review, not committed</text>
+        <text x="115" y="442" class="n-m mid">(AUTO_BOUNCE, peak ≥ 250)</text>
+
+        <!-- branch 2: ignore -->
+        <line x1="335" y1="222" x2="335" y2="232" class="edge"/>
+        <text x="335" y="246" class="e-l mid">board unchanged +</text>
+        <text x="335" y="260" class="e-l mid">faint impact</text>
+        <line x1="335" y1="268" x2="335" y2="296" class="edge" marker-end="url(#ah1)"/>
+        <rect x="235" y="300" width="200" height="58" rx="6" class="box"/>
+        <text x="335" y="324" class="n-t mid">IGNORE</text>
+        <text x="335" y="340" class="n-s mid">no event; logged as a near-miss</text>
+
+        <!-- branch 3: takeout -->
+        <line x1="555" y1="222" x2="555" y2="232" class="edge"/>
+        <text x="555" y="246" class="e-l mid">emptied → TAKEOUT</text>
+        <text x="555" y="260" class="e-l mid">full visit, neither → DISPUTED</text>
+        <line x1="555" y1="268" x2="555" y2="296" class="edge" marker-end="url(#ah1)"/>
+        <rect x="455" y="300" width="200" height="58" rx="6" class="box-warn"/>
+        <text x="555" y="324" class="n-t mid">TAKEOUT · DISPUTED</text>
+        <text x="555" y="340" class="n-s mid">pull runs · or prompt, visit kept</text>
+
+        <!-- branch 4: throw -->
+        <line x1="775" y1="222" x2="775" y2="232" class="edge"/>
+        <text x="775" y="246" class="e-l mid">a NEW dart</text>
+        <text x="775" y="260" class="e-l mid">in the board</text>
+        <line x1="775" y1="268" x2="775" y2="296" class="edge" marker-end="url(#ah1)"/>
+        <rect x="675" y="300" width="200" height="58" rx="6" class="box-ok"/>
+        <text x="775" y="324" class="n-t mid">THROW</text>
+        <text x="775" y="340" class="n-s mid">a dart is in the board</text>
+        <line x1="775" y1="358" x2="775" y2="384" class="edge" marker-end="url(#ah1)"/>
+        <rect x="675" y="388" width="200" height="68" rx="6" class="box"/>
+        <text x="775" y="412" class="n-t mid">place the dart</text>
+        <text x="775" y="428" class="n-s mid">Step 3 live by default;</text>
+        <text x="775" y="442" class="n-s mid">TipNet path is the fallback — §02</text>
+      </svg>
+    </div>
+    <figcaption>A dart that sticks in the surround past the scoring ring <b>changes the board</b>, so
+    it always takes the THROW branch and can never be caught by the bounce logic. That is structural,
+    not bad luck — see §03. <code>gate.classify()</code> also has <code>DEFER</code> (every camera
+    under a frame-rate floor); the floor is unset, so that verdict does not run. A dart that lands
+    in the post-pull suppress window and stops before it closes never starts a detection: the
+    after-pull check still sees it and, with <code>DT_PULL_WINDOW_SHADOW</code> on (the default),
+    logs <code>pull_window_shadow</code> without holding or committing anything.</figcaption>
+  </figure>
+</section>
+
+<section id="gates">
+  <div class="sec-head"><span class="n">02</span><div>
+    <h2>The three gates on TipNet's answer</h2>
+    <p class="col" style="margin:0">Live default scoring is <b>Step 3</b> (<code>DT_STEP3</code> live):
+    a coarse vote, then the per-camera tip model, then the wire refiner. Classical geometry starts
+    only when the per-camera model rejects both coarse peaks. An error or missing geometry falls
+    back to the TipNet path below. On that fallback, order matters. All three TipNet thresholds are
+    <b>measured per model at export and stamped inside the <code>.onnx</code></b> — never held on
+    the board, because none of these numbers means the same thing from one model to the next.
+    Absent or <code>0.0</code> always means "gate off", so an older model behaves exactly as it
+    always did. The diagram is the TipNet fallback; live Step 3 does not run these three gates.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  On the live path a different stack places the dart. When TipNet is the one answering, its guess
+  is not taken at face value. Three checks stand between that guess and the scoreboard: is the
+  guess too weak to trust at all, does the model itself believe the dart is off the board, and —
+  even if the score stands — was it shaky enough to flag for later. The cut-lines for these checks
+  are measured fresh for every model and travel inside the model file.</div>
+
+  <figure>
+    <div class="plate">
+      <svg class="diagram" viewBox="0 0 900 620" role="img"
+           aria-label="Flow diagram: TipNet proposes a point; gate one diverts too-weak answers to no_position; gate two diverts off-board belief to MISS with the wedge kept; the point is scored; gate three flags low confidence in shadow; the score stands.">
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--line-hard)"/>
+          </marker>
+        </defs>
+
+        <!-- propose -->
+        <rect x="80" y="14" width="340" height="72" rx="6" class="box"/>
+        <text x="250" y="38" class="n-t mid">TipNet proposes a point</text>
+        <text x="250" y="54" class="n-m mid">propose() → point, conf, miss_mass, heatmap</text>
+        <text x="250" y="68" class="n-s mid">the point = soft-argmax = the MEAN of the heatmap</text>
+
+        <line x1="250" y1="86" x2="250" y2="110" class="edge" marker-end="url(#ah2)"/>
+
+        <!-- gate 1 -->
+        <polygon points="250,116 380,158 250,200 120,158" class="dia"/>
+        <text x="250" y="152" class="n-t mid">belief too weak</text>
+        <text x="250" y="168" class="n-t mid">to place it?</text>
+        <line x1="380" y1="158" x2="554" y2="158" class="edge" marker-end="url(#ah2)"/>
+        <text x="468" y="150" class="e-l mid">yes · conf &lt; stamped no_position_conf</text>
+        <rect x="560" y="122" width="310" height="72" rx="6" class="box-ok"/>
+        <text x="715" y="146" class="n-t mid">no_position</text>
+        <text x="715" y="162" class="n-m mid">MISS · sector None · null contact</text>
+        <text x="715" y="176" class="n-s mid">"the model has no idea where it is"</text>
+
+        <line x1="250" y1="200" x2="250" y2="226" class="edge" marker-end="url(#ah2)"/>
+        <text x="240" y="218" class="e-l" text-anchor="end">no</text>
+
+        <!-- gate 2 -->
+        <polygon points="250,232 380,274 250,316 120,274" class="dia"/>
+        <text x="250" y="268" class="n-t mid">belief mostly</text>
+        <text x="250" y="284" class="n-t mid">off the board?</text>
+        <line x1="380" y1="274" x2="554" y2="274" class="edge" marker-end="url(#ah2)"/>
+        <text x="468" y="252" class="e-l mid">yes · miss_mass ≥ stamped cut</text>
+        <text x="468" y="266" class="e-l mid">(and point inside 170mm)</text>
+        <rect x="560" y="238" width="310" height="72" rx="6" class="box-ok"/>
+        <text x="715" y="262" class="n-t mid">MISS · N — wedge kept</text>
+        <text x="715" y="278" class="n-s mid">the radius becomes nominal 180mm;</text>
+        <text x="715" y="292" class="n-s mid">the measured angle names the wedge</text>
+
+        <line x1="250" y1="316" x2="250" y2="342" class="edge" marker-end="url(#ah2)"/>
+        <text x="240" y="334" class="e-l" text-anchor="end">no</text>
+
+        <!-- score -->
+        <rect x="80" y="348" width="340" height="58" rx="6" class="box"/>
+        <text x="250" y="372" class="n-t mid">score the point</text>
+        <text x="250" y="388" class="n-m mid">score_parts(x, y)</text>
+
+        <line x1="250" y1="406" x2="250" y2="430" class="edge" marker-end="url(#ah2)"/>
+
+        <!-- gate 3 -->
+        <polygon points="250,436 380,478 250,520 120,478" class="dia"/>
+        <text x="250" y="472" class="n-t mid">still not</text>
+        <text x="250" y="488" class="n-t mid">confident?</text>
+        <line x1="380" y1="478" x2="554" y2="478" class="edge" marker-end="url(#ah2)"/>
+        <text x="468" y="470" class="e-l mid">yes · conf &lt; stamped conf_threshold</text>
+        <rect x="560" y="442" width="310" height="72" rx="6" class="box-warn"/>
+        <text x="715" y="466" class="n-t mid">uncertain = true · SHADOW</text>
+        <text x="715" y="482" class="n-s mid">recorded, but changes nothing:</text>
+        <text x="715" y="496" class="n-s mid">the score still stands</text>
+
+        <line x1="250" y1="520" x2="250" y2="546" class="edge" marker-end="url(#ah2)"/>
+        <text x="240" y="538" class="e-l" text-anchor="end">no</text>
+
+        <!-- score stands -->
+        <rect x="80" y="550" width="340" height="58" rx="6" class="box-ok"/>
+        <text x="250" y="574" class="n-t mid">the score stands</text>
+        <text x="250" y="590" class="n-s mid">committed to the record</text>
+
+        <!-- shadow rejoins -->
+        <path d="M715,514 V579 H426" class="edge" style="stroke-dasharray:5 4" marker-end="url(#ah2)"/>
+      </svg>
+    </div>
+    <figcaption>Why <code>no_position</code> exists: the point is the heatmap's mean, so when the
+    belief is diffuse the mean lands near the board <b>centre</b>. One recorded field case put a
+    dart 216.7 mm out at the bull on a very low confidence. A dart recorded at the bull that was
+    never there is a phantom. After these gates, the fallback path still runs geometry arm d
+    (<code>DT_GEOM_ARB_TIP_SHARE</code> 1) and then the wire refiner. The refiner's default is
+    shadow unless <code>DT_WIRE_REFINER=serve</code>. Geometry may give a <code>no_position</code>
+    dart a point (<code>DT_NOPOS_GEOMETRY</code>, on).</figcaption>
+  </figure>
+
+  <div class="note trap"><b>Trap.</b> <code>no_position</code> is <em>not</em> expressed as
+  <code>contact_mm=None</code>. That is the "no proposal" state, and the hands-free <code>/poll</code>
+  path returns <code>event:False</code> on it — silently <b>dropping a real dart</b>, which is the
+  missed-dart bug rather than a fix for it. It travels as a flag, with the point kept as
+  <code>model_contact_mm</code> evidence exactly as a bounce keeps its detection.</div>
+
+  <div class="note"><b>Why the angle is kept but the radius replaced.</b> The mass outside the
+  double ring decides on or off the board; the point's angle names the wedge; only the radius is
+  replaced. The nominal radius is <code>MISS_NOMINAL_MM = 180</code>
+  (<code>model/constants.py</code>). Historical wedge-accuracy percentages from one flagged-miss
+  set are not re-measured on this tree.</div>
+</section>
+
+<section id="sight">
+  <div class="sec-head"><span class="n">03</span><div>
+    <h2>What TipNet can actually see</h2>
+    <p class="col" style="margin:0">Three different radii get confused constantly. The scoring area
+    ends at 170mm, TipNet's <em>input</em> is cropped at 178mm, its <em>output grid</em> reaches
+    200mm — and the physical board face continues to roughly 225mm. Live Step 3 reads native
+    per-camera crops; the 178 mm warp is TipNet's picture, and TipNet is the fallback.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  TipNet does not see the camera pictures — it sees a flattened, cropped view of the board. The
+  green disc below is everything that fallback model gets. A dart landing outside that disc is still
+  usually assigned the right direction (its body leans into view), but the distance from centre is
+  guesswork. Live Step 3 does not use this disc: it reads native per-camera crops (§02).</div>
+
+  <figure>
+    <div class="plate">
+      <div class="ring-fig">
+        <svg width="300" height="300" viewBox="0 0 300 300" role="img"
+             aria-label="Concentric radii: bull 15.9mm, triple 107mm, double 170mm, TipNet input 178mm, readout 200mm, board face 225mm. The disc inside 178mm is shaded: TipNet's entire warped view. Live Step 3 reads native camera crops instead.">
+          <g transform="translate(150,150)">
+            <circle r="104" fill="var(--green-dim)"/>
+            <circle r="132" fill="none" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="3 4"/>
+            <circle r="117" fill="none" stroke="var(--line-hard)" stroke-width="1" stroke-dasharray="2 5"/>
+            <circle r="104" fill="none" stroke="var(--amber)" stroke-width="2"/>
+            <circle r="100" fill="none" stroke="var(--green)" stroke-width="2.5"/>
+            <circle r="63" fill="none" stroke="var(--line-hard)" stroke-width="1"/>
+            <circle r="9" fill="none" stroke="var(--line-hard)" stroke-width="1"/>
+            <circle r="3.7" fill="var(--line-hard)"/>
+            <path d="M0,-132 L0,-100" stroke="var(--red)" stroke-width="1"/>
+            <text x="4" y="-116" font-size="9" font-family="ui-monospace, monospace"
+                  fill="var(--red)">47mm cropped</text>
+          </g>
+        </svg>
+        <div class="ring-key">
+          <div><span class="r">disc</span><span style="color:var(--green)"><b>the shaded area = every pixel TipNet receives</b></span></div>
+          <div><span class="r">15.9</span><span>outer bull</span></div>
+          <div><span class="r">107</span><span>triple outer</span></div>
+          <div><span class="r">170</span><span><b>double outer — scoring ends</b></span></div>
+          <div><span class="r">178</span><span style="color:var(--green)"><b>TipNet INPUT extent</b> (model.infer.EXTENT, 448px)</span></div>
+          <div><span class="r">200</span><span style="color:var(--amber)"><b>TipNet readout grid</b> (200 mm)</span></div>
+          <div><span class="r">~225</span><span style="color:var(--red)"><b>physical board face</b></span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>Between 178mm and the board edge there is a <b>47mm ring where TipNet has no pixels at
+    the tip's location</b> — the cameras capture it, and the warp crops it away. TipNet is <b>not blind</b>
+    there: the dart protrudes toward the cameras so its body leans into view, and the shaft lines are
+    fitted on the UNCROPPED camera frame. That is why the wedge is usually right and only the radius
+    fails. Live Step 3 reads those uncropped camera pictures. One tapped-miss set had 58% of
+    those misses beyond 178 mm; that share is not re-counted on this tree.</figcaption>
+  </figure>
+
+  <div class="note"><b>Do not "align" 178 to 200.</b> The readout grid is deliberately wider than the
+  input — that headroom measured better. Widening the <em>input</em> is the open question, and it
+  trades against mm resolution at a fixed 448px. It also changes the cache: EXTENT is baked into the
+  warped pixels, so a model trained at one extent and served at another would be silently wrong — the
+  same failure class as channel order, which costs 18.6 points on one draw (see
+  <code>docs/RIG_FRAME.md</code>). The export stamps <code>input_extent_mm</code> and the board
+  builds its warp from that stamp. Absent means 178 mm and 448 px.</div>
+</section>
+
+<section id="records">
+  <div class="sec-head"><span class="n">04</span><div>
+    <h2>What each record type asserts</h2>
+    <p class="col" style="margin:0">Several of these produce the identical score. They are kept
+    distinct because they are different <em>events</em>, and training treats them differently.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  Two throws can score the same and still be completely different events — a dart that bounced out
+  and a dart the software invented both show "MISS", but one is honest data and the other is poison
+  for training. So the record keeps <em>what happened</em>, not just the number.</div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>flag</th><th>the physical claim</th><th>score</th><th>what training does</th></tr></thead>
+    <tbody>
+      <tr><td class="num">bounce</td><td>a real dart hit and fell out</td>
+          <td class="num">MISS · none</td><td>kept; position is honestly absent</td></tr>
+      <tr><td class="num">no_position</td><td>a real dart stuck somewhere the scorer cannot place</td>
+          <td class="num">MISS · none</td><td>kept, excludable from position learning</td></tr>
+      <tr><td class="num">phantom</td><td><b>no dart was thrown</b> — the opposite of a bounce</td>
+          <td class="num">must be REMOVED</td><td>poison if accepted: teaches "empty board → S20".
+          Removed, it is kept as a <code>removed_dart</code> record with its frames —
+          never a throw, never replayed, never in the training rebuild</td></tr>
+      <tr><td class="num">dart_origin</td><td>who CREATED the dart: <code>detected</code>
+          (TipNet or Step 3) · <code>auto_bounce</code> · <code>added_by_player</code> ·
+          <code>bounce_by_player</code> · <code>missed_board_by_player</code> (outside
+          detection's denominator) · <code>unknown</code>, plus
+          <code>bounced_by_player</code> / <code>auto_bounce_overturned</code>
+          (absent before = unknown). A restored local row writes <code>restored</code></td>
+          <td class="num">unchanged</td><td>carried into label.json; drives
+          <code>detection_acceptance</code></td></tr>
+      <tr><td class="num">late_add</td><td>the board missed a dart; a human added it by hand</td>
+          <td class="num">as tapped</td><td>excluded</td></tr>
+      <tr><td class="num">visit_uncertain</td><td>some dart in this visit was hand-added, so which
+          label belongs to which physical dart is a guess</td>
+          <td class="num">as tapped</td><td><b>the whole 3-dart round is dropped</b></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note"><b>Scoring like a bounce is not claiming it bounced.</b> That is why
+  <code>no_position</code> is a separate flag rather than reusing <code>bounce</code> — the score is
+  the same, the event is not, and only one of them is evidence about dart retention.</div>
+</section>
+
+<section id="sinks">
+  <div class="sec-head"><span class="n">05</span><div>
+    <h2>Where a throw's data lands</h2>
+    <p class="col" style="margin:0">Three sinks, three different jobs. A number missing from one of
+    them is a question you cannot answer later.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  Every throw is written down three times, for three different readers: the teaching material the
+  next model learns from, the board's own local logbook, and the shared pool that combines all
+  boards. Each copy answers questions the others cannot.</div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>sink</th><th>job</th><th>carries</th></tr></thead>
+    <tbody>
+      <tr><td class="num">label.json</td><td>training gold — what a retrain reads</td>
+          <td class="num">contact_mm · model_contact_mm (the served point) · confidence ·
+          conf_threshold · miss_mass · miss_mass_threshold · corrected · bounce · no_position ·
+          visit_uncertain · arb · proposal_frames · shown_miss · label_only</td></tr>
+      <tr><td class="num">stats.db</td><td>this board's own record; answers questions without a network</td>
+          <td class="num">x_mm · proposed_x_mm · score · corrected · confidence · miss_mass · model_version</td></tr>
+      <tr><td class="num">central meta</td><td>pools the fleet; how a threshold gets chosen from data</td>
+          <td class="num">the same, plus rig_id · calibration_id · tags · dart_origin ·
+          context.camera_fit (the round's per-camera ring fit, judged, moved — on the reference
+          and every dart; the round gate leaves a moved camera's rounds out of training)</td></tr>
+      <tr><td class="num">frames</td><td>the pictures every sink above points at — what a retrain
+          re-reads</td>
+          <td class="num">per camera the camera's own 3 JPEGs (<code>fmt=jpeg</code>,
+          <code>DT_FRAME_STORE=jpeg3</code>, the default) or the board's lossless median
+          (<code>picture</code>, the fallback); central keeps the bytes hash-checked; training
+          rebuilds the median and drops a burst that does not match ·
+          <code>proposal_frames: pre_settle</code> keeps an accepted label out of training</td></tr>
+      <tr><td class="num">removed_dart</td><td>a dart taken off the review card (phantom), written
+          to the board's own <code>stats.db</code> table <code>removed_darts</code> and uploaded
+          on its own endpoint. Also the VOID of a throw central already has: <code>reason</code>
+          <code>undone</code> (/undo after it flushed), <code>cleared</code> (Clear / new game),
+          <code>superseded</code> (an unpaired revert's original) — frameless, naming it in
+          <code>voided_capture_id</code>; their own counts, never phantoms</td>
+          <td class="num">frames · proposed_mm · confidence · miss_mass · arb · calibration_id ·
+          model_version · run_id · round · held_idx · reason · trigger</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note"><b>Record the threshold next to the reading, always.</b> A boolean freezes one cut
+  into the archive; the raw number lets the whole gate be re-scored at any cut later. That is why
+  <code>miss_mass</code> rides all three sinks.</div>
+
+  <div class="note">Training itself is not in this repository. The board writes the sinks above;
+  a later model, if one is published, arrives by the path in §06.</div>
+</section>
+
+<section id="release">
+  <div class="sec-head"><span class="n">06</span><div>
+    <h2>How a model reaches a board</h2>
+    <p class="col" style="margin:0">Publish is not ship. Exactly one model is <b>stable</b>; a board
+    either follows it or pins a version by name.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  Making a new model available and putting it on people's boards are two separate, deliberate steps —
+  like printing a book versus shipping it to shops. And even once a board has downloaded a new model,
+  it waits for a quiet moment to switch: never in the middle of a game.</div>
+
+  <figure>
+    <div class="plate">
+      <svg class="diagram" viewBox="0 0 900 478" role="img"
+           aria-label="Flow diagram: train and export, publish as candidate, promote to the single stable head; a board picks its model by priority — hard pin, manual pin, or follow stable — then downloads, verifies, and hot-swaps only when idle.">
+        <defs>
+          <marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--line-hard)"/>
+          </marker>
+        </defs>
+
+        <!-- release path -->
+        <rect x="10" y="16" width="190" height="72" rx="6" class="box"/>
+        <text x="105" y="40" class="n-t mid">train → export</text>
+        <text x="105" y="56" class="n-s mid">stamps thresholds, channel</text>
+        <text x="105" y="70" class="n-s mid">order + warp into the.onnx</text>
+
+        <line x1="200" y1="52" x2="231" y2="52" class="edge" marker-end="url(#ah3)"/>
+
+        <rect x="235" y="16" width="190" height="72" rx="6" class="box"/>
+        <text x="330" y="40" class="n-t mid">publish</text>
+        <text x="330" y="56" class="n-s mid">a CANDIDATE on the shelf —</text>
+        <text x="330" y="70" class="n-s mid">running on nobody</text>
+
+        <line x1="425" y1="52" x2="456" y2="52" class="edge" marker-end="url(#ah3)"/>
+
+        <rect x="460" y="16" width="190" height="72" rx="6" class="box"/>
+        <text x="555" y="40" class="n-t mid">promote</text>
+        <text x="555" y="56" class="n-s mid">one deliberate command</text>
+        <text x="555" y="70" class="n-s mid">(a human decision)</text>
+
+        <line x1="650" y1="52" x2="681" y2="52" class="edge" marker-end="url(#ah3)"/>
+
+        <rect x="685" y="16" width="190" height="72" rx="6" class="box-ok"/>
+        <text x="780" y="40" class="n-t mid">★ stable</text>
+        <text x="780" y="56" class="n-s mid">exactly one at a time</text>
+        <text x="780" y="70" class="n-m mid">= /v1/models/latest</text>
+
+        <!-- stable feeds the board's choice -->
+        <path d="M780,88 V120 H750 V146" class="edge" marker-end="url(#ah3)"/>
+
+        <!-- board choice group -->
+        <rect x="10" y="150" width="880" height="118" rx="6" class="grp"/>
+        <text x="26" y="172" class="e-l">which model does this board run? · first match wins</text>
+
+        <rect x="22" y="186" width="256" height="64" rx="6" class="box-bad"/>
+        <text x="150" y="208" class="n-t mid">1 · DT_MODEL_PIN</text>
+        <text x="150" y="224" class="n-s mid">hard lock set on the box —</text>
+        <text x="150" y="238" class="n-s mid">beats everything</text>
+
+        <text x="300" y="224" class="sep mid">›</text>
+
+        <rect x="322" y="186" width="256" height="64" rx="6" class="box"/>
+        <text x="450" y="208" class="n-t mid">2 · manual pin</text>
+        <text x="450" y="224" class="n-s mid">a version chosen in this</text>
+        <text x="450" y="238" class="n-s mid">board's settings</text>
+
+        <text x="600" y="224" class="sep mid">›</text>
+
+        <rect x="622" y="186" width="256" height="64" rx="6" class="box"/>
+        <text x="750" y="208" class="n-t mid">3 · follow stable</text>
+        <text x="750" y="224" class="n-s mid">the default — moves only</text>
+        <text x="750" y="238" class="n-s mid">when promote is run</text>
+
+        <line x1="450" y1="268" x2="450" y2="296" class="edge" marker-end="url(#ah3)"/>
+
+        <rect x="280" y="300" width="340" height="64" rx="6" class="box"/>
+        <text x="450" y="324" class="n-t mid">download → verify sha256 → load</text>
+        <text x="450" y="344" class="n-s mid">the file must prove it is intact before it loads</text>
+
+        <line x1="450" y1="364" x2="450" y2="390" class="edge" marker-end="url(#ah3)"/>
+
+        <rect x="280" y="394" width="340" height="72" rx="6" class="box-warn"/>
+        <text x="450" y="418" class="n-t mid">hot-swap waits for idle</text>
+        <text x="450" y="434" class="n-m mid">applied at an idle boundary:</text>
+        <text x="450" y="448" class="n-m mid">the worker tick or /game/new</text>
+      </svg>
+    </div>
+    <figcaption>The swap waits for an idle boundary so it can never change the scorer under a live
+    game: no game running, no held visit, no dispute. The decision worker applies a pending model
+    on its tick; <code>/game/new</code> applies it before the new game opens. With a worker
+    running, <code>GET /poll</code> is a reader and does not swap.</figcaption>
+  </figure>
+</section>
+
+<section id="correction">
+  <div class="sec-head"><span class="n">!!</span><div>
+    <h2>Correction — the far ring is not the main event</h2>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  A follow-up measurement: the dramatic failures far off the board are real, but rare. Most scoring
+  mistakes happen well <em>inside</em> the board — so that, not the outer ring, is where the work
+  went next.</div>
+
+  <div class="note trap col"><b>Read this against §02 and §03.</b> Those sections tell the story of
+  darts TipNet cannot place, because that is what the field failures looked like. Most scoring
+  mistakes happen well inside the board. Two measurement rules still bind:
+  <ul class="tight" style="margin-top:.6rem">
+    <li>The headline holdout meter is <code>bed_exact</code>, reported beside <code>exact</code>.
+    Never quote <code>exact</code> without <code>bed_exact</code>.</li>
+    <li>Score-error counts are direction-blind. A windowed readout that cut the error count on the
+    holdout was refuted on a board: the corrections pulled the dart inward. The bias belongs to
+    the weights, not the readout. Never report a localisation change without its signed radial
+    residual.</li>
+    <li>Older holdout error counts from earlier caches are not restated here. The holdout
+    catches a collapsed model; it does not rank two good ones (§07).</li>
+  </ul>
+  </div>
+</section>
+
+<section id="instruments">
+  <div class="sec-head"><span class="n">07</span><div>
+    <h2>Which instrument can settle which question</h2>
+    <p class="col" style="margin:0">Every one of these numbers has a resolution limit, and below it
+    the instrument reads like signal.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  Every measuring stick here has a smallest difference it can reliably detect. Read anything
+  smaller than that off it and the number is noise. Before trusting a comparison, ask whether
+  this instrument can see an effect that small.</div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>instrument</th><th>can settle</th><th>cannot settle</th></tr></thead>
+    <tbody>
+      <tr><td class="num">segment_game<br>paired seeds</td>
+          <td>a collapsed or clearly separated run, when the effect is larger than seed spread</td>
+          <td>a small recipe delta, and <b>any geometry change</b> — the accepted slice's gold is
+          the previous system's own answer. The old key <code>seg_acc_game</code> named the score
+          match this replaced</td></tr>
+      <tr><td class="num">the <em>accepted</em> slice</td>
+          <td>agreement with the incumbent</td>
+          <td><b>any geometry change</b> — its gold is the previous system's own answer</td></tr>
+      <tr><td class="num">holdout <code>bed_exact</code><br>(beside <code>exact</code>)</td>
+          <td>a collapsed run</td>
+          <td>ranking two good models, or settling a recipe A/B. Seed variance is the same order
+          as the holdout's error bar. Steer by field acceptance, not the holdout</td></tr>
+      <tr><td class="num">field acceptance ·
+          score_accuracy · bed_accuracy</td>
+          <td>large effects on live play. Steer by field acceptance, not the holdout</td>
+          <td>a small difference without enough throws per arm. Field <code>bed_accuracy</code> is
+          a floor: it only sees a bed error a player corrected</td></tr>
+      <tr><td class="num">model-independent<br>data checks</td>
+          <td>data quality: sector agreement, tip residual, ring fit</td>
+          <td>nothing about a specific model</td></tr>
+      <tr><td class="num">a named failure mode<br>+ human taps</td>
+          <td>whether that named failure is real, once the taps exist</td>
+          <td>needs the failure to be named first. A rate conditioned on tapped misses selects
+          failures and is not the unconditional rate</td></tr>
+    </tbody>
+  </table></div>
+
+  <p class="col"><b>The operating rule:</b> stop ranking recipes, hunt failure modes. Every reliable
+  answer this work has produced came from a large effect or a model-independent check — never from
+  a small delta on the holdout.</p>
+</section>
+
+<section id="traps">
+  <div class="sec-head"><span class="n">08</span><div>
+    <h2>Traps that have already cost a wrong conclusion</h2>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  Mistakes already made once, kept here so nobody makes them twice.</div>
+
+  <ul class="tight col">
+    <li><b><code>calibrate/drift</code> cannot detect a camera swap.</b> It folds into ±9° sector-modulo,
+    so a 120° viewpoint change aliases into a small number. Score every live frame against every
+    stored calibration instead.</li>
+    <li><b>Two swaps cancel.</b> "Nothing moved" and "moved twice" are the same measurement.</li>
+    <li><b>Camera identity is position only.</b> All three report serial <code>SN0001</code>; the
+    trainer binds by USB <em>path</em>, so index follows the port.</li>
+    <li><b>Wrong camera channel order is silent and expensive.</b> One 129-throw draw scored
+    18.6 points lower with the channels permuted. State which frame a model was trained in
+    before comparing two models (<code>docs/RIG_FRAME.md</code>).</li>
+    <li><b>Score-error counts are direction-blind.</b> A systematic outward shift can reduce the
+    error count while pushing every dart across a wire the same way. Report the signed radial
+    residual.</li>
+    <li><b><code>segment_game</code> and the accepted slice cannot settle a geometry change.</b>
+    The accepted gold is the incumbent's own answer.</li>
+    <li><b>A phantom is the opposite of a bounce.</b> Bounce = a real dart, record a MISS.
+    Phantom = no dart, remove it. See §04.</li>
+    <li><b>Live Step 3 and the TipNet fallback are different scorers.</b> A gate story that
+    names only TipNet's three stamped cuts describes the fallback, not the default live path
+    (§02).</li>
+  </ul>
+</section>
+
+<section id="board">
+  <div class="sec-head"><span class="n">09</span><div>
+    <h2>Around the throw — the board's other flows</h2>
+    <p class="col" style="margin:0">Everything above is one dart. These are the flows a player meets
+    around it: how the board is installed, where a game is started, who calls the score, how other
+    apps follow and link to the board, and how a report is sent. Code is truth; each row names it.</p>
+  </div></div>
+
+  <div class="plain"><span class="pl">In plain terms</span>
+  The board installs from packages, the tablet starts games from one of three views, a voice reads the
+  scores out, other apps can watch the board or link to it, and a problem is reported
+  with one tap and explained later from a PC.</div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>flow</th><th>what happens</th><th>code</th></tr></thead>
+    <tbody>
+      <tr><td>install &amp; update</td><td>The <span class="num">ocd-core</span> deb carries the
+          stable model it was built with; its Python libraries come from
+          <span class="num">ocd-core-deps</span>, pinned per distro (Bookworm, Trixie, Ubuntu
+          24.04), so nothing is installed with pip on a board. A newer model arrives over the air into
+          <span class="num">/var/lib/ocd-core</span> and is switched to between games, never during one (§06).</td>
+          <td class="num">packaging/ocd-core · packaging/pydeps</td></tr>
+      <tr><td>Trainer · Play · Tournaments</td><td>One switch, three views. <b>Trainer</b> is solo
+          practice and drills; <b>Play</b> keeps a lineup of players, a shelf of games, teams and a party
+          shelf; <b>Tournaments</b> runs a bracket on one board, and its matches reuse the normal game
+          screen. Every view scores through the same game rules.</td>
+          <td class="num">trainer/ui/src/app/views.ts · panes/play.ts · panes/tournaments.ts · trainer/tournament/</td></tr>
+      <tr><td>the caller</td><td>A voice is one deb, <span class="num">dart-trainer-voice-&lt;key&gt;</span>.
+          v1 voices are WAV clips named after <span class="num">pack_ljspeech.txt</span>; a v2 soundpack
+          carries a <span class="num">pack.json</span> (format 2: its name, its own clip list, MP3, OGG or
+          WAV) and player names in a <span class="num">players/</span> folder, so a player called
+          "Bull" is never announced as the bull.</td>
+          <td class="num">trainer/caller/voices.py · phrases.py</td></tr>
+      <tr><td>events &amp; control</td><td><span class="num">GET /events</span> is a read-only event
+          stream (games starting and ending, darts landing, visits). <span class="num">/api/control/v1</span>
+          lets an outside app find the board (mDNS) and link to it: one controller at a time, shown on
+          the board and unlinked from its Settings. Phase 1 is discovery and linking; sessions and darts
+          come in later phases under the same prefix. The board names no platform.</td>
+          <td class="num">trainer/routes/events.py · trainer/control/ · trainer/routes/control.py ·
+          docs/EVENTS_API.md · docs/CONTROL_API.md</td></tr>
+      <tr><td>feedback</td><td><b>Quick snap</b> sends the screen and the game's state with no words, and
+          shows a short reference. The board keeps its last 20 reports; open
+          <span class="num">http://&lt;board&gt;:8788/#feedback</span> on a PC to add the explanation
+          later.</td>
+          <td class="num">trainer/routes/feedback_followup.py · trainer/feedback_history.py ·
+          trainer/board_mic.py</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="glossary">
+  <div class="sec-head"><span class="n">a–z</span><div>
+    <h2>The words on this page</h2>
+    <p class="col" style="margin:0">Plain language first; the <code>mono</code> names are what the
+    same thing is called in the code and the data.</p>
+  </div></div>
+
+  <dl class="gloss">
+    <div><dt>board</dt>
+    <dd>One physical dartboard installation: the board, three small cameras around it, and a
+    Raspberry Pi computer running the board software. Older field names still say <code>rig</code>
+    (<code>rig_id</code>).</dd></div>
+
+    <div><dt>trainer</dt>
+    <dd>The board software. It watches the cameras, decides what happened, scores the throw,
+    and collects labelled examples for teaching the next model.</dd></div>
+
+    <div><dt>model · TipNet</dt>
+    <dd>The board-plane tip heatmap. It looks at the flattened camera views and answers one
+    question: where is the dart's tip? It is never asked <em>whether</em> a dart landed — see §01.
+    It is the fallback scorer when Step 3 is off, in shadow, or fails safe.</dd></div>
+
+    <div><dt>Step 3 · PerCamTipNet</dt>
+    <dd>The live default scorer (<code>DT_STEP3</code> live). A coarse vote proposes start points;
+    a per-camera tip model confirms the peak; the wire refiner picks the field. Classical geometry
+    starts only when the per-camera model rejects both coarse peaks.</dd></div>
+
+    <div><dt>geometry arm d</dt>
+    <dd>On the TipNet fallback, camera lines decide the point where they answer; where they are
+    silent, the heatmap head and the cameras' tip ends decide. Every game is arm d unless the
+    share is set to 0.</dd></div>
+
+    <div><dt>WireRefiner</dt>
+    <dd>A second look at the field from native crops around the point already found. On live
+    Step 3 it serves. On the TipNet fallback its default is shadow unless
+    <code>DT_WIRE_REFINER=serve</code>.</dd></div>
+
+    <div><dt>calibration</dt>
+    <dd>The measured geometry that maps each camera's picture onto the flat board face. Every throw
+    records which calibration it was captured under.</dd></div>
+
+    <div><dt>warp · extent</dt>
+    <dd>Using the calibration, the camera pictures are flattened onto the board plane — the warp.
+    The extent is how far out from the bullseye (in mm) those flattened pixels reach: 178mm for
+    TipNet. Live Step 3 reads native per-camera crops instead of this warp.</dd></div>
+
+    <div><dt>heatmap · belief map</dt>
+    <dd>TipNet's raw answer: not a single point but a grid over the board scoring "how strongly
+    do I believe the tip is here". Live Step 3 reads a per-camera tip model instead (§02).</dd></div>
+
+    <div><dt>soft-argmax</dt>
+    <dd>Turning the belief map into one point by taking its weighted average. Sharp belief gives a
+    precise point; spread-out belief gives a point that drifts toward the board centre.</dd></div>
+
+    <div><dt>confidence · conf</dt>
+    <dd>How concentrated TipNet's belief is (the mass at its peak). Low confidence means
+    TipNet is guessing. The three stamped gates that read this number run on the TipNet
+    fallback, not on live Step 3 (§02).</dd></div>
+
+    <div><dt>miss_mass</dt>
+    <dd>The share of TipNet's belief that lies outside the scoring area. High means TipNet
+    itself thinks the dart is off the board.</dd></div>
+
+    <div><dt>gate · threshold</dt>
+    <dd>An automatic check that can overrule TipNet's point (§02). Each threshold is measured for
+    that specific TipNet export and stamped inside the model file; absent means the gate is off.
+    Live Step 3 does not run these three gates.</dd></div>
+
+    <div><dt>bounce · bounce-out</dt>
+    <dd>A real dart hit the board and fell out. Recorded as a MISS with — honestly — no position.</dd></div>
+
+    <div><dt>phantom</dt>
+    <dd>A dart in the record that was never thrown: the opposite of a bounce. It must be removed —
+    left in, it teaches the model that an empty board contains a dart.</dd></div>
+
+    <div><dt>takeout · visit</dt>
+    <dd>A visit is one turn: up to three darts. The takeout is the player pulling their darts from
+    the board at the end of it.</dd></div>
+
+    <div><dt>shadow</dt>
+    <dd>A check that runs and records its verdict but is not yet allowed to change anything. It is
+    how a new gate earns trust before it may act. Live shadows include the TipNet confidence flag,
+    the wire refiner on the fallback path, <code>pull_window_shadow</code>, and Step 3 when
+    <code>DT_STEP3=shadow</code>.</dd></div>
+
+    <div><dt>holdout</dt>
+    <dd>A fixed set of past throws with trusted answers, kept aside to test models on.
+    It catches a collapsed model, but cannot rank two good ones (§07).</dd></div>
+
+    <div><dt>field acceptance · score_accuracy · bed_accuracy</dt>
+    <dd>The share of live throws that players let stand (plus label touch-ups). The strongest
+    real-world measure this board has. <b>Three meters, not one</b>: acceptance is the
+    raw not-corrected rate; <code>score_accuracy</code> asks whether the <i>score label</i> was right;
+    <code>bed_accuracy</code> asks whether the <i>physical field</i> was right too —
+    <code>single_inner</code> and <code>single_outer</code> share a score but are two beds, up to
+    90&nbsp;mm apart with the treble between them. <b><code>score_accuracy − bed_accuracy</code> is the
+    field band-confusion rate</b>. <b>bed_accuracy is a floor</b> — the field only sees a bed error a player corrected.
+    The holdout's <code>bed_exact</code> grades every throw and is the honest detector metric; never
+    compare their absolute levels.</dd></div>
+
+    <div><dt>publish · promote · stable</dt>
+    <dd>Publish puts a candidate model on the shelf — nobody runs it. Promote is the deliberate
+    one-command step that makes it the single stable model boards follow (§06).</dd></div>
+
+    <div><dt>hot-swap</dt>
+    <dd>A board switching to a newly downloaded model. It waits for an idle moment between requests —
+    never in the middle of a game.</dd></div>
+  </dl>
+</section>
+
+<footer class="col">
+  <p>Sources of truth this summarises, in the repo:
+  <code>docs/DETECTION.md</code> · <code>docs/RIG_FRAME.md</code> ·
+  <code>docs/CORRECTION_POLICY.md</code> · <code>docs/ARCHITECTURE.md</code> ·
+  <code>docs/PERFORMANCE_PI.md</code>.
+  Where this page disagrees with them, they win. Where a named doc lags the code, the code
+  wins.</p>
+</footer>
+
+</div>

@@ -1,0 +1,47 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Trainer UI
+trainer/ui/node_modules/
+trainer/ui/dist/
+
+# Android
+android/.gradle/
+android/**/build/
+android/**/local.properties
+
+# ocd-sfx package build output
+ocd-sfx/build/
+
+# Screenshots the UI tests write and never read back
+trainer/tests/ui/**/*.png
+
+# Generated overlays, solver scratch, and publish staging
+calibration/testdata/boards/_virtual_overlay/
+
+# A builder's own checkerboard solve. The package falls back to the generic estimate.
+calibration/intrinsics/cam*.json
+design/out/
+data/calibration_out/
+data/calibration_out
+data/publish_out/
+
+# Weights downloaded for a local run (not source)
+data/*.onnx
+data/*.pt
+data/*.npz
+data/MODEL.json
+data/SHA256SUMS
+data/MODEL_LICENSE.md
+
+# Weights fetched while packing a package (not source)
+packaging/ocd-core/model/
+
+# Editor and OS junk
+*~
+.DS_Store

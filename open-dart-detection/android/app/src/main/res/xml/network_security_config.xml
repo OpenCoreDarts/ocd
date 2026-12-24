@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The board serves over plain HTTP on arbitrary RFC1918 LAN IPv4 addresses, which Android's
+     domain-config XML does not support by CIDR. CleartextPolicy restricts WebView navigation to
+     LAN hosts, and UpdateDownloader requires https:// for app updates. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

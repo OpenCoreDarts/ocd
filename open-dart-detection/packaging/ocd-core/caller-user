@@ -1,0 +1,56 @@
+#!/bin/sh
+# Enable or disable the Pi caller for one login. Refuses before loginctl or systemctl.
+set -eu
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: caller-user enable|disable <user>" >&2
+    exit 1
+fi
+
+cmd=$1
+user=$2
+
+case "$cmd" in
+    enable|disable) ;;
+    *)
+        echo "usage: caller-user enable|disable <user>" >&2
+        exit 1
+        ;;
+esac
+
+line=$(getent passwd "$user") || exit 1
+if [ -z "$line" ]; then
+    exit 1
+fi
+
+# name:x:uid:... — field 1 is the account, field 3 the uid. `getent passwd 1000`
+# returns the account for that uid, whose name is not "1000".
+name=${line%%:*}
+if [ "$name" != "$user" ]; then
+    exit 1
+fi
+
+rest=${line#*:}
+rest=${rest#*:}
+uid=${rest%%:*}
+
+if [ "$name" = "root" ] || [ "$name" = "opendarts" ]; then
+    exit 1
+fi
+
+case "$uid" in
+    ""|*[!0-9]*)
+        exit 1
+        ;;
+esac
+
+if [ "$uid" -lt 1000 ] || [ "$uid" -gt 59999 ]; then
+    exit 1
+fi
+
+if [ "$cmd" = "enable" ]; then
+    loginctl enable-linger "$user"
+    systemctl --user -M "$user@" enable --now ocd-core-caller.service
+else
+    systemctl --user -M "$user@" disable --now ocd-core-caller.service
+fi

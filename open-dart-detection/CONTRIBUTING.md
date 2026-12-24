@@ -1,0 +1,91 @@
+# Contributing
+
+Thanks for your interest. Open Core Darts scores a real dartboard from three cameras and runs the
+games on it; this repository is the board software. Quick orientation:
+
+- **What it is:** [`README.md`](README.md), then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+  [`docs/README.md`](docs/README.md) (the doc index).
+- **Set up:** [`INSTALL.md`](INSTALL.md) (developer section).
+- **Packages:** [`packaging/README.md`](packaging/README.md) (the maintainers' release build runs the same script; the public CI does not build packages).
+- **Where to ask:** [`SUPPORT.md`](SUPPORT.md).
+
+## Dev loop
+
+```bash
+[ -d trainer ] || cd open-dart-detection
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+pip install onnxruntime==1.31.1
+pip install ruff==0.17.6
+
+python3 -m pytest trainer/tests -q                                          # the board app
+python3 -m pytest trainer/games/tests -q                                    # game rules
+python3 -m pytest trainer/stats/tests -q                                    # stats
+python3 -m pytest ocd_dartswitch/tests -q                                   # the mode switch
+python3 -m pytest calibration/tests -q                                      # calibration
+python3 -m pytest ocd-wled/tests -q                                         # the LED bridge
+python3 -m pytest ocd-sfx/tests -q                                          # the sound kit
+node ocd-sfx/tests/cues_test.mjs
+node ocd-sfx/tests/widget_test.mjs
+(cd trainer/ui && npm ci && npm run check && npm test && npm run build)     # the tablet UI
+```
+
+From the repository root, `ruff check .` is the lint CI runs.
+
+`python3 -m pytest … -n auto` needs `pytest-xdist`. Public CI installs it; a local run without
+that package should omit `-n auto`.
+
+Android unit tests and ktlint (`cd android && ./gradlew ktlintCheck testDebugUnitTest`) are run
+by the maintainers, not by public CI.
+
+Everything that matters has tests and runs without hardware (cameras, GPU, the Pi) thanks to
+dependency injection — `trainer.server.create_app(...)` takes its capture/model/submitter
+collaborators as arguments, so `TestClient` exercises real flows with fakes. `pytest.ini` leaves
+out the tests that need a browser or files that are not in this repository.
+
+The tablet UI is a built file: after a change under `trainer/ui/src`, run the build and commit
+`trainer/static/index.html` with it. `npm run check` is the type check; the build does not run it.
+`npm run build` builds the board page. `npm run build:hub` builds the hosted page. It needs the
+hosted target (`DT_RELAY_PROVIDER` and `DT_HUB_OUT_DIR`) and is not needed for the board.
+
+## Conventions
+
+- **Python:** PEP 8. From the repository root, `ruff check .` is the lint CI runs (`ruff.toml`). Type hints on public functions,
+  `with open(...)` for files, prefer pure functions (the `games/` engine takes no I/O). Match the
+  surrounding style — comments explain the *why*, not the *what*.
+- **Tests first / alongside.** A bugfix should come with a regression test; a feature with coverage.
+  Keep the suites green.
+- **New game mode:** add `trainer/games/<mode>.py` implementing the `Game` protocol (`trainer/games/base.py`),
+  register it in `trainer/games/registry.py`, add `trainer/games/tests/test_<mode>.py`. If it has
+  per-visit state, implement the optional `new_visit()` (idempotent) — see the protocol's notes.
+  Also add a stats pack in `trainer/stats/packs/__init__.py` (`PACKS`) and a label in
+  `trainer/stats/player.py` (`MODE_LABELS`). `trainer/stats/tests/test_packs_conformance.py`
+  fails without them. The README mode count is the picker catalog;
+  `trainer/tests/test_readme_mode_count.py` fails if a new mode is not counted there.
+- **Don't commit secrets** (tokens, keys) or machine-specific paths/IPs. Code that needs a token
+  reads it from the environment.
+- **Commits:** conventional-ish prefixes (`feat`/`fix`/`refactor`/`docs`/`test`), present tense,
+  say *why*. Keep changes focused.
+
+## Submitting
+
+1. Fork [`opencoredarts/ocd`](https://github.com/opencoredarts/ocd) and branch off `main`.
+2. Make the change + tests; run the suites above.
+3. Sign off each commit with the [Developer Certificate of Origin (DCO 1.1)](https://developercertificate.org/)
+   using `git commit -s` (`Signed-off-by: Name <email>`).
+4. Open a pull request describing the change and the verification you ran.
+
+### Contribution licence & how PRs land
+
+Every contribution submitted to this repository is dual-licensed under **MIT OR Apache-2.0**
+([`LICENSING.md`](../LICENSING.md)), with no exceptions. By submitting a pull request with a DCO
+`Signed-off-by:` line, you certify that you have the right to submit the work under both MIT and
+Apache-2.0.
+
+This repository is the public board software. Contributions land here as pull requests.
+
+## Where to ask
+
+Questions go to [GitHub Discussions](https://github.com/opencoredarts/ocd/discussions), bugs to
+[GitHub Issues](https://github.com/opencoredarts/ocd/issues). For detection and calibration
+questions, read [`docs/DETECTION.md`](docs/DETECTION.md) first.

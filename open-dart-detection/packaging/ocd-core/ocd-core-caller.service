@@ -1,0 +1,21 @@
+[Unit]
+Description=Open Core Darts caller (Pi speaker)
+
+[Service]
+Type=simple
+# A user service: it runs as the lingering login that owns PipeWire, not as opendarts.
+# python -m puts the working directory ahead of PYTHONPATH. Without this, a
+# trainer package in the login's home would shadow /opt/ocd-core.
+WorkingDirectory=/opt/ocd-core
+# The trainer's config is root-only, and this unit runs as a login user, so systemd
+# cannot read it here. The port file holds DT_PORT alone and is readable.
+EnvironmentFile=-/etc/ocd-core/port.env
+ExecStart=/usr/bin/python3 -m trainer.caller.player
+Environment=PYTHONPATH=/opt/ocd-core
+Restart=always
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ocd-core-caller
+
+[Install]
+WantedBy=default.target

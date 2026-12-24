@@ -1,0 +1,789 @@
+{
+ "never_vendored": [
+  "certifi",
+  "numpy"
+ ],
+ "source": "trainer.in",
+ "targets": {
+  "cp311-aarch64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "coincurve",
+     "sha256": "07cda058d9394bea30d57a92fdc18ee3ca6b5bc8ef776a479a2ffec917105836",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_aarch64.whl",
+     "name": "protobuf",
+     "sha256": "11d6b0ec246892d85215b0a13ca6e0233cf5284b68f0ac02646427f4ff88a799",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "pydantic-core",
+     "sha256": "378bec5c66998815d224c9ca994f1e14c0c21cb95d2f52b6021cc0b2a58f2a5a",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "uvloop",
+     "sha256": "b9fb766bb57b7388745d8bcc53a359b116b8a04c83a2288069809d2b3466c37e",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+    "name": "onnxruntime",
+    "sha256": "fd6941cdbf7f101dd915b99195ae5c660f160a16df9a6bdcc3c1fab2815a82b3",
+    "version": "1.31.1"
+   }
+  },
+  "cp311-x86_64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "coincurve",
+     "sha256": "9070804d7c71badfe4f0bf19b728cfe7c70c12e733938ead6b1db37920b745c0",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_x86_64.whl",
+     "name": "protobuf",
+     "sha256": "74758715c53d7158fb76caf4f0cfdacc5329a4b1bb994f865d6cf302d413a1c4",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "pydantic-core",
+     "sha256": "f31d95a179f8d64d90f6831d71fa93290893a33148d890ba15de25642c5d075b",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "uvloop",
+     "sha256": "8a375441696e2eda1c43c44ccb66e04d61ceeffcd76e4929e527b7fa401b90fb",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "name": "onnxruntime",
+    "sha256": "3ce20d1b93ad0a568700baedf7113e26ef6b35a8c98e6014f5cacaae302064f6",
+    "version": "1.31.1"
+   }
+  },
+  "cp312-aarch64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "coincurve",
+     "sha256": "5a366c314df7217e3357bb8c7d2cda540b0bce180705f7a0ce2d1d9e28f62ad4",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_aarch64.whl",
+     "name": "protobuf",
+     "sha256": "11d6b0ec246892d85215b0a13ca6e0233cf5284b68f0ac02646427f4ff88a799",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "pydantic-core",
+     "sha256": "e96cea19e34778f8d59fe40775a7a574d95816eb150850a85a7a4c8f4b94ac69",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "uvloop",
+     "sha256": "baa4dcdbd9ae0a372f2167a207cd98c9f9a1ea1188a8a526431eef2f8116cc8d",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+    "name": "onnxruntime",
+    "sha256": "f2b3ccea60c851d8afca353c0b9b0febd43686e7b93f56332a2f5e203db83947",
+    "version": "1.31.1"
+   }
+  },
+  "cp312-x86_64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "coincurve",
+     "sha256": "1b04778b75339c6e46deb9ae3bcfc2250fbe48d1324153e4310fc4996e135715",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_x86_64.whl",
+     "name": "protobuf",
+     "sha256": "74758715c53d7158fb76caf4f0cfdacc5329a4b1bb994f865d6cf302d413a1c4",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "pydantic-core",
+     "sha256": "eceb81a8d74f9267ef4081e246ffd6d129da5d87e37a77c9bde550cb04870c1c",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "uvloop",
+     "sha256": "86975dca1c773a2c9864f4c52c5a55631038e387b47eaf56210f873887b6c8dc",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "name": "onnxruntime",
+    "sha256": "61c650d513cbc53b97f1eeabc1a8c6e6355f8c6c9cb16363eb440852d977b4b3",
+    "version": "1.31.1"
+   }
+  },
+  "cp313-aarch64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "coincurve",
+     "sha256": "3fb03e3a388a93d31ed56a442bdec7983ea404490e21e12af76fb1dbf097082a",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_aarch64.whl",
+     "name": "protobuf",
+     "sha256": "11d6b0ec246892d85215b0a13ca6e0233cf5284b68f0ac02646427f4ff88a799",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "pydantic-core",
+     "sha256": "0cbaad15cb0c90aa221d43c00e77bb33c93e8d36e0bf74760cd00e732d10a6a0",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+     "name": "uvloop",
+     "sha256": "5ee4d4ef48036ff6e5cfffb09dd192c7a5027153948d85b8da7ff705065bacc6",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+    "name": "onnxruntime",
+    "sha256": "913ba65e8c58212344d251a549e5e7cfa58b9d92f6341fc17fd4978ae593218e",
+    "version": "1.31.1"
+   }
+  },
+  "cp313-x86_64": {
+   "files": [
+    {
+     "file": "annotated_doc-0.0.4-py3-none-any.whl",
+     "name": "annotated-doc",
+     "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320",
+     "version": "0.0.4"
+    },
+    {
+     "file": "annotated_types-0.7.0-py3-none-any.whl",
+     "name": "annotated-types",
+     "sha256": "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53",
+     "version": "0.7.0"
+    },
+    {
+     "file": "anyio-4.12.1-py3-none-any.whl",
+     "name": "anyio",
+     "sha256": "d405828884fc140aa80a3c667b8beed277f1dfedec42ba031bd6ac3db606ab6c",
+     "version": "4.12.1"
+    },
+    {
+     "file": "click-8.3.1-py3-none-any.whl",
+     "name": "click",
+     "sha256": "981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6",
+     "version": "8.3.1"
+    },
+    {
+     "file": "coincurve-21.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "coincurve",
+     "sha256": "d09ba4fd9d26b00b06645fcd768c5ad44832a1fa847ebe8fb44970d3204c3cb7",
+     "version": "21.0.0"
+    },
+    {
+     "file": "fastapi-0.128.0-py3-none-any.whl",
+     "name": "fastapi",
+     "sha256": "aebd93f9716ee3b4f4fcfe13ffb7cf308d99c9f3ab5622d8877441072561582d",
+     "version": "0.128.0"
+    },
+    {
+     "file": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+     "name": "flatbuffers",
+     "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+     "version": "25.12.19"
+    },
+    {
+     "file": "h11-0.16.0-py3-none-any.whl",
+     "name": "h11",
+     "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+     "version": "0.16.0"
+    },
+    {
+     "file": "httpcore-1.0.9-py3-none-any.whl",
+     "name": "httpcore",
+     "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+     "version": "1.0.9"
+    },
+    {
+     "file": "httpx-0.28.1-py3-none-any.whl",
+     "name": "httpx",
+     "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+     "version": "0.28.1"
+    },
+    {
+     "file": "idna-3.10-py3-none-any.whl",
+     "name": "idna",
+     "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+     "version": "3.10"
+    },
+    {
+     "file": "packaging-25.0-py3-none-any.whl",
+     "name": "packaging",
+     "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+     "version": "25.0"
+    },
+    {
+     "file": "protobuf-7.35.1-cp310-abi3-manylinux2014_x86_64.whl",
+     "name": "protobuf",
+     "sha256": "74758715c53d7158fb76caf4f0cfdacc5329a4b1bb994f865d6cf302d413a1c4",
+     "version": "7.35.1"
+    },
+    {
+     "file": "pydantic-2.12.5-py3-none-any.whl",
+     "name": "pydantic",
+     "sha256": "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+     "version": "2.12.5"
+    },
+    {
+     "file": "pydantic_core-2.41.5-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "pydantic-core",
+     "sha256": "406bf18d345822d6c21366031003612b9c77b3e29ffdb0f612367352aab7d586",
+     "version": "2.41.5"
+    },
+    {
+     "file": "starlette-0.50.0-py3-none-any.whl",
+     "name": "starlette",
+     "sha256": "9e5391843ec9b6e472eed1365a78c8098cfceb7a74bfd4d6b1c0c0095efb3bca",
+     "version": "0.50.0"
+    },
+    {
+     "file": "typing_extensions-4.15.0-py3-none-any.whl",
+     "name": "typing-extensions",
+     "sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+     "version": "4.15.0"
+    },
+    {
+     "file": "typing_inspection-0.4.2-py3-none-any.whl",
+     "name": "typing-inspection",
+     "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
+     "version": "0.4.2"
+    },
+    {
+     "file": "uvicorn-0.40.0-py3-none-any.whl",
+     "name": "uvicorn",
+     "sha256": "c6c8f55bc8bf13eb6fa9ff87ad62308bbbc33d0b67f84293151efe87e0d5f2ee",
+     "version": "0.40.0"
+    },
+    {
+     "file": "uvloop-0.21.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+     "name": "uvloop",
+     "sha256": "f3df876acd7ec037a3d005b3ab85a7e4110422e4d9c1571d4fc89b0fc41b6816",
+     "version": "0.21.0"
+    }
+   ],
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "name": "onnxruntime",
+    "sha256": "2543a072f01ebc0f319782b80bdf145d0c9c078a2f0f1b50bee2a1c6d324995b",
+    "version": "1.31.1"
+   }
+  }
+ }
+}

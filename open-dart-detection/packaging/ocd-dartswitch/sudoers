@@ -1,0 +1,9 @@
+# ocd-dartswitch toggles the board between autodarts and our ocd-core detector. It runs as the
+# unprivileged opendarts user and needs root for exactly these verbs — never more.
+#
+# autodarts goes through autodarts-ctl, never `systemctl … autodarts`: v1 is a system unit, v2 a
+# user unit of whichever account installed it, and the helper (root-owned, taking no arguments
+# beyond the verb) finds out which. Each verb is listed exactly, so sudo matches no other argv.
+#
+# poweroff / reboot: the tablet's "Shut down" and "Restart" (POST /api/power). Exactly these two.
+opendarts ALL=(root) NOPASSWD: /usr/lib/ocd-dartswitch/autodarts-ctl start, /usr/lib/ocd-dartswitch/autodarts-ctl stop, /usr/lib/ocd-dartswitch/autodarts-ctl is-active, /usr/lib/ocd-dartswitch/autodarts-ctl which, /usr/bin/systemctl start ocd-core, /usr/bin/systemctl stop ocd-core, /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot

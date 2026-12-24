@@ -1,0 +1,36 @@
+name: ocd-sfx
+arch: all
+platform: linux
+version: ${PKG_VERSION}
+release: "1+${DISTRO}"
+section: misc
+priority: optional
+maintainer: "z3nlabs <hello@z3nlabs.net>"
+description: |
+  Sound effects on the tablet: the big moments, and a quiet tick for each dart
+  in a target game. Off until a player turns them on. The board plays the same
+  without it.
+homepage: "https://ocdarts.com"
+license: "(MIT OR Apache-2.0) AND CC0-1.0"
+depends:
+  # The board software loads the add-on from its plugins folder and feeds it the events.
+  - ocd-core (>= 26.12.2)
+  - python3
+contents:
+  # src is CWD-relative (nfpm 2.41.1 does not chdir to the yaml). The maintainers'
+  # release build runs nfpm from ocd-sfx/, after writing build/dist-info. The public
+  # CI does not build packages.
+  - src: ocd_sfx
+    dst: /opt/ocd-core/plugins/ocd_sfx
+  - src: build/dist-info
+    dst: /opt/ocd-core/plugins/ocd_sfx-${PKG_VERSION}.dist-info
+    expand: true   # contents dst is NOT expanded unless this is set (nfpm 2.41.1)
+  - src: ../LICENSE-MIT
+    dst: /opt/ocd-core/plugins/ocd_sfx/LICENSE-MIT
+  - src: ../LICENSE-APACHE
+    dst: /opt/ocd-core/plugins/ocd_sfx/LICENSE-APACHE
+  - src: ../../NOTICE
+    dst: /opt/ocd-core/plugins/ocd_sfx/NOTICE
+scripts:
+  postinstall: packaging/postinst.sh
+  postremove: packaging/postrm.sh

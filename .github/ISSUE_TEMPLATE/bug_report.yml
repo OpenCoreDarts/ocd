@@ -1,0 +1,68 @@
+name: Bug report
+description: Something the board software does wrong, that you can reproduce on a supported setup.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Questions, DIY builds, cameras and lighting go to
+        [Discussions](https://github.com/opencoredarts/ocd/discussions) instead; see SUPPORT.md for
+        what is supported. Never paste passwords, tokens or `/etc/ocd-core/config.env`.
+  - type: input
+    id: version
+    attributes:
+      label: ocd-core version
+      description: "`dpkg-query -W ocd-core` on the board, or the `server` version at the bottom of Settings."
+      placeholder: "26.12.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Board and OS
+      options:
+        - Raspberry Pi 5 — Raspberry Pi OS Trixie (arm64)
+        - Raspberry Pi 5 — Raspberry Pi OS Bookworm (arm64)
+        - PC — Ubuntu 24.04 (amd64)
+        - Other (best effort; please say which below)
+    validations:
+      required: true
+  - type: input
+    id: cameras
+    attributes:
+      label: Cameras
+      description: Model, how they are connected (straight into the computer or through a hub), and the fps each delivers.
+      placeholder: "3× OV9732 (0c45:1915), each in its own USB port, 30/30/30 fps"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Step by step, so someone else can repeat it.
+      placeholder: |
+        1. Start a 501 game with two players
+        2. Throw a dart into treble 20
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Board status
+      description: |
+        Output of `curl -s http://localhost:8788/status` on the board. It holds no passwords or
+        tokens, but it does include player names: remove any you would rather not post.
+      render: json
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (if the board would not start or crashed)
+      description: "`sudo journalctl -u ocd-core -n 80 --no-pager | grep -v 'GET /poll'`"
+      render: text

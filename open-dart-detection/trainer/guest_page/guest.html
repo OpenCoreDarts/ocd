@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Play as a guest</title>
+<link rel="stylesheet" href="{{style_url}}">
+</head>
+<body>
+<main>
+  <h1>Play on <span id="g-board"></span></h1>
+  {{state}}
+  <section id="g-form"{{form_hidden}}>
+    <p class="digits"><span id="g-digits"></span></p>
+    <p class="hint">Same number as on the board?</p>
+    <label for="g-name">Your name on the scoreboard</label>
+    <input id="g-name" autocomplete="nickname" maxlength="24" required>
+    <div class="choices" id="g-choices">
+      <button type="button" id="g-tonight" aria-pressed="true">Tonight <small id="g-tonight-ends"></small></button>
+      <button type="button" id="g-24h" aria-pressed="false">24 hours <small id="g-24h-ends"></small></button>
+    </div>
+    <p id="g-lives" class="lives" hidden>I live here — on this board until someone who lives here removes me</p>
+    <p id="g-consent" class="consent"></p>
+    <button type="button" id="g-approve" class="go">Approve in my signer app</button>
+    <p id="g-left" class="hint"></p>
+  </section>
+  <p id="g-msg" role="status" aria-live="polite"></p>
+</main>
+<script type="application/json" id="guest-data">{{data}}</script>
+<script type="module" src="{{script_url}}"></script>
+</body>
+</html>

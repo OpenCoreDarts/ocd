@@ -1,0 +1,13 @@
+OCD Board is part of Open Core Darts.
+Copyright 2026 z3nlabs (https://ocdarts.com)
+You may use it under the MIT License or the Apache License, Version 2.0, at your choice.
+Both texts are in this folder: LICENSE-MIT and LICENSE-APACHE.
+
+OCD Board bundles the following Apache-2.0 libraries.
+The Apache License 2.0 text is in LICENSE-APACHE in this folder.
+
+- Kotlin standard library — Apache-2.0
+- AndroidX libraries, including CameraX 1.4.1, WebKit 1.12.1 and AppCompat — Apache-2.0
+- Material Components for Android 1.12.0 — Apache-2.0
+- ZXing core (com.google.zxing:core:3.5.3) — Apache-2.0
+- Gradle Wrapper (gradle-wrapper.jar) — Apache-2.0

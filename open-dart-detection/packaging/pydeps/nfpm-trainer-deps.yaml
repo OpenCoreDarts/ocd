@@ -1,0 +1,34 @@
+# ocd-core-deps — the Python libraries the board needs that apt cannot supply on every
+# supported distro, already unpacked. Nothing here runs at install time: no pip, no network.
+#
+# Built from trainer.lock.json for ONE Python and ONE CPU: bookworm = cp311,
+# noble = cp312, trixie = cp313; arm64 = aarch64, amd64 = x86_64. Unpack the pinned
+# wheels into packaging/pydeps/build/trainer first.
+# Holds our own onnxruntime (upstream source, telemetry off).
+# The build recipe and the check are in packaging/pydeps/README.md.
+name: ocd-core-deps
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+release: "1+${DISTRO}"
+section: python
+priority: optional
+maintainer: "z3nlabs <hello@z3nlabs.net>"
+description: |
+  Python libraries for Open Core Darts (onnxruntime without telemetry, coincurve, pydantic,
+  fastapi, uvicorn, httpx), unpacked under /usr/lib/ocd-core/pydeps. Only ocd-core
+  loads them; the system Python is not touched.
+homepage: "https://ocdarts.com"
+# The closure also carries PSF-2.0 (typing-extensions), MIT OR Apache-2.0
+# (coincurve, uvloop) and Apache-2.0 OR BSD-2-Clause (the `packaging` distribution).
+# onnxruntime in this deb is the telemetry-stripped rebuild. Eigen, bundled there, is MPL-2.0.
+license: "MIT AND Apache-2.0 AND BSD-3-Clause AND PSF-2.0 AND MPL-2.0 AND (MIT OR Apache-2.0) AND (Apache-2.0 OR BSD-2-Clause)"
+depends:
+  - python3
+  - python3-numpy
+  - python3-certifi      # the SYSTEM certificate list, kept current by apt — never a vendored copy
+  - ca-certificates
+contents:
+  - src: packaging/pydeps/build/trainer
+    dst: /usr/lib/ocd-core/pydeps
+    type: tree

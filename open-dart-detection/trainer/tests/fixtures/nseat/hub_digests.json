@@ -1,0 +1,15 @@
+{
+  "baseline": "nseat-baseline",
+  "baseline_diverged": [],
+  "digests": {
+    "m-0000": "aca59fd667f9db93377873edf23d09a00503cbedf42c51244c602bb1b6b9adc7",
+    "m-0001": "642aef9fad06bd0f77a4647b2228f337c96f0e1d3a30eac36b8294bc628b9c9c",
+    "m-0002": "063bc6499bb41681331c55d7e22c065cf755c157d26a30d51cfb3325ec852583",
+    "m-0003": "3263eb43605bd422fd1c07a78f0762a54ccc03857666b728f0073c427d3684b4",
+    "m-0004": "0c96bcc74c4fb3941b879162adb786e8831aeff9f5f469de86cafd3e8621e806",
+    "m-0005": "574466c6a64b504cc4773a185e0b5d8b6135a3ea87f5dc95a69cde84d6e3f592",
+    "m-0006": "9d6c61493ffe6d8fd8f2eb890d0eb6b201f4ccb0e8bf5bf8c4acd48f9776173e",
+    "m-0007": "002e5b7f358403f4cdd8d97964672c0a657d0690991677676e286455e504ee2c"
+  },
+  "note": "Hub journals from trainer.tests.fixtures.nseat.hub_journals.jsonl.gz. X01 state now carries round, double_in, opened and needs_double_in (0.12.11); scores and visit order are unchanged."
+}

@@ -1,0 +1,15 @@
+# ocd-wled bridge — installed as /etc/ocd-wled.conf. Edit that file.
+# All values optional; defaults assume ocd-core and ocd-wled-shim on this Pi.
+#TRAINER_URL=http://localhost:8788
+#WLED_URL=http://localhost
+#BRIGHTNESS=128
+#IDLE_COLOR=255,140,0
+# Zone layout for REAL WLED devices only (ocd-wled-shim advertises its own via /json/cfg
+# and wins). All three must be set to take effect; unset = whole-strip single zone.
+#SEGMENTS=2
+#PLAYER_SEGMENT=0
+#STATUS_SEGMENT=1
+# LED timing, seconds. ocd-core reads the SAME keys (its config.env) for its own
+# timing contract - set them in both places, or in a shared env file.
+#DT_LED_FLASH_S=1.5
+#DT_LED_CELEBRATE_S=2.5

@@ -1,0 +1,16 @@
+# Strip length. `python3 -m ocd_wled.shim.find_led_count` measures it.
+WLED_LED_COUNT=158
+
+# Boot brightness as a fraction from 0.0 to 1.0. This is not WLED's 0-255 bri.
+WLED_BRIGHTNESS=0.5
+
+# HTTP port. Port 80 is allowed by the unit's CAP_NET_BIND_SERVICE.
+WLED_PORT=80
+
+# Listen address for HTTP and DDP. Loopback is the default: the bridge and
+# darts-wled reach the shim on localhost. Set 0.0.0.0 to open it to the LAN
+# for a real WLED app.
+# WLED_BIND=127.0.0.1
+
+# Zone count. Leave this unset to keep the value in presets.json.
+# WLED_SEGMENTS=2

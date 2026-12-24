@@ -1,0 +1,37 @@
+{
+  "commit": "92780e7ab0cdfb557497a988089c47f46e8c7412",
+  "files": {
+    "CREDIT": "be86889fc0c46cc6510dd4c08d405fa8ccf9de202f97f43005e72a1ede27f3ae",
+    "LICENSE": "7179683e8000e6bdc9bbc60d85edf0a4ac8e76f951857f54fcb775d5886f1309",
+    "manifest.json": "e2f7518baadf210ce06ceadd7df1f7bc40b8224d7459e087024f50b030a83017",
+    "sounds/celebration/celebration-applause-small.wav": "6c6c9da1c56a22d28fb889a2a369538a672f5513ca82b5693411aac459d78e4c",
+    "sounds/celebration/celebration-fireworks.wav": "c1b40f6c1cf0b9277376863c185f8db48280929afac5c89a1f3668000b75bf6a",
+    "sounds/celebration/celebration-popper.wav": "029c305b45aa3c74a63bacea2330053d609e8697844799c1afd45efb1b547df3",
+    "sounds/digital/digital-power-up.wav": "446226c84ec6717616e2844236053b98cf1255826a91f2c7a28f128114a378f0",
+    "sounds/impacts/impact-light-hard.wav": "0ba62ffedc7c411e3e1ddca74c2fb732861af545516c5c694fcaee465d1bbd34",
+    "sounds/impacts/impact-light-soft.wav": "45d0e503454aec241115f05482115d412d15d6d74d6c658a0193a78611382a94",
+    "sounds/notifications/notification-failure-deflate.wav": "d763ef42dbd6ef5dc572583d4bc2b3ba4d589c3b09a27f4263cbbf91d675ff24",
+    "sounds/notifications/notification-success-chime.wav": "6ef5c3d646a31b7382049f32011c44f2675cdd2524ab6ffa1c9b54533c49a44e",
+    "sounds/notifications/notification-success-fanfare.wav": "717e3dee5075a2cf06aa2dfeaa666bb7628e1336105fad38f66a18ca80cff1f5",
+    "sounds/notifications/notification-success-flourish.wav": "fdac4beb48e56713c6ad3e98c68da34165796b1a38cba584cb6bd23eda1695ae",
+    "sounds/tones/tone-ding-high.wav": "4a77d6a7a7d10956997e9bf8353fc1aaa6bb5f191f5e1ffbb36c33471b162f92",
+    "sounds/tones/tone-ding-mid.wav": "ee072e95a2634c39a0b54efb06a41e0cc337d4a502719d9b45e85474f6b32837"
+  },
+  "ids": [
+    "celebration-popper",
+    "notification-success-fanfare",
+    "notification-success-chime",
+    "tone-ding-high",
+    "tone-ding-mid",
+    "notification-failure-deflate",
+    "notification-success-flourish",
+    "celebration-applause-small",
+    "celebration-fireworks",
+    "digital-power-up",
+    "impact-light-hard",
+    "impact-light-soft"
+  ],
+  "license": "CC0-1.0",
+  "source": "https://github.com/wyzowl/sfx-kit",
+  "version": "1.0.0"
+}

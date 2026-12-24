@@ -1,0 +1,58 @@
+{
+  // The CI gate (`npm run check`) runs tsc against THIS config. It previously read
+  // `include: ["src/globals.d.ts"]`, so it compiled one declaration file and passed
+  // unconditionally — a gate that guarded nothing from the day it landed.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    // The extracted modules are verbatim-moved JS, not yet annotated. These two stayed
+    // off until the extraction finished; turning them on then would have meant editing
+    // code that was deliberately moved unchanged (see the board carve-out in the design).
+    //
+    // Measured after the extraction finished and AppState was typed
+    // (`npx tsc --noEmit --noImplicitAny` / `--strictNullChecks`, one flag at a time):
+    //     noImplicitAny    190 errors
+    //     strictNullChecks 485 errors
+    // Both stay off. Not because the work is hard — most of it is mechanical — but
+    // because of WHERE it lands:
+    //   * 34 of the 190 are in lib/board/ (geometry 13, pan 14, crosshair 7). That is
+    //     the tuned hot path whose on-device jank gate has not been re-run. Annotating
+    //     it is not free of risk, and the flag cannot go on while it is excluded.
+    //   * ~14 more are setup.ts's SETUP_MODE/SETUP_DO/ROSTER evolving-any module
+    //     globals, and ~15 are the `{a:'x',b:'y'}[key]` lookup-table idiom used across
+    //     the panes (render/leaderboard/setup/start/stats/score). The lookup ones each
+    //     need a decision (widen the key type vs. cast), not a blanket annotation.
+    // Turning the flag on by spraying `: any` at 190 sites would satisfy the compiler
+    // and buy nothing, which is the opposite of why TS is here (TS exists
+    // for the /poll contract, BoardHandle, and AppState — the rest is deliberately loose).
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    // node --test / --experimental-strip-types imports transport.test.ts's sibling
+    // with an explicit .ts extension; tsc rejects that import specifier unless this
+    // is on. Legal only because noEmit is already set above.
+    "allowImportingTsExtensions": true,
+    // Deliberately empty, NOT omitted: with @types/node installed and no "types"
+    // field, tsc auto-includes every @types/* package, which would make process /
+    // Buffer / require typecheck as legal anywhere in this browser bundle. This is
+    // the app config — Node globals belong only in tsconfig.test.json.
+    "types": [],
+    "paths": {
+      "*": ["./*"],
+      "@ocd/matchview": ["./src/matchview/index.ts"],
+      "virtual:relay-provider": ["./src/app/relay_none.ts"],
+      "virtual:archive-step": ["./src/lib/archive_step.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  // Nothing is excluded: main.ts (once the excluded 2101-line monolith) is wiring only.
+  //
+  // *.test.ts files ARE excluded here — they typecheck under tsconfig.test.json
+  // instead, which grants them node's ambient types (node:test, node:assert/strict)
+  // without leaking those globals into the app build this config guards.
+  "exclude": ["src/**/*.test.ts"]
+}

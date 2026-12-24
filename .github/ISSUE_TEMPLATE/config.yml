@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, DIY builds, cameras and lighting
+    url: https://github.com/opencoredarts/ocd/discussions
+    about: Ask in Discussions — other builders answer there too.
+  - name: Report a security problem privately
+    url: https://github.com/opencoredarts/ocd/security/advisories/new
+    about: Please do not open a public issue for security problems.
+  - name: Online play, rooms and voice (ocdarts.com)
+    url: https://ocdarts.com
+    about: ocdarts.com is a separate service and is not part of this repository.

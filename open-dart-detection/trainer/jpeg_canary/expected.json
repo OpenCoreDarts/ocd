@@ -1,0 +1,59 @@
+{
+ "about": "Synthetic board JPEGs with the cameras' SOF0, 4:2:2 sampling, quantisation tables, Huffman tables and no restart interval, and the pixels they must decode to. Recorded with: OpenCV 5.1.0, JPEG: /usr/lib/libjpeg.so (ver 3.2.1-80)",
+ "frames": {
+  "cam0-dart.jpg": {
+   "file_sha256": "9a4acce6fb2968a97eefd900eae1abdb7655cb03d05811e6a53b15e873d15dfe",
+   "pixels_sha256": "deeae823079695a5f3ea8787e70a84ce4aaf4fd5848881487e431f02f9a67ea9",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  },
+  "cam0-empty.jpg": {
+   "file_sha256": "c3e8663e08051882d081de13fc97dda3f833ac11061795e59d2ba85390bfa03c",
+   "pixels_sha256": "30e6ba2da4988c91453000d541329eb965d9df10c188599b8641c053b15b0188",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  },
+  "cam1-dart.jpg": {
+   "file_sha256": "5ea272f71da2c4cec9785a9f54e46002cfdc0879b550941b20a39a7a70e36482",
+   "pixels_sha256": "01c4b4d9cac46ad7eb08bedd6f90e2a56fac02eff10212a95a29b78687fe17dc",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  },
+  "cam1-empty.jpg": {
+   "file_sha256": "cd501748557b4d811e04192cd57d01d62d1df68d9aaedcb87a26139c164f52ae",
+   "pixels_sha256": "bbdd393ef0b090caa06199c9cf69f3ad9a1139785c7096d2450b1ef1c28019fc",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  },
+  "cam2-dart.jpg": {
+   "file_sha256": "4486e2990c46e5855c82c326c777f5872fd6833f9cf573f2b96aa83fe2ed1b13",
+   "pixels_sha256": "3164e27f1a528cbd5293269a3e553cb18060bc7d84d5d9710487fd281887913f",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  },
+  "cam2-empty.jpg": {
+   "file_sha256": "44eb39c1071941c21500d11930f616adbfcc71a017eb4b3a29c8be54b77ce167",
+   "pixels_sha256": "efb9b87bce0fd9826d9ee1322261435d72212e1c4bf7a2bf6110567575d2f998",
+   "shape": [
+    720,
+    1280,
+    3
+   ]
+  }
+ }
+}

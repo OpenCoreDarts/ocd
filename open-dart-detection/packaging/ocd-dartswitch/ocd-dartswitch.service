@@ -1,0 +1,16 @@
+[Unit]
+Description=Dart board mode switch (autodarts <-> ocd-core) — always-on tablet toggle
+After=network.target
+
+[Service]
+Type=simple
+User=opendarts
+# The board software's settings: a DT_PORT set there must reach the switch's health check.
+EnvironmentFile=-/etc/ocd-core/config.env
+WorkingDirectory=/opt/ocd-dartswitch
+ExecStart=/usr/bin/python3 -m ocd_dartswitch.switch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

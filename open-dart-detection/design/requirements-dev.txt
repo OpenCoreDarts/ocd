@@ -1,0 +1,11 @@
+# A development machine only — the design harness. NEVER installed on a rig: the rig gets
+# plain `uvicorn` plus `uvloop` from ocd-core-deps (trainer/requirements.txt lists
+# `uvicorn>=0.22`). This file exists because a distro `uvicorn` package usually does not
+# include watchfiles.
+#
+#   python3 -m pip install --user --break-system-packages -r design/requirements-dev.txt
+#   # or, Arch:  sudo pacman -S python-watchfiles
+#
+# Without it uvicorn --reload falls back to StatReload, which polls every file under
+# design/ + trainer/ 4x a second: measured 6% CPU continuously, for the whole session.
+watchfiles>=1.0

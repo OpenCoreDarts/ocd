@@ -1,0 +1,22 @@
+:root { --radius: 6px; --bg: #f6f6f4; --ink: #1d1d1b; --muted: #6b6b66; --line: #d6d6d0; --accent: #1f7a4d; --accent-ink: #fff; --surface: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --ink: #ecece8; --muted: #a2a29b; --line: #3a3a36; --accent: #3fb37a; --accent-ink: #0d1a12; --surface: #1f1f1d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, sans-serif; }
+main { max-width: 26rem; margin: 0 auto; padding: 1.5rem 16px 3rem; }
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+.digits { font-size: 3rem; font-weight: 700; letter-spacing: 0.25em; text-align: center; margin: 0.5rem 0 0; font-variant-numeric: tabular-nums; }
+.hint { color: var(--muted); text-align: center; margin: 0.25rem 0 1.25rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+input { width: 100%; font: inherit; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 1rem 0; }
+button { font: inherit; min-height: 3rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button small { display: block; color: var(--muted); font-size: 0.8rem; }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+button.go { width: 100%; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+button:disabled { opacity: 0.55; cursor: default; }
+.lives { margin: 1rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.consent { margin: 0 0 0.9rem; }
+#g-msg { margin-top: 1.25rem; text-align: center; font-weight: 600; min-height: 1.5em; }
+.state { padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: center; }

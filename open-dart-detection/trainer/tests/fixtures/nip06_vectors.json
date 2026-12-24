@@ -1,0 +1,465 @@
+{
+ "_about": "NIP-06 cross-check: 20 keys from the BIP-39 English test mnemonic, one BIP-39 passphrase each (empty on the first), path m/44'/1237'/0'/0/0, and one signed NIP-01 event. Compare npub, the x-only public key and the event id. This file stores no mnemonic and no secret key. gen_nip06_vectors.py writes it; a second run writes the same bytes.",
+ "vectors": [
+  {
+   "passphrase": "",
+   "npub": "npub1az708q3kd9zy6z6f44zav5ygvdwelkzspf6mtusttx47lft2z38sghk0w7",
+   "pubkey_hex": "e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000000,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 0"
+     ]
+    ],
+    "content": "fixture 0 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f",
+    "id": "f73473f953ad61c02113a11b62ad6f9e97b153adf7c803df2c3d0f1495d9077a",
+    "sig": "82ccc2d37b4f17ebba5b49002abb439d7155853b0f98230d36fdd55013f66f2e69d9cc5ac556136b35e7357ec1f732336dbf0db7d0cbecce8fdb5ee2ed4229b1"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-1",
+   "npub": "npub1fhtp8fe04qwp4mh2rul6umtfywksdmdc5nk5kevceruf4h5qll3sqjudws",
+   "pubkey_hex": "4dd613a72fa81c1aeeea1f3fae6d6923ad06edb8a4ed4b6598c8f89ade80ffe3",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000001,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 1"
+     ]
+    ],
+    "content": "fixture 1 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "4dd613a72fa81c1aeeea1f3fae6d6923ad06edb8a4ed4b6598c8f89ade80ffe3",
+    "id": "a9d12352c4f0b41aada8f0b0ff78fe28bfcc95ae9f49c5d539f90d8a88948558",
+    "sig": "a63852f934d66e86c7bc020933cf9c7419bedf34a5004cab8038dc31546e17a911d563e4834c018867519e2a2fcd170c8cc84a84f72e143865a51f695108725f"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-2",
+   "npub": "npub19gk4r39mt075l05e3qwnmswlcutjfz02mjxrgdllgup3lg8tv0cq55weyj",
+   "pubkey_hex": "2a2d51c4bb5bfd4fbe99881d3dc1dfc7172489eadc8c3437ff47031fa0eb63f0",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000002,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 2"
+     ]
+    ],
+    "content": "fixture 2 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "2a2d51c4bb5bfd4fbe99881d3dc1dfc7172489eadc8c3437ff47031fa0eb63f0",
+    "id": "ac3ae381c7100f2ff0b47e23a4c55f1d867c5d3995b581ad99d7e6aa5b57b8c0",
+    "sig": "0343ff922a8d8254f644175777f3672348542d0378907b58e7ca3c0c68e5e2fd7979185eca0259f4f70b94441496688df5ddbf39e70585bcb4cbe74c924a5405"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-3",
+   "npub": "npub1ev7qz3gxayt74javdtm9lrj2p95hleccn8z4382ax2ym92s5tfnsa55vzu",
+   "pubkey_hex": "cb3c014506e917eacbac6af65f8e4a09697fe71899c5589d5d3289b2aa145a67",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000003,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 3"
+     ]
+    ],
+    "content": "fixture 3 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "cb3c014506e917eacbac6af65f8e4a09697fe71899c5589d5d3289b2aa145a67",
+    "id": "1670d13acccfcd1e0addcbab1896080ff58c8b2d8bc16660d93e76bf877c8ed1",
+    "sig": "a4dde77d004b704a541a2eee25164153d0af5c77a321743cd2064814fef2a793956052ef4b93eb92b0b59ce5d1abd4c70b5e17cd957da942b6e97ba703213683"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-4",
+   "npub": "npub1rq4qyvw8rujr7ulxvavkhr3c70ushzxvk50p8mrg2au07fhgcupqeu8fc4",
+   "pubkey_hex": "182a0231c71f243f73e667596b8e38f3f90b88ccb51e13ec685778ff26e8c702",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000004,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 4"
+     ]
+    ],
+    "content": "fixture 4 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "182a0231c71f243f73e667596b8e38f3f90b88ccb51e13ec685778ff26e8c702",
+    "id": "896da739f46036787666853741dcc645e3d9f1c92182fc58e4a253cc379e243e",
+    "sig": "69357855db08e24864f356d31150d368bec3137dbdc35429022eef6639c1dafbf18b9fc672e60266c7e7bff8b3a0bcb52dd401f98ef01902a47560f912a44d89"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-5",
+   "npub": "npub1fkfpvurpa3zd03y89atxlwmsyvygxqjzqhyfl8sj44dyxcjquasq2aaerc",
+   "pubkey_hex": "4d92167061ec44d7c4872f566fbb70230883024205c89f9e12ad5a436240e760",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000005,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 5"
+     ]
+    ],
+    "content": "fixture 5 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "4d92167061ec44d7c4872f566fbb70230883024205c89f9e12ad5a436240e760",
+    "id": "1f619f876ad7d6605d2663d37449c5d8d1449082c22c2e50980bd4bd231de589",
+    "sig": "750ff62822f039d14b57c731f5c407fc5271fd862bf25a287b45ebab226415763706ebcf44f18642b8639ae6039ba66398accbbf4d80be8b1c93ded42b63eb32"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-6",
+   "npub": "npub12hwzjyp7hqwedslpy4jurf7gnwwk8tmju7888tm3sa5vt5322anqfggjn3",
+   "pubkey_hex": "55dc29103eb81d96c3e12565c1a7c89b9d63af72e78e73af718768c5d22a5766",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000006,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 6"
+     ]
+    ],
+    "content": "fixture 6 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "55dc29103eb81d96c3e12565c1a7c89b9d63af72e78e73af718768c5d22a5766",
+    "id": "e877222dbdc8b8d20e162eb0a1718cb2e885a3f98e8cb9c7b12b424287976377",
+    "sig": "77b1ab87f233d31408b52d411243459c1ecd32e4477f12fb20b71f9f5267d4d46d70846f4e441d8d74e8f0f5ce6c9e62cc2ed72417aa6fe25da3689b00decacf"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-7",
+   "npub": "npub1ygyga2rytg7ynvq2tl8fgtsshfgrz34t34745ylmhc8503nk9wjsufl6yp",
+   "pubkey_hex": "22088ea8645a3c49b00a5fce942e10ba503146ab8d7d5a13fbbe0f47c6762ba5",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000007,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 7"
+     ]
+    ],
+    "content": "fixture 7 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "22088ea8645a3c49b00a5fce942e10ba503146ab8d7d5a13fbbe0f47c6762ba5",
+    "id": "c13240c428240969607f1619df8a325d7989c8f179bd4e3da13f8bd057ed97e6",
+    "sig": "08f62a184bce2a68a949fadd8153c038a633ac73853382ef9e20ff9aa1287f98daac52af061fbde50fd5103f9e8df581936b1499f696bccae55bac56a6528c43"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-8",
+   "npub": "npub1qg4vp4n20zuq67dt74ws6n8nn23zeph0fclw4mntgyxak3ata4tqvptk56",
+   "pubkey_hex": "022ac0d66a78b80d79abf55d0d4cf39aa22c86ef4e3eeaee6b410ddb47abed56",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000008,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 8"
+     ]
+    ],
+    "content": "fixture 8 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "022ac0d66a78b80d79abf55d0d4cf39aa22c86ef4e3eeaee6b410ddb47abed56",
+    "id": "fc6feb6b8b23faae794c5faf855ffe108449180b028cdffdd921f18cdf57c5ae",
+    "sig": "154b23f2d5cfeec53166938520756dcb38a171083e780895e31763324ea736f081ee20a5394c76da42d1ea76677c86a773c1b332a8d34ecc0875b02023ea6b7f"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-9",
+   "npub": "npub1yuw84wdle9mdvr4ntkzk0lpjq89ey082l4q3ssaa0lm2xe3guvps57lwjr",
+   "pubkey_hex": "271c7ab9bfc976d60eb35d8567fc3201cb923ceafd411843bd7ff6a36628e303",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000009,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 9"
+     ]
+    ],
+    "content": "fixture 9 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "271c7ab9bfc976d60eb35d8567fc3201cb923ceafd411843bd7ff6a36628e303",
+    "id": "5a4886d07f8346a3a000fbc6bca94737332137516d4ed9ee10c31ef9f22633a8",
+    "sig": "6c7b5d8fb541712c36e0c1888b0fc79f27bd06102fb6a5501f9a977255eaabe18d38519d2378254b2c2c9eb9f876df598d7c9a3183c1ea77a383b4d232801814"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-10",
+   "npub": "npub1vf4xgq67ctfunlatmp5eqw7sfyrdcp3vssyp966lxzsjs7lg6vhqppwv9j",
+   "pubkey_hex": "626a64035ec2d3c9ffabd869903bd04906dc062c840812eb5f30a1287be8d32e",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000010,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 10"
+     ]
+    ],
+    "content": "fixture 10 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "626a64035ec2d3c9ffabd869903bd04906dc062c840812eb5f30a1287be8d32e",
+    "id": "c0d4fceb903cc3507fbafa95af89b7759368fb04f2f6a7bc7b52d45389e495e0",
+    "sig": "977896ff42d78926a2ae2d67cf2ebafc821d35e0a39fe78f30476cc4c59ac8f9bd14a55535f6f213a7712ad5900c8895c4e92d56f1672b3cbff5312d7bcb900a"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-11",
+   "npub": "npub1nmvysza0cnfj9mgfhmy7usjnkw0939x2axsts84wgfedup2wd74qn3evvw",
+   "pubkey_hex": "9ed8480bafc4d322ed09bec9ee4253b39e5894cae9a0b81eae4272de054e6faa",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000011,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 11"
+     ]
+    ],
+    "content": "fixture 11 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "9ed8480bafc4d322ed09bec9ee4253b39e5894cae9a0b81eae4272de054e6faa",
+    "id": "f2d33dd2ad6d13c68353d277c265710e8f6aab9214b4e65c236440a64b3ebf99",
+    "sig": "c8619fb4cf09dd79149834a13b0056346c86dba7a28ee5f87178d6c019d71e2c07f767b924ca21188fa1f77f9d59261aab8702140891bb3f07f6f4ed85c855d9"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-12",
+   "npub": "npub10049zkl9jdevx5qrr37h5y4gjhdhvmlxg2sjzzsqrzkhym9zwy4sczkyk2",
+   "pubkey_hex": "7bea515be59372c350031c7d7a12a895db766fe642a1210a0018ad726ca2712b",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000012,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 12"
+     ]
+    ],
+    "content": "fixture 12 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "7bea515be59372c350031c7d7a12a895db766fe642a1210a0018ad726ca2712b",
+    "id": "5faea0b8a99d0608ef169c36554c2506570a8c814585557e233fcc8559618b5f",
+    "sig": "314e1198179bdb96296fdfc2576e7153928eb0da3b452e2b7ed5d24d75183d94229f848e4957bfc090658f4541f100dc50a85eb6391780fe62e24679f491cc82"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-13",
+   "npub": "npub1vezyaylj8ywmfjvmv0t2htdz74as99296dv8hmp9vqyn32k9ts0slxf8hr",
+   "pubkey_hex": "66444e93f2391db4c99b63d6abada2f57b029545d3587bec25600938aac55c1f",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000013,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 13"
+     ]
+    ],
+    "content": "fixture 13 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "66444e93f2391db4c99b63d6abada2f57b029545d3587bec25600938aac55c1f",
+    "id": "a2475424313ab4ff74650b9cb0d1547abee71ec9e3c52f15c8891f6e49a71fb4",
+    "sig": "ac8f8f4b1dc83d01dd82c0e15a9f1b4291b61015d5254bcc721f9de0622eb8d1cdd8efbb014fb7295ed23103330bb8ad8b186c94fc51c7c63396ec93e34ba1dd"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-14",
+   "npub": "npub1rgpra2ed920pmnsutyc2fdwr0vksjv98hr6q6jk3jdzpk9flcwustjm3nk",
+   "pubkey_hex": "1a023eab2d2a9e1dce1c5930a4b5c37b2d0930a7b8f40d4ad193441b153fc3b9",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000014,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 14"
+     ]
+    ],
+    "content": "fixture 14 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "1a023eab2d2a9e1dce1c5930a4b5c37b2d0930a7b8f40d4ad193441b153fc3b9",
+    "id": "9af0eeff8a893ed0d1cf334628b6e963102154ebe2d314f03f769093a1af55bf",
+    "sig": "a95db2d152d15120ff3976c1c49dff7aabd926d9a56d0861b65703b708507a0e2a1ff1fcc2e90f4523c0d8b7113335e35d50366668f6ebc65daa10ccde73781e"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-15",
+   "npub": "npub1jdaqtklf480xxukh7hk3uw86j40fklpnu40hk7rdj6n06hyrrqaqentyyg",
+   "pubkey_hex": "937a05dbe9a9de6372d7f5ed1e38fa955e9b7c33e55f7b786d96a6fd5c83183a",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000015,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 15"
+     ]
+    ],
+    "content": "fixture 15 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "937a05dbe9a9de6372d7f5ed1e38fa955e9b7c33e55f7b786d96a6fd5c83183a",
+    "id": "ee92bee181e8e12d9ce7595f3c3f9ce74485bf4bd3479d6be9576395d7b28b4f",
+    "sig": "fcb167714bd416bc3b320ac4be7d321c225ff98b1ccde8a1ae05cf79a39001c986380a843b1a3a596f1529dd0e29deaeb9aaa746256778878a9e9d8c9fb392d1"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-16",
+   "npub": "npub1pltuhmwlv96qqnqjw7xt0fwd95pwxl5zwxnnurqpytqne47waqfs5mcetm",
+   "pubkey_hex": "0fd7cbeddf6174004c12778cb7a5cd2d02e37e8271a73e0c0122c13cd7cee813",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000016,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 16"
+     ]
+    ],
+    "content": "fixture 16 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "0fd7cbeddf6174004c12778cb7a5cd2d02e37e8271a73e0c0122c13cd7cee813",
+    "id": "ac213b67c4b5deb1442eec401074a1da286084ac0a8775903c8e1b8db95034b2",
+    "sig": "417f8dccb3bfa278309a8ba14d2855df6cd1d0b43cd515c9d935290fee0b277b1e696547b4235bf2165da76854d3cbc3a7f313eb611e4b4c1a870bc486ea1cb6"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-17",
+   "npub": "npub1vv8lgmum86lzu93hgvyguc0c9457dw482r7lnxtghandgt776hfsgl54pd",
+   "pubkey_hex": "630ff46f9b3ebe2e163743088e61f82d69e6baa750fdf99968bf66d42fded5d3",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000017,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 17"
+     ]
+    ],
+    "content": "fixture 17 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "630ff46f9b3ebe2e163743088e61f82d69e6baa750fdf99968bf66d42fded5d3",
+    "id": "bc8d24fdf631a225d9bf4eff2460dcf464bde3bb6f38f092f3c22ffb022abc8a",
+    "sig": "7dcedfb04e4b0fa4ee17315b5998583cc2120574843af748870779297b216b082e809654402b63ba0101a141031e9ec530533772b3519f3c3085445a6d1260c7"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-18",
+   "npub": "npub1scn5lzlrhlpflphg0al8gjzx0c9k29cyfmygzyz3wq70t83u6qts2ggn43",
+   "pubkey_hex": "86274f8be3bfc29f86e87f7e7448467e0b6517044ec8811051703cf59e3cd017",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000018,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 18"
+     ]
+    ],
+    "content": "fixture 18 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "86274f8be3bfc29f86e87f7e7448467e0b6517044ec8811051703cf59e3cd017",
+    "id": "e5aa999878394408744e67c77adeabe09e6fbeeabffa6006bec2b71511b18cdf",
+    "sig": "b7105fd536217fe6c285e361ddd8355ebf7dde3979abb05f36014e709b3fb7871029f46fc66e248bf2baf77a2784ce8ff98f2667e7b0eace97c965b5ec65e2eb"
+   }
+  },
+  {
+   "passphrase": "ocd-nip06-19",
+   "npub": "npub184ck6fv5yz3r5a5cexwsgkkl2932ffgdmjgtfe0zlkdmpy4hp4usztw4lz",
+   "pubkey_hex": "3d716d259420a23a7698c99d045adf5162a4a50ddc90b4e5e2fd9bb092b70d79",
+   "event": {
+    "kind": 1,
+    "created_at": 1790000019,
+    "tags": [
+     [
+      "t",
+      "ocd"
+     ],
+     [
+      "name",
+      "Zoë 19"
+     ]
+    ],
+    "content": "fixture 19 — ✓ \"quoted\" \\ back\nline",
+    "pubkey": "3d716d259420a23a7698c99d045adf5162a4a50ddc90b4e5e2fd9bb092b70d79",
+    "id": "87e344a31e6df936ad75e773f3638b1e711c313837eace686d60e228f143f2be",
+    "sig": "077f5c559367df6cde8879406f18aaccb18924c6f3de1af70d45a70ed8b7bcb5cee3dea8ea64d008240c546f647d0adf0417a06b241606a52b78f6450871010a"
+   }
+  }
+ ]
+}

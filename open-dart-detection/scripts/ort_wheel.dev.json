@@ -1,0 +1,13 @@
+{
+ "comment": "DEV-ONLY onnxruntime targets: interpreters no rig distro runs (bookworm cp311, noble cp312, trixie cp313 are in packaging/pydeps/trainer.lock.json). Read by scripts/ort_wheel.py only; never packaged. Build recipe: packaging/pydeps/README.md.",
+ "targets": {
+  "cp314-x86_64": {
+   "onnxruntime": {
+    "file": "onnxruntime-1.31.1-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "name": "onnxruntime",
+    "sha256": "1cb4cc5309512460a0100aed8dc9794d56039bd56f11c349b8ba7205a6c5cb57",
+    "version": "1.31.1"
+   }
+  }
+ }
+}

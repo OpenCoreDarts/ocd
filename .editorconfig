@@ -1,0 +1,45 @@
+# Line endings and formatter defaults for the files in this repository.
+# Line endings are also enforced by .gitattributes. Formatters: ruff.toml
+# (Python), ktlint (Kotlin, reads this file), shellcheck (shell).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{ts,tsx,js,mjs,cjs,json,jsonc,yml,yaml,html,css,scss,vue,svg,xml}]
+indent_size = 2
+
+[*.md]
+# two trailing spaces are a hard line break in Markdown
+trim_trailing_whitespace = false
+
+[{Makefile,*.mk}]
+indent_style = tab
+
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 140
+# ktlint: the Android Studio style, without the rules that only rewrite working code's layout
+ktlint_code_style = android_studio
+# the code uses trailing commas (the Compose convention): allowed, not churned away
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+ktlint_standard_no-wildcard-imports = disabled
+ktlint_standard_function-naming = disabled
+# files are named for their purpose (Discovery.kt, LaunchFlow.kt) and hold top-level functions too
+ktlint_standard_filename = disabled
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+[**/vendor/**]
+# third-party code stays exactly as shipped
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset

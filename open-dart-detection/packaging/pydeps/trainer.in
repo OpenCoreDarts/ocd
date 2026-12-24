@@ -1,0 +1,32 @@
+# Top-level Python dependencies of ocd-core that apt cannot supply on every supported
+# distro (bookworm / noble / trixie). The lock resolves the full closure per target into
+# trainer.lock.json; nothing here is installed with pip on a board.
+# EVERY package of the closure is pinned here, not only the top-level ones, to the version
+# the boards run. The lock fails if the closure grows a package this file does not name.
+# onnxruntime is NOT listed: it is a no-telemetry build, pinned by file in the lock.
+coincurve==21.0.0
+pydantic==2.12.5
+fastapi==0.128.0
+uvicorn==0.40.0
+httpx==0.28.1
+# declared by onnxruntime (its wheel is installed with --no-deps)
+flatbuffers==25.12.19
+protobuf==7.35.1
+packaging==25.0
+# uvicorn's fast event loop. Not required by uvicorn, so a resolver would not pull it in.
+# Pinned so every board runs the same loop (apt's 0.21.0).
+uvloop==0.21.0
+# --- what the above pull in, at the rig's versions ---
+pydantic-core==2.41.5
+annotated-types==0.7.0
+typing-extensions==4.15.0
+typing-inspection==0.4.2
+starlette==0.50.0
+annotated-doc==0.0.4
+anyio==4.12.1
+idna==3.10
+click==8.3.1
+h11==0.16.0
+httpcore==1.0.9
+# certifi is NOT here: it is apt's python3-certifi, which uses the system's certificate list
+# instead of a vendored CA bundle.

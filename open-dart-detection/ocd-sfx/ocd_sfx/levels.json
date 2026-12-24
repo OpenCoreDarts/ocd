@@ -1,0 +1,107 @@
+{
+  "kit_gain": 1.628827151025844,
+  "median_loudness_lufs": -25.738,
+  "peak_ceiling_dbtp": -1.0,
+  "sounds": {
+    "celebration-applause-small": {
+      "capped": false,
+      "file": "sounds/celebration/celebration-applause-small.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -23.998,
+      "notes": "",
+      "true_peak_dbtp": -8.1
+    },
+    "celebration-fireworks": {
+      "below_tier_lu": 2.038,
+      "capped": true,
+      "file": "sounds/celebration/celebration-fireworks.wav",
+      "gain": 1.288249551693134,
+      "loudness_lufs": -20.0,
+      "notes": "",
+      "true_peak_dbtp": -3.2
+    },
+    "celebration-popper": {
+      "capped": false,
+      "file": "sounds/celebration/celebration-popper.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -20.994,
+      "notes": "",
+      "true_peak_dbtp": -6.5
+    },
+    "digital-power-up": {
+      "capped": false,
+      "file": "sounds/digital/digital-power-up.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -26.009,
+      "notes": "",
+      "true_peak_dbtp": -10.9
+    },
+    "impact-light-hard": {
+      "capped": false,
+      "file": "sounds/impacts/impact-light-hard.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -28.01,
+      "notes": "clip shorter than 400 ms; measured with silence pad to 400 ms",
+      "true_peak_dbtp": -7.2
+    },
+    "impact-light-soft": {
+      "capped": false,
+      "file": "sounds/impacts/impact-light-soft.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -28.01,
+      "notes": "clip shorter than 400 ms; measured with silence pad to 400 ms",
+      "true_peak_dbtp": -11.3
+    },
+    "notification-failure-deflate": {
+      "capped": false,
+      "file": "sounds/notifications/notification-failure-deflate.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -26.502,
+      "notes": "",
+      "true_peak_dbtp": -16.9
+    },
+    "notification-success-chime": {
+      "capped": false,
+      "file": "sounds/notifications/notification-success-chime.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -25.497,
+      "notes": "",
+      "true_peak_dbtp": -18.0
+    },
+    "notification-success-fanfare": {
+      "capped": false,
+      "file": "sounds/notifications/notification-success-fanfare.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -25.484,
+      "notes": "",
+      "true_peak_dbtp": -12.6
+    },
+    "notification-success-flourish": {
+      "capped": false,
+      "file": "sounds/notifications/notification-success-flourish.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -25.483,
+      "notes": "",
+      "true_peak_dbtp": -15.4
+    },
+    "tone-ding-high": {
+      "capped": false,
+      "file": "sounds/tones/tone-ding-high.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -25.99,
+      "notes": "",
+      "true_peak_dbtp": -18.4
+    },
+    "tone-ding-mid": {
+      "capped": false,
+      "file": "sounds/tones/tone-ding-mid.wav",
+      "gain": 1.628827151025844,
+      "loudness_lufs": -25.978,
+      "notes": "",
+      "true_peak_dbtp": -17.6
+    }
+  },
+  "target_typical_lufs": -21.5,
+  "voice_reference_lufs": -18.5,
+  "window_s": 0.15
+}

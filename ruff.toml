@@ -1,0 +1,27 @@
+# Python lint. `ruff check .` from the repository root.
+target-version = "py311"
+line-length = 120
+extend-exclude = [
+    "**/vendor",
+    "**/.venv*",
+    ".cache",                              # local tool caches
+    "**/node_modules",
+    "**/build",
+    "**/target",
+    "*.ipynb",
+]
+
+[lint]
+# ruff's own defaults: pyflakes (undefined names, unused imports/variables, redefinitions) and the
+# pycodestyle error classes E4/E7/E9 (imports, statements, syntax).
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    "E741",   # "l" / "O" as a name: a font question, not a bug
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = [
+    "F811",   # pytest: a fixture is imported, then requested by the same name
+    "E402",   # a test may set sys.path or env before importing what it tests
+]
+"**/conftest.py" = ["F811", "E402"]

@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* same theme as the app, before first paint — default Open Core Darts; a saved choice stays */
+try{var _t=localStorage.getItem('dt_theme');document.documentElement.dataset.theme=(_t==='ocd'||_t==='dart-room'||_t==='light'||_t==='dark'||_t==='amber')?_t:'ocd'}catch(e){document.documentElement.dataset.theme='ocd'}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Open Core Darts (OCD) — Game modes</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/theme.css">
+<style>
+  /* aliases over the shared tokens — the page's rules below stay untouched */
+  :root {
+    --bg: rgb(var(--c-app));
+    --card: rgb(var(--c-surface-2));
+    --card2: rgb(var(--c-surface-1));
+    --text: rgb(var(--c-ink));
+    --muted: rgb(var(--c-ink-muted));
+    --accent: rgb(var(--c-ok));
+    --amber: rgb(var(--c-accent-text));
+    --sky: rgb(var(--c-info-text));
+    --border: rgb(var(--c-line));
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; min-height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body);
+    line-height: 1.5;
+  }
+  a { color: var(--sky); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  header { text-align: center; margin-bottom: 1.75rem; }
+  h1 { font-size: 1.85rem; margin: 0 0 0.35rem; font-weight: 800; }
+  .tagline { color: rgb(var(--c-info-text)); opacity: 0.85; font-style: italic; font-size: 0.9rem; margin-bottom: 0.75rem; }
+  .nav {
+    display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem;
+    justify-content: center; font-size: 0.9rem; margin-top: 0.75rem;
+  }
+  .nav a {
+    color: var(--sky); text-decoration: underline;
+  }
+  .lead { color: var(--muted); font-size: 0.95rem; text-align: center; max-width: 28rem; margin: 0 auto 1.5rem; }
+  h2 {
+    font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--amber); margin: 1.75rem 0 0.75rem; font-weight: 700;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.1rem 1.1rem; margin-bottom: 0.75rem;
+  }
+  .card h3 { margin: 0 0 0.2rem; font-size: 1.15rem; font-weight: 700; }
+  .blurb { color: rgb(var(--c-ok-text)); font-size: 0.85rem; margin: 0 0 0.65rem; }
+  .card p { margin: 0 0 0.5rem; color: rgb(var(--c-ink)); font-size: 0.95rem; }
+  .card ul {
+    margin: 0; padding-left: 1.15rem; color: rgb(var(--c-ink)); font-size: 0.92rem;
+  }
+  .card li { margin: 0.25rem 0; }
+  .card b { color: rgb(var(--c-ink-bright)); }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.75rem;
+  }
+  .chip {
+    font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: var(--radius);
+    background: rgb(var(--c-surface-1)); color: var(--muted); border: 1px solid var(--border);
+  }
+  .chip.hi { color: rgb(var(--c-ok-text)); border-color: rgb(var(--c-ok-active)); }
+  .chip.lo { color: rgb(var(--c-accent-text)); border-color: rgb(var(--c-accent-soft)); }
+  footer {
+    text-align: center; margin-top: 2rem; color: var(--muted); font-size: 0.8rem;
+  }
+  footer a { color: var(--accent); }
+  code { font-size: 0.85em; background: rgb(var(--c-surface-1)); padding: 0.05em 0.3em; border-radius: var(--radius); }
+
+  .page-mark { display: block; height: 2rem; width: auto; margin: 0 auto 0.75rem; color: rgb(var(--c-ink-bright)); }
+  h1 { font-family: var(--font-sign); font-weight: 400; letter-spacing: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="page-mark" viewBox="0 0 4937 720" role="img" aria-label="OCDarts — Open Core Darts"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-modes"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-modes)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg>
+    <h1>🎯 Game modes</h1>
+    <div class="tagline">Train the machine that trains you.</div>
+    <p class="lead">Every mode available on this board — rules at a glance. Open the trainer to play.</p>
+    <nav class="nav">
+      <a href="./">← Back to trainer</a>
+      <a href="./changelog">What's new</a>
+      <a href="./#">Pick a game</a>
+    </nav>
+  </header>
+
+  <!-- ── Match & multiplayer ─────────────────────────────────────────── -->
+  <h2>Match &amp; multiplayer</h2>
+
+  <article class="card" id="x01">
+    <h3>X01</h3>
+    <p class="blurb">170 / 301 / 501 / 701 · solo, race, or 501 match</p>
+    <p><b>Goal:</b> race from the start score to exactly 0.</p>
+    <ul>
+      <li>Every dart subtracts its value. <b>Finish on a double</b> (or bull) unless straight-out is on.</li>
+      <li><b>Bust</b> cancels the whole visit — score snaps back to the visit start.</li>
+      <li><b>Setup:</b> start chips · per-player DO/SO · 2 players → optional 501 match (first to 2/3/5 legs) · RANKED if both signed in, else FRIENDLY.</li>
+      <li>Leaderboards are per combo (<code>x01</code>, <code>x01_301</code>, <code>x01_501_so</code>, …) plus Highest Finish.</li>
+    </ul>
+    <div class="meta"><span class="chip lo">lower darts</span><span class="chip">1–3 players</span><span class="chip">match / Elo</span></div>
+  </article>
+
+  <article class="card" id="cricket">
+    <h3>Cricket</h3>
+    <p class="blurb">Close 20–15 + bull (or Random / Hidden) · Score / No score / Cut-throat</p>
+    <p><b>Goal:</b> close <b>20 · 19 · 18 · 17 · 16 · 15 · Bull</b> — or a Random / Hidden set of six numbers + Bull.</p>
+    <ul>
+      <li><b>Marks:</b> S=1 · D=2 · T=3 · outer bull=1 · inner=2. Three marks closes a number.</li>
+      <li><b>Score:</b> extras after you close score for <b>you</b> while an opponent is open. Win with everything closed and points ≥ others.</li>
+      <li><b>No score:</b> marks only — first to close all seven wins.</li>
+      <li><b>Cut-throat:</b> extras dump onto each open opponent. <b>Lowest</b> score wins once closed.</li>
+      <li><b>Numbers:</b> Standard (20–15) · <b>Random</b> (six sectors + Bull, shown) · <b>Hidden</b> (headers stay <b>?</b> until hit). Works in FFA and 2v2 Teams. Random/Hidden stay off competitive boards.</li>
+      <li>3 darts per turn, then pull. Boards split by tag <code>variant:score|noscore|cutthroat</code>.</li>
+    </ul>
+    <div class="meta"><span class="chip">1–4 players</span><span class="chip">2v2</span><span class="chip">variants</span></div>
+  </article>
+
+  <!-- ── Around the board ────────────────────────────────────────────── -->
+  <h2>Around the board</h2>
+
+  <article class="card" id="around_the_clock">
+    <h3>Around the Clock</h3>
+    <p class="blurb">1→20→Bull · advance on hit · any or doubles</p>
+    <p><b>Goal:</b> clear the board in order in the <b>fewest darts</b>.</p>
+    <ul>
+      <li><b>Advance on hit only</b> — miss and you stay on the same number.</li>
+      <li>Setup: <b>Any ring</b> (S/D/T) or <b>Doubles only</b> (finish on the red bull).</li>
+      <li>Optional <b>Pressure</b> (one player): a visit with no hit steps back one number — stats only, no leaderboard.</li>
+    </ul>
+    <div class="meta"><span class="chip lo">lower darts</span><span class="chip">race</span></div>
+  </article>
+
+  <article class="card" id="around_the_world">
+    <h3>Around the World</h3>
+    <p class="blurb">1→20→Bull · 3 darts each · S=1 D=2 T=3</p>
+    <p><b>Goal:</b> highest score walking the board — not a speed race.</p>
+    <ul>
+      <li><b>3 darts per number</b>, then you <b>always</b> move on (hit or miss).</li>
+      <li>On target: single = 1 · double = 2 · triple = 3. Bull: outer 1, inner 2.</li>
+      <li>Not Clock (that stays until you hit). Max without bull: 180 (all trebles).</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">fixed length</span></div>
+  </article>
+
+  <!-- ── Scoring drills ──────────────────────────────────────────────── -->
+  <h2>Scoring drills</h2>
+
+  <article class="card" id="count_up">
+    <h3>Count-Up</h3>
+    <p class="blurb">Highest total</p>
+    <p><b>Goal:</b> the highest total score.</p>
+    <ul>
+      <li>8 rounds × 3 darts = 24 darts.</li>
+      <li>Every dart adds its value (S / D×2 / T×3). Bull 50, outer 25. Best dart: T20 = 60.</li>
+      <li>No target, no bust — go for the biggest numbers.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span></div>
+  </article>
+
+  <article class="card" id="shanghai">
+    <h3>Shanghai</h3>
+    <p class="blurb">S+D+T of a number</p>
+    <p><b>Goal:</b> highest total over <b>7 rounds</b>.</p>
+    <ul>
+      <li>Round R targets number R. 3 darts per round.</li>
+      <li>Single / double / triple of that number = 1× / 2× / 3× R.</li>
+      <li><b>Shanghai</b> (S+D+T of the number in one round) = instant win.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">instant win</span></div>
+  </article>
+
+  <article class="card" id="hs3">
+    <h3>High Score 3</h3>
+    <p class="blurb">Best 3-dart visit</p>
+    <p><b>Goal:</b> the biggest single 3-dart visit.</p>
+    <ul>
+      <li>9 visits of 3 darts. Your <b>best visit</b> is the score (max 180).</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span></div>
+  </article>
+
+  <article class="card" id="treble20">
+    <h3>Treble 20</h3>
+    <p class="blurb">T20 accuracy test</p>
+    <p><b>Goal:</b> hit as many <b>T20s</b> as you can.</p>
+    <ul>
+      <li>30 darts, all at treble 20. Score = number of trebles. Weekly benchmark.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher hits</span></div>
+  </article>
+
+  <article class="card" id="treble20_until">
+    <h3>Treble 20 · until</h3>
+    <p class="blurb">T20 until you've hit it N times</p>
+    <p><b>Goal:</b> the N-th treble ends the game — in as few darts as possible.</p>
+    <ul>
+      <li>Pick N in the setup (1 · 3 · 5 · 10). Score = darts needed. Own board, never mixed with the 30-dart test.</li>
+    </ul>
+    <div class="meta"><span class="chip lo">lower darts</span></div>
+  </article>
+
+  <article class="card" id="jdc">
+    <h3>JDC Challenge</h3>
+    <p class="blurb">3-part skill test + tier</p>
+    <p><b>Goal:</b> highest total over three parts — earns a colour tier.</p>
+    <ul>
+      <li><b>Part 1 — Shanghai 10→15</b> (S/D/T scoring, +100 for a true Shanghai).</li>
+      <li><b>Part 2 — Doubles round-the-clock</b> D1→D20→Bull (+50 / Bull +100).</li>
+      <li><b>Part 3 — Shanghai 15→20.</b></li>
+      <li>Tiers: White → Yellow → Orange → Green → Blue → <b>Red</b>.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">tier</span></div>
+  </article>
+
+  <!-- ── Doubles & finishing ─────────────────────────────────────────── -->
+  <h2>Doubles &amp; finishing</h2>
+
+  <article class="card" id="bobs_27">
+    <h3>Bob's 27</h3>
+    <p class="blurb">Doubles trainer</p>
+    <p><b>Goal:</b> highest score on a brutal doubles workout. Start at <b>27</b>.</p>
+    <ul>
+      <li>Targets: D1 → D2 → … → D20 → Bull, 3 darts each.</li>
+      <li>Each hit on the double: <b>+2×N</b>. Miss with all three: <b>−2×N</b>.</li>
+      <li><b>Bust = game over</b> if score drops below 0.</li>
+      <li>Optional <b>Pressure</b> (one player): beat your best, or take a forfeit at your weakest double.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">doubles</span></div>
+  </article>
+
+  <article class="card" id="checkout">
+    <h3>Checkout 121</h3>
+    <p class="blurb">Progressive finishing</p>
+    <p><b>Goal:</b> complete as many checkouts as you can.</p>
+    <ul>
+      <li>Starts at <b>41</b> — 3 darts to take it out <b>on a double</b>.</li>
+      <li>Finish → next checkout +1. Miss → holds. Score = checkouts completed.</li>
+      <li>Optional <b>Pressure</b> (one player): a miss sends you back to 41 — stats only, no leaderboard.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher checkouts</span></div>
+  </article>
+
+  <article class="card" id="finishing50">
+    <h3>Finishing 50</h3>
+    <p class="blurb">Checkout ladder · +10 on a finish, −1 on a miss</p>
+    <p><b>Goal:</b> climb as high as you can from 50, three darts per checkout.</p>
+    <ul>
+      <li>Check it → +10. Miss → −1. Ends after 25 rounds, above 170, or when the next number is a bogey (159·162·163·165·166·168·169) — so checking 149/152/153/155/156/158 ends the game there, on purpose.</li>
+      <li>Score = the number you end on (a bogey counts; 170 out = 180). Fixed rules, one board.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher number</span><span class="chip">doubles</span></div>
+  </article>
+
+  <article class="card" id="checkout_routes">
+    <h3>Checkout Routes</h3>
+    <p class="blurb">Doubles finishing routes</p>
+    <p><b>Goal:</b> highest total on three fixed finishing routes.</p>
+    <ul>
+      <li>Routes: D20·D10·D5 · D16·D8·D4 · D16·D12·D6.</li>
+      <li>Each route is one visit (3 darts, one double each). Only the highlighted double scores.</li>
+      <li>Or type your own routes in the setup (D16,D8,D4; …) — a custom set keeps its own board.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">doubles</span></div>
+  </article>
+
+  <!-- ── Specialty ───────────────────────────────────────────────────── -->
+  <h2>Specialty</h2>
+
+  <article class="card" id="bermuda">
+    <h3>Bermuda Triangle (Halve-It)</h3>
+    <p class="blurb">Hit the target or lose half your score</p>
+    <p><b>Goal:</b> 13 rounds — hit the target, or half your total is gone.</p>
+    <ul>
+      <li>Sequence: 12 · 13 · 14 · any D · 15 · 16 · 17 · any T · 18 · 19 · 20 · bull (25) · inner bull (50).</li>
+      <li>S/D/T of a number at full value; any-double / any-triple only that ring.</li>
+      <li>Miss with all three → total halved (floor). One hit keeps you safe.</li>
+    </ul>
+    <div class="meta"><span class="chip hi">higher points</span><span class="chip">risk</span></div>
+  </article>
+
+  <article class="card" id="group_builder">
+    <h3>Group Builder</h3>
+    <p class="blurb">Tightest grouping (mm)</p>
+    <p><b>Goal:</b> the tightest grouping — pure consistency. <b>Lower is better.</b></p>
+    <ul>
+      <li>5 rounds of 3 darts at the 20. Score = best (smallest) spread in mm.</li>
+      <li>Camera-only — no manual app can measure this.</li>
+    </ul>
+    <div class="meta"><span class="chip lo">lower mm</span><span class="chip">CV-only</span></div>
+  </article>
+
+  <!-- ── Party (Play) ────────────────────────────────────────────────── -->
+  <h2>Party (Play)</h2>
+
+  <article class="card" id="party501">
+    <h3>Party 501</h3>
+    <p class="blurb">501 free-for-all · no player limit · optional Skip player</p>
+    <p><b>Goal:</b> be the first to check out from <b>501</b> on a double, with any number of players passing one board.</p>
+    <ul>
+      <li><b>2+ players</b>, no player limit. Every player starts on <b>501</b>, double out; 3 darts per turn, then pull.</li>
+      <li>The first player to check out exactly wins. Every player keeps their own darts and average.</li>
+      <li><b>Skip player</b> (optional at setup, on by default): before a player has thrown a dart in their turn, pass the turn to the next player. The skipped player stays in the game and comes up again on their next turn.</li>
+      <li>Party only — local stats, not competitive boards. Not available in 2v2 Teams.</li>
+    </ul>
+    <div class="meta"><span class="chip">2+ players</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="gotcha">
+    <h3>Gotcha</h3>
+    <p class="blurb">Count up · exact finish · land on their score to reset them</p>
+    <p><b>Goal:</b> climb from <b>0</b> to exactly <b>301</b> or <b>501</b> — and knock rivals back to 0 along the way.</p>
+    <ul>
+      <li><b>2–4 players</b> free-for-all, 3 darts per turn; every dart adds its face value.</li>
+      <li><b>Gotcha!</b> Match another player's non-zero score on any dart and they reset to <b>0</b>.</li>
+      <li><b>Exact finish:</b> land on the target to win; going over busts the visit back to turn start.</li>
+    </ul>
+    <div class="meta"><span class="chip">2–4 players</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="killer">
+    <h3>Killer</h3>
+    <p class="blurb">Hit your double to arm · knock out rivals' lives · last standing</p>
+    <p><b>Goal:</b> eliminate every opponent — last player alive wins.</p>
+    <ul>
+      <li><b>3–4 players</b> free-for-all. Each gets a unique number (1–20, <b>random</b>, <b>weak-hand throw</b> or <b>picked by hand</b>) and <b>3 or 5 lives</b>.</li>
+      <li>Hit <b>your own double</b> to become a Killer; then hit <b>opponents' doubles</b> to remove 1 life each.</li>
+      <li>Hitting your own double while already a Killer costs you 1 life.</li>
+    </ul>
+    <div class="meta"><span class="chip">3–4 players</span><span class="chip">doubles</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="tictactoe">
+    <h3>Tic-Tac-Toe</h3>
+    <p class="blurb">3×3 board numbers · S/D/T marks · first 3-in-a-row</p>
+    <p><b>Goal:</b> claim <b>3 squares in a row</b> (row, column, or diagonal) on a 3×3 grid.</p>
+    <ul>
+      <li><b>2 players</b> or <b>2v2 Teams</b> (alternating turns). Fixed or randomized 9-number grid.</li>
+      <li>Single = 1 mark, double = 2, triple = 3. First side to <b>3 marks</b> on an open square claims it.</li>
+      <li>All 9 squares claimed with no line ends in a draw.</li>
+    </ul>
+    <div class="meta"><span class="chip">2p / 2v2 teams</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="golf">
+    <h3>Golf</h3>
+    <p class="blurb">9/18 holes · last dart counts · lowest strokes wins</p>
+    <p><b>Goal:</b> finish the course with the <b>fewest strokes</b>.</p>
+    <ul>
+      <li><b>1–4 players</b> free-for-all. Hole <b>h</b> aims sector <b>h</b>. Up to 3 darts; last dart sets the hole; pull early to bank.</li>
+      <li>On the sector: Double = 1 · Triple = 2 · inner single = 3 · outer single = 4 · miss = 5.</li>
+      <li>Party only — local stats, not competitive boards. Not available in 2v2 Teams.</li>
+    </ul>
+    <div class="meta"><span class="chip lo">lower strokes</span><span class="chip">1–4 players</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="pin_sniper">
+    <h3>Closest to the Pin</h3>
+    <p class="blurb">1 dart each at the pin · closest mm wins the round</p>
+    <p><b>Goal:</b> win the most rounds by landing <b>closest (mm)</b> to a random pin.</p>
+    <ul>
+      <li><b>2–4 players</b> free-for-all. <b>5 or 9 rounds</b>; each seat throws 1 dart per round (batched pulls of ≤3).</li>
+      <li>Closest dart scores +1 (ties within 0.5 mm both score). Points win; mean mm is the tiebreak.</li>
+      <li>Camera-only. Party only — local stats, not competitive boards. Not available in 2v2 Teams.</li>
+    </ul>
+    <div class="meta"><span class="chip">2–4 players</span><span class="chip">CV-only</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="beat_score">
+    <h3>Beat the Score</h3>
+    <p class="blurb">Beat the last visit or lose a life · last one standing</p>
+    <p><b>Goal:</b> outscore the visit before yours — the last player with lives wins.</p>
+    <ul>
+      <li><b>2–4 players</b> free-for-all, <b>3 or 5 lives</b>. The first visit sets the bar; every visit after must score <b>more</b>.</li>
+      <li>Beat it and your total is the new bar. Equal or under costs a life and resets the bar — the next player sets a fresh one.</li>
+      <li>Throw all three darts: a higher total is a harder bar for the next player. At 0 lives you are out. Party only — local stats, not competitive boards.</li>
+    </ul>
+    <div class="meta"><span class="chip">2–4 players</span><span class="chip">party</span></div>
+  </article>
+
+  <article class="card" id="scram">
+    <h3>Scram</h3>
+    <p class="blurb">One side closes numbers, the other scores on them · then swap</p>
+    <p><b>Goal:</b> score more than the other side over two halves.</p>
+    <ul>
+      <li><b>2 players</b> or <b>2v2 Teams</b>. Numbers: <b>15–20 + Bull</b> or <b>1–20</b>.</li>
+      <li>The <b>Blocker</b> closes an open number with one hit; the <b>Scorer</b> scores its points while it is open. When all are closed the roles swap.</li>
+      <li>Half 2 ends when all are closed again — higher score wins. The half-2 Scorer who passes the other side wins on the spot.</li>
+    </ul>
+    <div class="meta"><span class="chip">2p / 2v2 teams</span><span class="chip">party</span></div>
+  </article>
+
+  <footer>
+    <p><a href="./">Open the trainer</a> to play any of these modes on this board.</p>
+  </footer>
+</div>
+</body>
+</html>

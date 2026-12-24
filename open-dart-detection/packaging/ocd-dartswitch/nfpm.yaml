@@ -1,0 +1,56 @@
+name: ocd-dartswitch
+arch: all                      # pure Python stdlib — one artifact for arm64 (Pi) and amd64 alike
+platform: linux
+version: ${PKG_VERSION}
+release: "1+${DISTRO}"
+section: misc
+priority: optional
+maintainer: "z3nlabs <hello@z3nlabs.net>"
+description: |
+  One-tap web toggle for a dartboard Pi: flip between the autodarts stack and the ocd-core
+  detector from a tablet. Always-on service on port 8090. A board that has autodarts
+  boots to autodarts; a board with only OCD installed starts the trainer.
+homepage: "https://ocdarts.com"
+license: "MIT OR Apache-2.0"
+
+depends:
+  - python3          # standard library only — no other Python package needed
+  - ocd-core (>= 26.12.2)   # the switch toggles TO the trainer and reads its settings folder; the trainer's deb creates the opendarts user
+  - sudo             # postinst installs a scoped sudoers.d drop-in; the unit calls sudo systemctl
+
+contents:
+  - src: ocd_dartswitch
+    dst: /opt/ocd-dartswitch/ocd_dartswitch
+  - src: packaging/ocd-dartswitch/ocd-dartswitch.service
+    dst: /usr/lib/systemd/system/ocd-dartswitch.service
+  # postinst validates this with `visudo -cf`, then installs it as the sudoers.d drop-in for
+  # ocd-dartswitch (never dropped raw into that directory by the package itself)
+  - src: packaging/ocd-dartswitch/sudoers
+    dst: /opt/ocd-dartswitch/sudoers
+    file_info:
+      mode: 0644
+  # start/stop/query autodarts v1 (system unit) or v2 (user unit) — the sudoers grants it per verb,
+  # so it must be root-owned and not writable by anyone else
+  - src: packaging/ocd-dartswitch/autodarts-ctl
+    dst: /usr/lib/ocd-dartswitch/autodarts-ctl
+    file_info:
+      mode: 0755
+  - src: packaging/ocd-dartswitch/VERSION
+    dst: /opt/ocd-dartswitch/VERSION
+  - src: LICENSE-MIT
+    dst: /opt/ocd-dartswitch/LICENSE-MIT
+    file_info:
+      mode: 0644
+  - src: LICENSE-APACHE
+    dst: /opt/ocd-dartswitch/LICENSE-APACHE
+    file_info:
+      mode: 0644
+  - src: ../NOTICE
+    dst: /opt/ocd-dartswitch/NOTICE
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: packaging/ocd-dartswitch/postinst.sh
+  preremove: packaging/ocd-dartswitch/prerm.sh
+  postremove: packaging/ocd-dartswitch/postrm.sh

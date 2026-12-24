@@ -1,0 +1,13 @@
+# What a DEVELOPER machine and CI pip-install for ocd-core (requirements.txt pulls this in).
+# A rig installs nothing with pip: its libraries are the ocd-core-deps package, built from
+# packaging/pydeps/trainer.in — exact versions, and trainer/tests/test_requirements_conformance.py
+# fails if a floor below is not met by the version pinned there.
+# Everything else the trainer imports comes from apt on a rig — numpy, opencv, scipy,
+# mnemonic, segno, cryptography: nfpm.yaml `depends`. Pillow is not a rig dependency.
+pydantic>=2
+fastapi>=0.100               # needs pydantic v2 — bookworm's apt fastapi 0.92 cannot
+uvicorn>=0.22                # timeout_graceful_shutdown (trainer/__main__.serve_kwargs degrades below)
+httpx
+# onnxruntime is not listed here. The packaged board uses our onnxruntime build with telemetry
+# off. Public CI and a source checkout use PyPI's wheel: `pip install onnxruntime==1.31.1`.
+coincurve>=18                # player IDs: 18.0.0 is the first release with sign_schnorr (BIP340)

@@ -1,0 +1,32 @@
+{
+  "palette": ["#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff"],
+  "cases": [
+    {"why": "nobody picked: slot defaults",
+     "picked": {}, "players": ["a", "b", "c"], "remote": null,
+     "want": ["#ff5200", "#80ff00", "#00ffff"]},
+    {"why": "a default steps past a colour another player picked ",
+     "picked": {"ann": "#ff5200"}, "players": ["cat", "ann"], "remote": null,
+     "want": ["#80ff00", "#ff5200"]},
+    {"why": "two local players picked the same colour: the later seat takes a default",
+     "picked": {"a": "#ff5200", "b": "#FF5200"}, "players": ["a", "b"], "remote": null,
+     "want": ["#ff5200", "#80ff00"]},
+    {"why": "online: the opponent's colour from the hub reaches this board",
+     "picked": {"ann": "#00ffff"}, "players": ["ann", "cat"], "remote": [null, "#8000ff"],
+     "want": ["#00ffff", "#8000ff"]},
+    {"why": "online: both picked the same colour — seat 0 keeps it, seat 1 takes the first free default",
+     "picked": {"ann": "#ff5200"}, "players": ["ann", "cat"], "remote": ["#ff5200", "#ff5200"],
+     "want": ["#ff5200", "#80ff00"]},
+    {"why": "the hub's colour wins by seat even when the opponent's name is in this roster",
+     "picked": {"cat": "#ffffff"}, "players": ["ann", "cat"], "remote": [null, "#ff0000"],
+     "want": ["#ff5200", "#ff0000"]},
+    {"why": "a remote colour that is not #rrggbb is ignored",
+     "picked": {}, "players": ["a", "b"], "remote": ["red", "#12345"],
+     "want": ["#ff5200", "#80ff00"]},
+    {"why": "a legacy hub without colours: as before",
+     "picked": {"b": "#ff5200"}, "players": ["a", "b"], "remote": [null, null],
+     "want": ["#80ff00", "#ff5200"]},
+    {"why": "three seats, a short remote list",
+     "picked": {}, "players": ["a", "b", "c"], "remote": ["#00ffff"],
+     "want": ["#00ffff", "#80ff00", "#ff0000"]}
+  ]
+}

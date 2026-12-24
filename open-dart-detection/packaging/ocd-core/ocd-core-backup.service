@@ -1,0 +1,15 @@
+[Unit]
+Description=Open Core Darts local backup (games, roster, highscores, groups, calibration)
+
+[Service]
+Type=oneshot
+# opendarts, not root. The auto-updater runs as root because it reads config.env; this job
+# must not. That file can hold the rig token, and a backup does not need it.
+User=opendarts
+Group=opendarts
+Environment=PYTHONPATH=/opt/ocd-core:/usr/lib/ocd-core/pydeps
+WorkingDirectory=/opt/ocd-core
+ExecStart=/usr/bin/python3 -m trainer.backup --out-dir /var/lib/ocd-core
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ocd-core-backup

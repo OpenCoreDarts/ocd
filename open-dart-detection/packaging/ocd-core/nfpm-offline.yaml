@@ -1,0 +1,183 @@
+# ocd-core-offline — the air-gap artifact.
+#
+# Same payload as ocd-core. No rig calibration — autocalibrate
+# runs fully offline. The Python libraries are the ocd-core-deps package (packaging/pydeps),
+# as for the daily deb: no pip, no wheelhouse.
+#
+# arch is ${PKG_ARCH}: one package per CPU, like the ocd-core-deps it is copied with.
+name: ocd-core-offline
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+release: "1+${DISTRO}"
+section: misc
+priority: optional
+maintainer: "z3nlabs <hello@z3nlabs.net>"
+description: |
+  Open Core Darts for a board that never sees the internet: the board software
+  and the tip-contact model, as in ocd-core. Install it together with
+  ocd-core-deps. Conflicts with ocd-core (same files).
+homepage: "https://ocdarts.com"
+license: "MIT OR Apache-2.0 (code); Open Core Darts Model License (ONNX weights — see /opt/ocd-core/data/MODEL_LICENSE.md)"
+# Same files as ocd-core, so only one of the two can be installed. Provides lets an
+# add-on that asks for ocd-core install beside this package. It carries this package's
+# version: a Provides without one does not satisfy a Depends that names a version.
+replaces:
+  - ocd-core
+conflicts:
+  - ocd-core
+provides:
+  - ocd-core (= ${PKG_VERSION}-1+${DISTRO})
+
+# ocd-core-deps: onnxruntime (packaged build, telemetry compiled out), coincurve, pydantic 2, fastapi, uvicorn,
+# httpx — unpacked, exact versions, the same on bookworm / noble / trixie (packaging/pydeps).
+# No pip on a rig.
+depends:
+  - python3
+  - ocd-core-deps (>= 1.0.2)
+  - python3-opencv
+  - python3-numpy
+  - python3-scipy
+  - python3-mnemonic
+  - python3-segno
+  - python3-cryptography     # key backups: AES-GCM for the optional key password (trainer/backup.py)
+  - sudo
+  - adduser
+# No Recommends, and no voice-pack Depends. An air-gap install of this deb
+# does not pull the voice packs or the mascot. Those
+# arrive only on a board whose updater drop-in names them.
+
+contents:
+  - src: trainer
+    dst: /opt/ocd-core/trainer
+  - src: calibration
+    dst: /opt/ocd-core/calibration
+  # Runtime ONNX serving closure only. Training scripts are not packaged.
+  - src: model/__init__.py
+    dst: /opt/ocd-core/model/__init__.py
+  - src: model/constants.py
+    dst: /opt/ocd-core/model/constants.py
+  - src: model/paths.py
+    dst: /opt/ocd-core/model/paths.py
+  - src: model/infer.py
+    dst: /opt/ocd-core/model/infer.py
+  - src: model/geometry_tip.py
+    dst: /opt/ocd-core/model/geometry_tip.py
+  - src: model/ring_fit.py
+    dst: /opt/ocd-core/model/ring_fit.py
+  - src: model/wire_crops.py
+    dst: /opt/ocd-core/model/wire_crops.py
+  - src: packaging/ocd-core/ocd-core.service
+    dst: /usr/lib/systemd/system/ocd-core.service
+  - src: packaging/ocd-core/ocd-core.sh
+    dst: /usr/bin/ocd-core
+    file_info:
+      mode: 0755
+  # Game-aware auto-update. Same set as nfpm.yaml; see the comment there.
+  - src: packaging/ocd-core/ocd-core-autoupdate.sh
+    dst: /usr/bin/ocd-core-autoupdate
+    file_info:
+      mode: 0755
+  - src: packaging/ocd-core/autoupdate_gate.py
+    dst: /usr/lib/ocd-core/autoupdate_gate.py
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/ocd-core-autoupdate.service
+    dst: /usr/lib/systemd/system/ocd-core-autoupdate.service
+  - src: packaging/ocd-core/ocd-core-autoupdate.timer
+    dst: /usr/lib/systemd/system/ocd-core-autoupdate.timer
+  - src: packaging/ocd-core/ocd-core-backup.service
+    dst: /usr/lib/systemd/system/ocd-core-backup.service
+  - src: packaging/ocd-core/ocd-core-backup.timer
+    dst: /usr/lib/systemd/system/ocd-core-backup.timer
+  # Pi speaker. A user unit: the desktop login owns PipeWire, opendarts does not.
+  - src: packaging/ocd-core/ocd-core-caller.service
+    dst: /usr/lib/systemd/user/ocd-core-caller.service
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/caller-user
+    dst: /usr/lib/ocd-core/caller-user
+    file_info:
+      mode: 0755
+  # ExecStartPre=+ root repair of data-dir ownership before each start.
+  - src: packaging/ocd-core/data-owner.py
+    dst: /usr/lib/ocd-core/data-owner
+    file_info:
+      mode: 0755
+  - src: packaging/ocd-dartswitch/autodarts-ctl
+    dst: /usr/lib/ocd-core/autodarts-ctl
+    file_info:
+      mode: 0755
+  - src: packaging/ocd-core/sudoers
+    dst: /opt/ocd-core/sudoers
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/env.default
+    dst: /usr/lib/ocd-core/config.env.template
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/VERSION
+    dst: /opt/ocd-core/VERSION
+  # The model a fresh board scores with, frozen into the package, so an install
+  # with no network scores from the first dart. A later update into
+  # /var/lib/ocd-core wins over this file. MODEL.json names the model.
+
+  - src: data/tipnet.onnx
+    dst: /opt/ocd-core/data/tipnet.onnx
+  - src: data/MODEL.json
+    dst: /opt/ocd-core/data/MODEL.json
+  # The wire refiner: the second model that re-reads a dart's field from the camera pictures
+  # (trainer/pipeline/wire_refine.py, DT_WIRE_REFINER). Not in git. This tree reads
+  # data/wire_refiner.onnx; the weights are published at https://ocdarts.com/ocd/models/.
+  # Download the file and place it there before packaging. The build does not need
+  # data/wire_refiner.json. Facts are in the file's own metadata.
+  - src: data/wire_refiner.onnx
+    dst: /opt/ocd-core/data/wire_refiner.onnx
+  # The per-camera tip detector (trainer/pipeline/step3_shadow.py, DT_STEP3): on by default.
+  # Not in git, same place and same download as the wire refiner (data/percam_tipnet.onnx).
+  # The build does not need data/percam_tipnet.json.
+  - src: data/percam_tipnet.onnx
+    dst: /opt/ocd-core/data/percam_tipnet.onnx
+  # License texts packed with the board. Paths are relative to open-dart-detection/.
+  # NOTICE and LICENSING.md sit at the repository root; MODEL_LICENSE.md sits beside INSTALL.md.
+  - src: MODEL_LICENSE.md
+    dst: /opt/ocd-core/data/MODEL_LICENSE.md
+    file_info:
+      mode: 0644
+  - src: LICENSE-MIT
+    dst: /opt/ocd-core/LICENSE-MIT
+    file_info:
+      mode: 0644
+  - src: LICENSE-APACHE
+    dst: /opt/ocd-core/LICENSE-APACHE
+    file_info:
+      mode: 0644
+  - src: ../LICENSING.md
+    dst: /opt/ocd-core/LICENSING.md
+    file_info:
+      mode: 0644
+  - src: ../NOTICE
+    dst: /opt/ocd-core/NOTICE
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/licenses/tailwindcss-MIT.txt
+    dst: /opt/ocd-core/licenses/tailwindcss-MIT.txt
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/licenses/vite-MIT.txt
+    dst: /opt/ocd-core/licenses/vite-MIT.txt
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/licenses/OFL-Bungee.txt
+    dst: /opt/ocd-core/licenses/OFL-Bungee.txt
+    file_info:
+      mode: 0644
+  - src: packaging/ocd-core/licenses/OFL-AtkinsonHyperlegible.txt
+    dst: /opt/ocd-core/licenses/OFL-AtkinsonHyperlegible.txt
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: packaging/ocd-core/postinst.sh
+  preremove: packaging/ocd-core/prerm.sh
+  postremove: packaging/ocd-core/postrm.sh

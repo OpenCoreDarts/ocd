@@ -1,0 +1,25 @@
+[Unit]
+Description=OCD WLED bridge (ocd-core events -> WLED lights)
+# Start/stop/restart with ocd-core: mode switch off → bridge off (don't fight
+# darts-wled); trainer restart → bridge restarts and re-subscribes to /events.
+After=network.target ocd-core.service
+PartOf=ocd-core.service
+
+[Service]
+Type=simple
+User=opendarts
+Group=opendarts
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+EnvironmentFile=-/etc/ocd-wled.conf
+WorkingDirectory=/opt/ocd-wled
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m ocd_wled.main
+Restart=always
+RestartSec=3
+
+[Install]
+# Pulled in when ocd-core starts (enable creates ocd-core.service.wants/…).
+WantedBy=ocd-core.service

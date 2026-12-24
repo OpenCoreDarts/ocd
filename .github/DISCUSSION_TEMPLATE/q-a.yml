@@ -1,0 +1,27 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        DIY builds, cameras, lighting and setup questions are welcome here. The more of the details
+        below you give, the easier it is for someone to help. Never paste passwords or tokens.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Board and OS
+      options:
+        - Raspberry Pi 5 — Raspberry Pi OS Trixie (arm64)
+        - Raspberry Pi 5 — Raspberry Pi OS Bookworm (arm64)
+        - PC — Ubuntu 24.04 (amd64)
+        - Something else
+        - Not built yet
+  - type: input
+    id: cameras
+    attributes:
+      label: Cameras and light
+      placeholder: "3× OV9732 on a ring, LED ring in solid white"
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true

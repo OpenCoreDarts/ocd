@@ -1,0 +1,17 @@
+{
+  "vectors": [
+    {
+      "name": "test-mnemonic-empty-manifest",
+      "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      "archive_sk": "c7037c3d570aad04fac4ceb0b7af52dd59b038c686ed8f3af34bca5346149073",
+      "ocdak": "ocdak1cuphc02hp2ksf7kye6ct0t6jm4vmqwxxsmkc7whnf099x3s5jpesqq29yw",
+      "holder_pk": "e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f",
+      "created_ts": 1790002000,
+      "salt": "00112233445566778899aabbccddeeff",
+      "nonce": "a1b2c3d4e5f60718293a4b5c",
+      "kdf_mode": 1,
+      "plaintext": "{\"counts\":{\"events\":0,\"legacy\":0,\"mm\":0},\"created_ts\":1790002000,\"holder_pk\":\"e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f\",\"source_rig\":\"\",\"type\":\"manifest\",\"v\":1}\n",
+      "sealed_b64": "T0NEQQEBAAEAAAAfeyJjcmVhdGVkX3RzIjoxNzkwMDAyMDAwLCJ2IjoxfQARIjNEVWZ3iJmqu8zd7v+hssPU5fYHGCk6S1xP8iogVA+/wAbwOUnAWYIdsShUzloacLx5mxrdO+M/xh+ZHMYeu3XfnSRaKlxiwwkLl07i9P7XhCWliF6CbhIrMvD2c1ESCpP8Uizh60uGlifHt96sqJaLlhwApFFKXYU5vPFpTlHf8w0TvIQV1PhPfC9madtR2nThteob4WidfPbu2ulwTkrIK+yk9qCQifVhj6LMn/hwd4bucdvDRnE9CVYOJzoMJcLYv2SlQ+kyQ9D2TAWZ"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/view_about"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#111111"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="32dp"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/about_version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#F2F2F2"
+        android:textSize="22sp" />
+
+    <TextView
+        android:id="@+id/about_host"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:textColor="#C8C8C8"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/about_link"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="https://ocdarts.com/ocd/ocd-board.apk"
+        android:textColor="#8EB4FF"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/about_update_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:textColor="#C8C8C8"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/about_update_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Check for updates"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/about_licences"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:text="Open-source licences" />
+
+    <ScrollView
+        android:id="@+id/about_licences_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/about_licences_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#C8C8C8"
+            android:textSize="12sp" />
+    </ScrollView>
+
+    <Button
+        android:id="@+id/about_forget"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:text="Forget this board" />
+
+    <Button
+        android:id="@+id/about_close"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Close" />
+</LinearLayout>

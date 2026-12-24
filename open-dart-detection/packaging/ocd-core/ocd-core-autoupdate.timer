@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Open Core Darts scoped auto-update
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

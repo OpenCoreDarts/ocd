@@ -1,0 +1,18 @@
+[Unit]
+Description=Open Core Darts scoped auto-update (defers while a game is live)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The same settings file as ocd-core itself: gives the wrapper DT_PORT and the
+# DT_UPDATE_* / DT_AUTOUPDATE_* tunables. Root reads it; the script never prints it
+# (it can hold the board's central token).
+EnvironmentFile=-/etc/ocd-core/config.env
+ExecStart=/usr/bin/ocd-core-autoupdate
+# The defer loop may legitimately hold for DT_UPDATE_DEFER_CAP_S (default 45 min) + apt time.
+# If the cap is raised past ~75 min, raise this too or systemd kills the wrapper mid-defer.
+TimeoutStartSec=90min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ocd-core-autoupdate

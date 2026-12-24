@@ -1,0 +1,22 @@
+# From a checkout: the trainer's runtime plus what a board gets from its packages, plus what the
+# trainer and calibration test suites import. A board installs none of this with pip.
+# From source, pip install onnxruntime==1.31.1. The PyPI wheel works for development.
+# The packaged board uses our onnxruntime build with telemetry off. Public CI uses PyPI's wheel of the same version.
+-r trainer/requirements.txt
+# Test with the versions the boards run (ocd-core-deps), not whatever the index has today.
+# A bump goes in packaging/pydeps/trainer.in so boards and checkouts stay together.
+-c packaging/pydeps/trainer.in
+numpy                        # rig: apt python3-numpy
+opencv-contrib-python-headless  # rig: apt python3-opencv (includes contrib wechat_qrcode)
+scipy                        # rig: apt python3-scipy (calibration/wires.py)
+pillow                       # tests + dev tools only (io_util certified loader) — NOT a rig dep
+mnemonic                     # rig: apt python3-mnemonic (player-ID words)
+segno                        # rig: apt python3-segno (player-ID QR)
+cryptography                 # rig: apt python3-cryptography (key backup password)
+onnx
+pyyaml
+pytest
+
+# torch is not a dependency of the board: it scores with onnxruntime. Only the maintainers'
+# training and its tests need it (CPU wheel, as their CI installs it):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu

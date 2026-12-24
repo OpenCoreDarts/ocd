@@ -1,0 +1,301 @@
+/* Shared 501 match chrome. Hosts add data-mu-scope on the paint root
+   (#match-ui-root on hub + trainer). Chip colors follow trainer tokens so
+   they stay themeable; on the hosted pages they resolve to the hub's
+   #ff6b6b / #4dabf7 / #ffd43b intent. */
+[data-mu-scope] [data-mu-seat].is-turn {
+  outline: 3px solid rgb(var(--c-ok-text));
+  outline-offset: 2px;
+}
+[data-mu-scope] [data-mu-seat].is-waiting { opacity: .78; }
+[data-mu-scope] [data-mu='visit-chips'] {
+  display: flex;
+  gap: .25rem;
+  margin-top: .25rem;
+  flex-wrap: wrap;
+}
+[data-mu-scope] .dart-chip {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: .05rem .3rem;
+  border-radius: var(--radius);
+  background: rgb(var(--c-surface-3));
+  font-family: var(--font-sign);
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+[data-mu-scope] .dart-chip.empty { opacity: .45; font-weight: 400; }
+[data-mu-scope] .dart-chip.triple { color: rgb(var(--c-danger-text)); }
+[data-mu-scope] .dart-chip.double { color: rgb(var(--c-info-text)); }
+[data-mu-scope] .dart-chip.bull { color: rgb(var(--c-warn-text)); }
+[data-mu-scope] .dart-chip.is-last {
+  outline: 2px solid rgb(var(--c-accent-text));
+  outline-offset: 1px;
+}
+.review-board svg {
+  width: 100%;
+  max-width: 320px;
+  display: block;
+  margin: 8px auto;
+  touch-action: manipulation;
+}
+.review-board svg [data-dart].is-selected {
+  stroke: rgb(var(--c-accent-text));
+  stroke-width: 3;
+}
+.review-darts {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-darts li {
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.review-darts li.is-selected {
+  outline: 2px solid rgb(var(--c-accent-text));
+}
+
+/* Hub page seat panels (hub_bootstrap renderJoinPanels): one box per seat token
+   this browser holds, with the join JSON to copy. */
+.seat-panel {
+  margin-bottom: 12px;
+  padding: 12px;
+  background: var(--bg-input);
+  border-radius: var(--radius);
+}
+.seat-panel-head {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.seat-panel pre {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
+
+/* THE SCORE CARD, offline (.pcard, 1-2 players) and online (.mu-seat) — ONE rule, keyed on the
+   shared role classes (guarded by
+   trainer/tests/test_score_card_sync.py). The name moves LEFT ("the score could be bigger if the
+   name would be moved to the left"): name and the meta lines stack in a narrow column, the score
+   takes the card's whole height beside them. A long name is never cut ("…"): its box is 12rem
+   with a -12rem margin, so it adds nothing to the column and cannot push the score; it runs on
+   BEHIND the score and fades out there.
+   IDENTICAL, not just alike: two cards are always equal width, the score has ONE size per tier
+   (--card-score, set on #controls with the panel tiers), the thrower is marked by an inset ring and
+   the other card is dimmed — nothing grows, shrinks or moves when the turn changes. */
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card{display:grid;
+  grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto max-content minmax(0,1fr);grid-template-areas:none;grid-template-rows:auto 1fr auto auto 1fr;
+  column-gap:0;row-gap:.1rem;align-items:center;padding:.15rem .5rem;overflow:hidden}
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-name{grid-column:1;grid-row:1;align-self:start;
+  font-size:.95rem;font-weight:700;line-height:1.05;justify-self:start;text-align:left;white-space:nowrap;
+  overflow:hidden;text-overflow:clip;width:12rem;margin-right:-12rem;position:relative;z-index:0;
+  -webkit-mask-image:linear-gradient(90deg,#000 55%,transparent 92%);mask-image:linear-gradient(90deg,#000 55%,transparent 92%)}
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-meta{grid-column:1;grid-row:3;
+  justify-self:start;text-align:left;white-space:nowrap;margin:0;padding-right:.4rem}
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-meta~.sc-meta{grid-row:4}
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-meta~.sc-meta~.sc-meta{grid-row:5}
+/* legs won, "(1)", right before the score; smaller than the score. Columns:
+   name/meta | space | legs | score | space — the two spaces centre "(1) 121" as one group. */
+.sc-card>.sc-legs{grid-column:3;grid-row:1/6;margin-right:.3rem;position:relative;z-index:1;font-size:calc(var(--card-score) * .32);
+  font-family:var(--font-sign);font-weight:400;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums;opacity:.85}
+.sc-card>.sc-legs:empty{display:none}
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-score{grid-column:4;grid-row:1/6;
+  text-align:center;position:relative;z-index:1;
+  font-size:var(--card-score);font-family:var(--font-sign);font-weight:400;line-height:.9;letter-spacing:0;font-variant-numeric:tabular-nums;
+  min-width:2.15em;max-width:100%}      /* the widest three digits ("888"): a changing score moves nothing beside it */
+:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-meta{font-size:.8rem;font-weight:700;line-height:1;min-height:0;max-width:100%;overflow:hidden;text-overflow:clip}
+@media (max-width:500px){:is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-meta{font-size:.7rem}}
+.sc-card{position:relative}
+/* the visit score (offline: so far this visit; online: the last visit, or BUST) — one badge for both,
+   top right BEHIND the number (the score is z-index 1), sized from the card's score  */
+.sc-card>.sc-visit{position:absolute;top:.2rem;right:.3rem;z-index:0;font-size:calc(var(--card-score) * .38);
+  font-family:var(--font-sign);font-weight:400;letter-spacing:0;line-height:1;padding:.08em .35em;border-radius:var(--radius);
+  background:rgb(var(--c-app) / .85);color:rgb(var(--c-ink-bright))}
+.sc-card>.sc-visit:empty{display:none}
+/* a phone's card, and a landscape one, is too narrow for "behind": the digits covered the badge whole. There it sits in front. */
+@media (max-width:500px){.sc-card>.sc-visit{z-index:2;top:.1rem;right:.15rem;font-size:calc(var(--card-score) * .3)}
+  /* the score stands close to the name column and the spare width is on the badge's side */
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card{
+    grid-template-columns:max-content .3rem auto max-content minmax(0,1fr)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-score{font-size:calc(var(--card-score) * .88)}}
+/* with its legs, "(1) 288" fits beside the average on the narrowest phone */
+@supports (width:1cqw){@media (max-width:500px){
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card{container-type:inline-size;
+    --card-fit:min(calc(var(--card-score) * .88), 22cqw)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-score{font-size:var(--card-fit)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-legs{font-size:calc(var(--card-fit) * .32);margin-right:.2rem}}}
+/* three or more cards in landscape keep the absolute badge, in front */
+@media (orientation:landscape){.sc-card>.sc-visit{z-index:2;top:.1rem;right:.15rem}}
+/* One or two cards (and the online card): the badge has its OWN room — the last column, top right,
+   which is at least as wide as the badge — so "(1) 371" centres in what is left and never runs under
+   it (the legs and the score overlapped). Portrait cards wider than a phone only: a phone's or a landscape card is too narrow for
+   all three side by side, and there the badge stays in front of the number. Three or more cards keep the absolute badge above. */
+@media (min-width:501px) and (orientation:portrait){
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card{
+    grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto max-content minmax(max-content,1fr)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-visit{position:relative;
+    top:auto;right:auto;grid-column:5;grid-row:1/6;align-self:start;justify-self:end;z-index:2;margin-top:.1rem}}
+/* A landscape card (wider than a phone) is too short and too narrow for "(1)", the score AND the badge
+   apart: the badge used to sit on the number. The badge has
+   a column of its own at the top right, in the name's row and at the name's size, and the score with
+   its "(1)" scales with the card's width (container units, never above --card-score) so that it
+   always fits beside it: smaller only where the card is narrow, the same on both cards. One or two
+   cards and the online card only.
+   Behind @supports: without container units (Chrome < 105, iOS < 16, an old WebView) the score's
+   size would be thrown away and fall back to body text, so such a browser keeps the earlier
+   landscape layout (the badge in front, the rule above) and its big score. */
+@supports (width:1cqw){
+@media (min-width:501px) and (orientation:landscape){
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card{container-type:inline-size;
+    --card-fit:min(var(--card-score), var(--card-fit-cqw, 25cqw));
+    grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto max-content minmax(max-content,1fr)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-score{font-size:var(--card-fit)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-legs{font-size:calc(var(--card-fit) * .32)}
+  :is(.pcards[data-n="1"],.pcards[data-n="2"],#match-ui-root) .sc-card>.sc-visit{position:relative;
+    top:auto;right:auto;grid-column:5;grid-row:1;align-self:start;justify-self:end;z-index:2;
+    font-size:.95rem;line-height:1.05;padding:0 .35em;border-radius:var(--radius);white-space:nowrap}}
+}
+/* Three (or four) cards in a row: a third of the panel is too
+   narrow for name, round, Ø and First 9 with their brackets, "(1)", the score and the badge side by
+   side. "(0)" ran over the name and "Ø 51.0 (55.0)" was cut to "Ø 51.0 (5". Here the name has a row
+   of its own, with the visit badge at its right end (room kept for it, so nothing moves when it
+   comes). Under it:
+     a card with room (the portrait tablet): the three meta lines on the left and "(1) 246" beside
+     them, the score scaled down with the card's width so both always fit;
+     a narrow card (a phone, the landscape side column): "(1) 246" centred, the meta lines under it.
+   The card is its own size container: the switch is the CARD's width, so the same rules hold on the
+   board's tablet, the hosted page and the hosted match and watch pages. The grid's columns stay
+   the shared ones above; only where each child sits changes (an item spanning a 1fr track does not
+   size the max-content first column, so in the narrow layout that column is empty and the score
+   centres). Behind @supports: without container units the layout is as it was. */
+@supports (width:1cqw){
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card{
+  container-type:inline-size;--badge-room:2.6rem;
+  grid-template-rows:auto auto auto auto auto;row-gap:.05rem;padding:.2rem .45rem}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-name{
+  grid-column:1/-1;grid-row:1;justify-self:stretch;width:auto;max-width:100%;margin-right:0;font-size:.85rem;padding-right:var(--badge-room);box-sizing:border-box;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--badge-room) - .6rem),transparent calc(100% - var(--badge-room) + .2rem));
+  mask-image:linear-gradient(90deg,#000 calc(100% - var(--badge-room) - .6rem),transparent calc(100% - var(--badge-room) + .2rem))}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-visit{
+  position:relative;top:auto;right:auto;grid-column:1/-1;grid-row:1;align-self:center;justify-self:end;z-index:2;margin:0;
+  font-size:.8rem;line-height:1.1;padding:0 .3em;border-radius:var(--radius);white-space:nowrap}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta{
+  font-size:.7rem;line-height:1.1;min-height:1.1em;padding-right:0;overflow:visible}
+/* narrow: the score row, then one line each for the round, Ø and First 9 */
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card{
+  /* "(1) 246" is about 2.7 score-heights wide: it fits the card's width, never above the tier's size */
+  --card-fit3:min(var(--card-score), 34cqw)}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-legs{grid-row:2;grid-column:3;font-size:calc(var(--card-fit3) * .32)}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-score{grid-row:2;grid-column:4;font-size:var(--card-fit3)}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta{grid-column:1/-1;grid-row:3;justify-self:center;text-align:center}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta~.sc-meta{grid-row:4}
+:is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta~.sc-meta~.sc-meta{grid-row:5}
+@container (min-width:13rem){
+  /* with room: the meta lines on the left, "(1) 246" beside them in rows 2-4 */
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-name{font-size:.95rem}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta{grid-column:1;grid-row:2;justify-self:start;text-align:left;padding-right:.35rem}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta~.sc-meta{grid-row:3}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-meta~.sc-meta~.sc-meta{grid-row:4}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>:is(.sc-legs,.sc-score){grid-row:2/5}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-score{font-size:min(var(--card-score), calc(37cqw - 2.6rem))}
+  :is(#match-ui-root .grid-cols-3,#match-ui-root .grid-cols-4,.match-players-3,.match-players-4)>.sc-card>.sc-legs{font-size:calc(min(var(--card-score), calc(37cqw - 2.6rem)) * .32)}
+}
+}
+.sc-card.is-turn{outline:3px solid rgb(var(--c-ok-text));outline-offset:-3px}
+.sc-card.is-waiting{filter:brightness(.8)}
+/* who started the leg and the whole-match bracket */
+.pcard-first{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:currentColor;margin-right:.4em;vertical-align:.05em}
+.sc-match{opacity:.72;font-weight:600}
+/* What a host shows under the card's rows (the hosted match page: the checkout plan, this
+   visit's darts) — full width below them, never in the rows' grid cells. */
+.sc-card>.sc-extra{grid-column:1/-1;grid-row:6;justify-self:stretch;text-align:center;min-width:0}
+.sc-card>.sc-extra:empty{display:none}
+/* Setup / leave plan (cannot finish this visit — bogey or after a miss): warn yellow. */
+[data-mu-scope] [data-mu='plan'].is-setup{color:rgb(var(--c-warn-text))}
+
+/* ── The visits sheet a tapped score card opens. It ROLLS OVER the page: the
+   host places it fixed, above the tapped card; it never takes room in any layout, so nothing
+   under or beside it moves. Small type: read at the device by whoever tapped. */
+.vs-sheet{position:fixed;z-index:60;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;
+  padding:8px 12px;border-radius:var(--radius) var(--radius) 0 0;background:rgb(var(--c-surface-2,30 41 59));
+  color:rgb(var(--c-ink,229 231 235));box-shadow:0 -8px 24px rgba(0,0,0,.45);
+  font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;overflow:hidden}
+.vs-sheet .vs-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vs-sheet .vs-name{font-weight:700;color:rgb(var(--c-ink-bright,243 244 246));font-size:14px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-sheet .vs-close{flex:none;width:44px;height:40px;border:0;border-radius:var(--radius);
+  background:rgb(var(--c-surface-3,51 65 85));color:rgb(var(--c-ink-bright,243 244 246));font-size:15px}
+.vs-sheet .vs-line{color:rgb(var(--c-ink-muted,156 163 175))}
+/* Earlier legs: one line each, under the head. A narrow card hides .vs-line, not these. */
+.vs-sheet .vs-legs{display:flex;flex-direction:column;gap:2px}
+.vs-sheet .vs-leg{margin:0;padding:0;border:0;background:transparent;font:inherit;text-align:left;
+  line-height:1.35;color:rgb(var(--c-ink-muted,156 163 175))}
+.vs-sheet button.vs-leg,.vs-sheet a.vs-leg{min-height:32px;display:flex;align-items:center;
+  cursor:pointer;text-decoration:none;width:100%}
+.vs-sheet .vs-leg.is-open{font-weight:700;color:rgb(var(--c-ink-bright,243 244 246))}
+/* A finished leg this player lost: its words say "lost · N left"; the line sits back. */
+.vs-sheet .vs-leg.is-lost{opacity:.75}
+.vs-sheet .vs-rows{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.vs-sheet .vs-grid{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:2px 10px;
+  color:rgb(var(--c-ink,229 231 235))}
+.vs-sheet .vs-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:rgb(var(--c-ink-muted,156 163 175))}
+.vs-sheet .vs-r{text-align:right;min-width:3.2em}
+.vs-sheet .vs-n{color:rgb(var(--c-ink-muted,156 163 175))}
+.vs-sheet .is-new{font-weight:700;color:rgb(var(--c-ink-bright,243 244 246))}
+.vs-sheet .is-bust{color:rgb(var(--c-danger-text,253 164 175))}
+.vs-sheet .vs-earlier,.vs-sheet .vs-empty{grid-column:1/-1;color:rgb(var(--c-ink-muted,156 163 175))}
+.vs-sheet .vs-row{display:contents}
+.vs-sheet .is-struck{text-decoration:line-through;text-decoration-thickness:1px}
+/* The sheet laid by placeSheet — board, its hosted page and any hosted match or watch page
+   that uses the open matchview: the card grown open. placeSheet copies the card's fill, ink and corners; no frame, no shadow;
+   the card gives up its corners at the seam and is never dimmed while open; a turn ring goes round
+   card and sheet as one shape. */
+.vs-sheet.vs-joined{border:0;box-shadow:none}
+.vs-joined .vs-name,.vs-joined .vs-grid,.vs-joined .is-new,.vs-joined .is-bust{color:inherit}
+.vs-joined .vs-line,.vs-joined .vs-leg{font-weight:400;opacity:.8;color:inherit}
+.vs-joined .vs-leg.is-open{opacity:1;font-weight:700}
+.vs-joined .vs-leg.is-lost{opacity:.6}
+/* The current leg's bold line is for the narrow card (3+ seats), where the head line is hidden;
+   on a wide card the head already says it — never twice. */
+.vs-joined:not(.vs-narrow) .vs-leg.is-open{display:none}
+.vs-joined .vs-h,.vs-joined .vs-n,.vs-joined .vs-earlier,.vs-joined .vs-empty{color:inherit;opacity:.7}
+.vs-joined .vs-row>span:not(.is-new):not(.vs-n):not(.vs-d){opacity:.85}
+.vs-joined .is-bust{font-style:italic}
+.vs-joined .vs-close{background:rgb(0 0 0 / .22);color:inherit}
+.vs-sheet.vs-joined[data-dir="up"][data-turn="inner"]{box-shadow:inset var(--vs-ring) 0 0 var(--vs-ring-c),inset calc(-1*var(--vs-ring)) 0 0 var(--vs-ring-c),inset 0 var(--vs-ring) 0 var(--vs-ring-c)}
+.vs-sheet.vs-joined[data-dir="down"][data-turn="inner"]{box-shadow:inset var(--vs-ring) 0 0 var(--vs-ring-c),inset calc(-1*var(--vs-ring)) 0 0 var(--vs-ring-c),inset 0 calc(-1*var(--vs-ring)) 0 var(--vs-ring-c)}
+.vs-sheet.vs-joined[data-turn="outer"]{overflow:visible;box-shadow:0 0 0 var(--vs-ring) var(--vs-ring-c)}
+.vs-sheet.vs-joined[data-dir="up"][data-turn="outer"]{clip-path:inset(calc(-1*var(--vs-ring)) calc(-1*var(--vs-ring)) 0 calc(-1*var(--vs-ring)))}
+.vs-sheet.vs-joined[data-dir="down"][data-turn="outer"]{clip-path:inset(0 calc(-1*var(--vs-ring)) calc(-1*var(--vs-ring)) calc(-1*var(--vs-ring)))}
+.vs-up,.vs-down{opacity:1!important;filter:none!important}
+.vs-up{border-top-left-radius:0 !important;border-top-right-radius:0 !important}
+.vs-down{border-bottom-left-radius:0 !important;border-bottom-right-radius:0 !important}
+.vs-up[data-vs-ring="inner"]{outline:0!important;box-shadow:inset var(--vs-ring) 0 0 var(--vs-ring-c),inset calc(-1*var(--vs-ring)) 0 0 var(--vs-ring-c),inset 0 calc(-1*var(--vs-ring)) 0 var(--vs-ring-c)!important}
+.vs-down[data-vs-ring="inner"]{outline:0!important;box-shadow:inset var(--vs-ring) 0 0 var(--vs-ring-c),inset calc(-1*var(--vs-ring)) 0 0 var(--vs-ring-c),inset 0 var(--vs-ring) 0 var(--vs-ring-c)!important}
+/* a narrow card (two side by side on a phone): one line per visit, no leg line */
+.vs-joined.vs-narrow{padding:6px 8px;font-size:12px}
+.vs-joined.vs-narrow .vs-line{display:none}
+.vs-joined.vs-narrow .vs-grid{grid-template-columns:16px minmax(0,1fr) auto auto;gap:2px 6px}
+.vs-joined.vs-narrow .vs-d{white-space:nowrap;overflow:hidden;text-overflow:clip}
+.vs-joined.vs-narrow .vs-r{min-width:0}
+.vs-joined.vs-narrow .vs-close{width:36px;height:32px}
+.vs-joined.vs-narrow .vs-name{font-size:13px}
+/* too narrow for a darts column (three cards on a phone): the darts on a small line of their own */
+.vs-joined.vs-tiny .vs-grid{grid-template-columns:14px minmax(0,1fr) minmax(0,1fr);gap:0 6px}
+.vs-joined.vs-tiny .vs-grid>.vs-h:not(.vs-r),.vs-joined.vs-tiny .vs-sp{display:none}
+.vs-joined.vs-tiny .vs-start{grid-column:3}
+.vs-joined.vs-tiny .vs-row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;margin-top:2px}
+.vs-joined.vs-tiny .vs-row>.vs-n{grid-area:1/1}
+.vs-joined.vs-tiny .vs-row>.vs-c1{grid-area:1/2}
+.vs-joined.vs-tiny .vs-row>.vs-c2{grid-area:1/3}
+.vs-joined.vs-tiny .vs-row>.vs-d{grid-area:2/2/3/4;font-size:11px;opacity:.75;text-align:right}

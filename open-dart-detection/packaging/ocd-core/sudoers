@@ -1,0 +1,10 @@
+# The board software owns the cameras, so it must pause the autodarts service while it plays and
+# hand the board back afterwards. That, and the Pi caller user unit below, is all it needs root
+# for: the same capability as blanket passwordless sudo, scoped to named verbs.
+# The unit goes through autodarts-ctl (v1 system unit OR v2 user unit). The plain systemctl verbs
+# are for the unit's reset-failed and for a run that hands autodarts over itself (without
+# --no-autodarts-control).
+opendarts ALL=(root) NOPASSWD: /usr/lib/ocd-core/autodarts-ctl start, /usr/lib/ocd-core/autodarts-ctl stop, /usr/bin/systemctl start autodarts, /usr/bin/systemctl stop autodarts, /usr/bin/systemctl restart autodarts, /usr/bin/systemctl reset-failed autodarts
+# The Pi caller runs as the desktop user, the one that owns PipeWire. This is the only other
+# root command opendarts gets: enable or disable that one user unit, through the helper.
+opendarts ALL=(root) NOPASSWD: /usr/lib/ocd-core/caller-user enable *, /usr/lib/ocd-core/caller-user disable *

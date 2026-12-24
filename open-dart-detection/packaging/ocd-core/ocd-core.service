@@ -1,0 +1,51 @@
+[Unit]
+Description=Open Core Darts board software
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Its own service user — NOT a human login account. Identical on every board, so the host's
+# login username is not an input to anything, and the process holds no sudo/gpio/i2c/dialout
+# rights. It needs exactly: the `video` group (cameras) and a scoped sudoers grant
+# (pausing autodarts). Both are set up by the package.
+User=opendarts
+Group=opendarts
+# Settings: port, devices, player, board id, optional central. Optional (-): the unit must
+# not fail on a board whose file was removed.
+EnvironmentFile=-/etc/ocd-core/config.env
+WorkingDirectory=/opt/ocd-core
+# plugins/ is where an optional adapter lands; without it
+# importlib.metadata cannot see the plugin dist-info and the adapter import
+# fails even though the files are on disk.
+# The Python libraries arrive unpacked in the deps packages: no pip on
+# a board. PYTHONPATH comes before site-packages, so these win over any other copy
+# on the system.
+Environment=PYTHONPATH=/opt/ocd-core:/opt/ocd-core/plugins:/usr/lib/ocd-core/pydeps
+Environment=OPENCV_IO_MAX_IMAGE_PIXELS=50000000
+# systemd owns the autodarts handoff (robust inside the service cgroup): stop it before
+# play, start it after. The app runs --no-autodarts-control so it doesn't also try
+# (its in-process restart gets killed by cgroup teardown on stop).
+# Through autodarts-ctl, never `systemctl … autodarts`: autodarts v2 is a USER unit, so the
+# plain system verb says "not loaded" and v2 keeps the cameras.
+# Same script as ocd-dartswitch's, shipped at this package's own path so the two debs never own one file.
+# `+` = as root, before anything opens the data dir: hand back any file not owned by opendarts.
+# Logs each file it fixes. `-` = a failure here never stops the board starting.
+ExecStartPre=-+/usr/lib/ocd-core/data-owner /var/lib/ocd-core
+# The speaker unit runs as a login user and cannot read the root-only config. Refresh the
+# port file it reads, so a changed DT_PORT is what the speaker uses after this restart.
+ExecStartPre=-+/bin/sh -c 'p=; if [ -r /etc/ocd-core/config.env ]; then p=$(sed -n "s/^DT_PORT=//p" /etc/ocd-core/config.env | tail -n1); fi; printf "DT_PORT=%%s\n" "${p:-8788}" > /etc/ocd-core/port.env; chmod 0644 /etc/ocd-core/port.env'
+ExecStartPre=-/usr/bin/sudo /usr/lib/ocd-core/autodarts-ctl stop
+ExecStartPre=-/usr/bin/sudo /usr/bin/systemctl reset-failed autodarts
+ExecStart=/usr/bin/python3 -m trainer --no-autodarts-control --out-dir /var/lib/ocd-core --host 0.0.0.0 --port ${DT_PORT} --devices ${DT_DEVICES} --player ${DT_PLAYER} --rig-id ${DT_RIG_ID} --central-url=${DT_CENTRAL_URL} $DT_EXTRA
+ExecStopPost=-/usr/bin/sudo /usr/lib/ocd-core/autodarts-ctl start
+Restart=no
+# App caps uvicorn's graceful drain at 2s (__main__.py). This is the belt: if something
+# still blocks (camera release, stuck C call), don't make apt upgrade wait the default 90s.
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ocd-core
+
+[Install]
+WantedBy=multi-user.target

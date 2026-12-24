@@ -1,0 +1,54 @@
+name: ocd-wled
+arch: all
+platform: linux
+version: ${PKG_VERSION}
+release: "1+${DISTRO}"
+section: misc
+priority: optional
+maintainer: "z3nlabs <hello@z3nlabs.net>"
+description: |
+  LED bridge: ocd-core events drive a WLED ring (the local shim or any WLED
+  device). On a Pi with the strip on GPIO the same package also serves that
+  ring. Optional; the board scores the same without it.
+homepage: "https://ocdarts.com"
+license: "MIT OR Apache-2.0"
+depends:
+  - python3
+  - adduser
+  # fastapi and uvicorn live in the trainer library package. This does not
+  # depend on the ocd-core application: autodarts mode still needs the shim.
+  # websockets is not in that library set; Debian ships it.
+  - ocd-core-deps
+  - python3-spidev
+  - python3-websockets
+contents:
+  # src is CWD-relative (nfpm 2.41.1 does not chdir to the yaml). The maintainers'
+  # release build runs nfpm from ocd-wled/. The public CI does not build packages.
+  - src: ocd_wled
+    dst: /opt/ocd-wled/ocd_wled
+  - src: ocd-wled.service
+    dst: /lib/systemd/system/ocd-wled.service
+  - src: ocd-wled.conf.example
+    dst: /etc/ocd-wled.conf
+    type: config|noreplace
+  - src: ocd-wled.conf.example
+    dst: /opt/ocd-wled/ocd-wled.conf.example
+  - src: VERSION
+    dst: /opt/ocd-wled/VERSION
+  - src: packaging/ocd-wled-shim.service
+    dst: /lib/systemd/system/ocd-wled-shim.service
+  - src: ocd-wled-shim.conf.example
+    dst: /etc/ocd-wled-shim.conf
+    type: config|noreplace
+  - src: ocd-wled-shim.conf.example
+    dst: /opt/ocd-wled/ocd-wled-shim.conf.example
+  - src: ../LICENSE-MIT
+    dst: /opt/ocd-wled/LICENSE-MIT
+  - src: ../LICENSE-APACHE
+    dst: /opt/ocd-wled/LICENSE-APACHE
+  - src: ../../NOTICE
+    dst: /opt/ocd-wled/NOTICE
+scripts:
+  postinstall: packaging/postinst.sh
+  preremove: packaging/prerm.sh
+  postremove: packaging/postrm.sh

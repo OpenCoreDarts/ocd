@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black">
+
+    <WebView
+        android:id="@+id/web_trainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <include layout="@layout/view_mode_card" />
+
+    <include layout="@layout/view_scan" />
+
+    <include layout="@layout/view_unreachable" />
+
+    <include layout="@layout/view_about" />
+
+    <LinearLayout
+        android:id="@+id/floor_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#33301A"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/floor_message"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#F2F2F2"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/floor_dismiss"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dismiss" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/update_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#1D2B1F"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/update_banner_message"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#F2F2F2"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/update_banner_action"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Update" />
+
+        <Button
+            android:id="@+id/update_banner_dismiss"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Later" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/handle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_margin="8dp"
+        android:background="@drawable/bg_handle"
+        android:gravity="center"
+        android:text="☰"
+        android:textColor="#E8E8E8"
+        android:textSize="18sp" />
+</FrameLayout>

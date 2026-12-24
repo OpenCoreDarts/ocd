@@ -1,0 +1,1854 @@
+/* ── `hidden` MUST WIN ──────────────────────────────────────
+   Tailwind's `.hidden{display:none}` is ONE CLASS (0,1,0). Any `#id{display:...}` here
+   outranks it outright, and a bare `.klass{display:...}` in a <style> after the generated
+   sheet ties it and wins on order — so `el.classList.add('hidden')` silently does nothing.
+   That is how a finished 501 match kept the PREVIOUS game's recap painted on screen.
+   Every display rule below that can land on a toggleable element carries `:not(.hidden)`.
+   trainer/tests/ui/test_hidden_wins.py sweeps EVERY id in the DOM and fails on a new one.
+   That sweep could not see script-built elements without an id: the Play roster's colour
+   popover (`.su-cpop{display:flex}`) showed as an empty bar under every player.
+   So `hidden` now wins outright — the rule right below, `!important`. A class
+   that must show an element takes `hidden` off; nothing here shows it around `hidden`. */
+.hidden{display:none!important}
+/* Their camera, subscribed but not the picture: visibility, not display, so the
+   track keeps decoding and their visit does not open on a cold frame. */
+#opp-cam.opp-warm{visibility:hidden;pointer-events:none}
+
+/* ── LEADERBOARDS: the setup screen's page shell (.su-page / .su-head / .su-card) — the title and the way out in the head row, the two filters as segmented
+   controls, then two cards: the games on the left, the board on the right. Each card scrolls
+   by itself; the page does not. Portrait and phones: one column, the games a row of chips. */
+.lb-page{max-width:1180px}
+#lb-app:not(.hidden){flex:1;min-height:0;display:grid;gap:12px;padding-bottom:16px;
+  grid-template-columns:minmax(0,15rem) minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:auto minmax(0,1fr);
+  grid-template-areas:"lbsc lbsc lbtm" "lbgm lbtb lbtb"}
+#lb-scope{grid-area:lbsc}
+#lb-time{grid-area:lbtm}
+#lb-scope>button,#lb-time>button{min-height:46px}
+#lb-scope .lb-gear{font-weight:400;opacity:.8;font-size:.75rem;margin-left:6px}
+#lb-time>button.off{opacity:.35}
+#lb-games-card{grid-area:lbgm;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+#lb-games{overflow-y:auto;min-height:0;display:grid;gap:4px;align-content:start}
+#lb-games button{display:block;width:100%;text-align:left;min-height:46px;padding:0 12px;font-size:1rem;
+  color:rgb(var(--c-ink-muted));border-radius:var(--radius);background:none}
+#lb-games button.on{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));font-weight:700}
+#lb-table{grid-area:lbtb;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+#lb-tags:not(.hidden){display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#lb-tags button{min-height:44px;padding:0 12px;border-radius:var(--radius);font-size:.875rem;color:rgb(var(--c-ink-muted));
+  border:1px solid rgb(var(--c-ink-faint));background:none}
+#lb-tags button.on{background:rgb(var(--c-accent));border-color:transparent;color:rgb(var(--c-accent-contrast));font-weight:700}
+#lb-tags .lb-crumb{margin-left:auto;font-size:.75rem;color:rgb(var(--c-ink-muted))}
+#lb-groups:not(.hidden){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+#lb-groups button{min-height:44px;padding:0 12px;border-radius:var(--radius);font-size:.875rem;color:rgb(var(--c-ink-muted));
+  border:1px solid rgb(var(--c-ink-faint));background:none}
+#lb-groups button.on{background:rgb(var(--c-accent));border-color:transparent;color:rgb(var(--c-accent-contrast));font-weight:700}
+.lb-tw{overflow-y:auto;min-height:0}
+#lb-sub{font-size:.875rem;color:rgb(var(--c-accent-text));margin:0 8px 6px}
+#lb-sub:empty{display:none}
+#lb-sub{font-size:14px;color:rgb(var(--c-accent-text));min-height:1.1em;margin:2px 8px 6px}
+.lb-row{display:flex;align-items:baseline;gap:10px;padding:6.5px 8px;border-radius:var(--radius);font-size:15px}
+.lb-row:nth-child(odd){background:rgb(var(--c-ink) / .04)}
+.lb-row .lb-rank{width:2.4em;flex:none;text-align:right;color:rgb(var(--c-ink-faint));font-size:12px;font-variant-numeric:tabular-nums}
+.lb-row .lb-who{flex:1;min-width:5.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-row .lb-who small{opacity:.4;margin-left:8px;font-size:11px;font-weight:400}
+.lb-row b{font-size:16px;font-variant-numeric:tabular-nums;font-weight:600}
+/* Extra number columns (the X01 averages): narrow, right-aligned, quieter than the value. A phone
+   has no room for them beside the name: there the board stays as it was. */
+.lb-row .lb-col{width:4.6em;white-space:nowrap;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;color:rgb(var(--c-ink-muted))}
+.lb-row.lb-head{background:none;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding-top:2px;padding-bottom:2px}
+.lb-row.lb-head .lb-col,.lb-row.lb-head b{font-size:12px;font-weight:600;color:rgb(var(--c-ink-faint))}
+/* With columns the value needs one width in every row, or the titles drift off their numbers. */
+.lb-cols .lb-row b{min-width:3.4em;text-align:right}
+@media (max-width:480px){.lb-row .lb-col,.lb-row.lb-head{display:none}}
+.lb-row.lb-me{color:rgb(var(--c-accent-text))}
+.lb-row.lb-me .lb-rank{color:rgb(var(--c-accent-text))}
+.lb-row.lb-me b{font-weight:800}
+.lb-gap{text-align:center;color:rgb(var(--c-line));padding:1px 0}
+.lb-rhead{margin:18px 8px 4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgb(var(--c-ink-faint))}
+.lb-rrow{display:flex;justify-content:space-between;padding:3.5px 8px;font-size:14px;color:rgb(var(--c-ink-muted));
+  font-variant-numeric:tabular-nums}
+.lb-rrow span:last-child{color:rgb(var(--c-ink-faint))}
+.lb-empty{color:rgb(var(--c-ink-faint));padding:10px 8px;font-size:14px}
+/* Tablet portrait (800 px wide, and 720 px): beside the scope
+   tabs the time tabs got ~60 px each, and a 15 rem games rail squeezed the leaderboard name column
+   down to a single character. Narrow the rail and tighten column gaps so player names stay readable. */
+@media (min-width:641px) and (max-width:900px){
+  #lb-app:not(.hidden){grid-template-columns:minmax(0,10.5rem) minmax(0,1fr) minmax(0,1.3fr);
+    grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"lbsc lbsc lbsc" "lbtm lbtm lbtm" "lbgm lbtb lbtb"}
+  .lb-row{gap:6px}
+  .lb-row .lb-col{width:3.6em;font-size:13px}
+  .lb-cols .lb-row b{min-width:2.8em}
+}
+@media (max-width:640px){   /* PHONES only: tablet portrait keeps the games COLUMN */
+  #lb-app:not(.hidden){grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);
+    grid-template-areas:"lbsc" "lbtm" "lbgm" "lbtb"}
+  #lb-games-card{padding:8px}
+  #lb-games-card .su-h{display:none}
+  #lb-games{display:flex;overflow-x:auto;overflow-y:hidden;gap:6px}
+  #lb-games button{width:auto;flex:0 0 auto;white-space:nowrap;padding:0 14px}
+}
+
+/* ── "How to train" guide. Styled in PLAIN CSS on purpose: the Tailwind sheet
+     above is pre-compiled + purged, so any utility class added here after the last compile is
+     silently dead (that trap cost six releases). Custom CSS cannot be purged. ── */
+#guide .g-wrap{max-width:34em;margin:0;padding-bottom:3em}   /* a reading measure on the shell's edge */
+#guide .g-sub{color:rgb(var(--c-info-text));font-style:italic;font-size:.875rem;margin-bottom:1.4em}
+#guide h3{font-size:1rem;font-weight:700;color:rgb(var(--c-ink-bright));margin:1.7em 0 .45em;
+  border-bottom:1px solid rgb(var(--c-surface-2));padding-bottom:.3em}
+#guide p,#guide li{color:rgb(var(--c-ink));font-size:1rem;line-height:1.65}
+#guide p{margin:.5em 0}
+#guide ul{margin:.4em 0;padding-left:1.1em}
+#guide li{list-style:disc;margin:.35em 0}
+#guide b{color:rgb(var(--c-ink-bright))}
+/* a rule is tinted green, a warning amber: the tint says which, no stripe on the edge
+   (for one look with the cards of every other screen) */
+#guide .g-rule{background:rgb(var(--c-ok) / .13);
+  border-radius:var(--radius);padding:.85em 1em;margin:1em 0}
+#guide .g-rule p{margin:.25em 0}
+#guide .g-warn{background:rgb(var(--c-warn-text) / .12);
+  border-radius:var(--radius);padding:.85em 1em;margin:1em 0}
+/* padding must clear the emoji's full advance width (it is wider than 1em on most
+   platforms) or the marker sits on top of the first letter — seen in review. */
+#guide .g-do,#guide .g-dont{margin:.55em 0;padding-left:2.2em;position:relative;
+  color:rgb(var(--c-ink));font-size:1rem;line-height:1.65}
+#guide .g-do:before,#guide .g-dont:before{position:absolute;left:0;top:0;width:1.6em}
+#guide .g-do:before{content:"✅"}
+#guide .g-dont:before{content:"❌"}
+#guide .g-chip{display:inline-block;background:rgb(var(--c-surface-2));border-radius:var(--radius);padding:.05em .45em;
+  font-weight:700;color:rgb(var(--c-accent-text));white-space:nowrap}
+#guide table{width:100%;border-collapse:collapse;margin:.7em 0;font-size:.875rem}
+#guide td{padding:.5em .4em;border-top:1px solid rgb(var(--c-surface-2));color:rgb(var(--c-ink));vertical-align:top}
+#guide td:first-child{color:rgb(var(--c-ink-bright));font-weight:600;width:47%}
+#guide .g-why{color:rgb(var(--c-ink-muted));font-size:.875rem;font-style:italic;margin-top:.3em}
+/* --- Cricket mark table ------------------------------------
+   A REAL table, because the legend has to line up with the marks it labels. The previous
+   version laid the header out on an N+1 column grid and each player row on an N+2 grid
+   (the points cell), so every number sat one column left of its own marks — visible in
+   the report's screenshot, and unfixable by nudging padding.
+
+   Notation is the sport's: 1 = /, 2 = ✕, 3 = ✕ ringed (closed). Zero draws NOTHING —
+   the old placeholder dot made "no mark" and "one mark" (· vs •) nearly identical, which
+   is what the report led with.
+
+   Glyphs are large inside a FIXED-height row with line-height 1, so the symbols grow
+   without the strip growing ("make the symbols bigger without changing the line height"). */
+#match-board .cr{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+#match-board .cr th,#match-board .cr td{padding:0;text-align:center;line-height:1;
+  height:1.75rem;overflow:hidden}
+#match-board .cr thead th{height:1.1rem;font-size:.68rem;font-weight:600;
+  color:rgb(var(--c-ink-faint));border-right:1px solid rgb(var(--c-line) / .55)}
+#match-board .cr thead th:last-child{border-right:0}
+#match-board .cr .cr-name{width:5.2rem;text-align:left;padding-left:.45rem;font-size:.75rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#match-board .cr .cr-pts{width:2.6rem;text-align:right;padding-right:.45rem;
+  font-size:.95rem;font-weight:700}
+#match-board .cr .cr-m{font-size:1.25rem;font-weight:700}
+/* the closed mark: ✕ inside a ring. currentColor, so it reads on every player color
+   without a second palette and without depending on hue (colour-blind safe: the RING is
+   the signal, not the colour). */
+#match-board .cr .cr-x{display:inline-flex;align-items:center;justify-content:center;
+  width:1.4rem;height:1.4rem;border:2px solid currentColor;border-radius:50%;
+  font-size:.92rem;line-height:1}
+/* Rounded on top only: the bottom row sits square. */
+#match-board .cr-wrap{border-radius:var(--radius) var(--radius) 0 0;overflow:hidden}
+/* Whose turn: the SAME green ring as the 501 card rail, drawn
+   around the whole active row. An outline on the tr renders as ONE rect in Chromium —
+   unlike per-cell borders, which degenerated into row separators (why the old left-bar
+   idiom existed). Negative offset keeps it inside the row so .cr-wrap never clips it. */
+#match-board .cr tr.cr-on{outline:2px solid rgb(var(--c-ok-text));outline-offset:-2px}
+
+/* Tic-Tac-Toe grid — 3×3 of board numbers; claimed cells take the owner's colour. */
+#match-board .ttt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+  width:100%;max-width:16rem;margin:0 auto}
+#match-board .ttt-cell{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;border-radius:var(--radius);background:rgb(var(--c-surface-2));
+  color:rgb(var(--c-ink-bright));border:1px solid rgb(var(--c-line) / .55)}
+#match-board .ttt-cell.is-marking{outline:2px solid rgb(var(--c-ok-text));outline-offset:-2px}
+#match-board .ttt-num{font-size:1.35rem;font-weight:800;line-height:1}
+#match-board .ttt-marks{font-size:1rem;font-weight:700;min-height:1.1rem;line-height:1}
+#match-board .ttt-x{display:inline-flex;align-items:center;justify-content:center;
+  width:1.25rem;height:1.25rem;border:2px solid currentColor;border-radius:50%;
+  font-size:.85rem;line-height:1}
+
+/* Dart-slot value: the NUMBER fills the slot. sizeSlotText()
+   fits each value to that slot's box so a "5" can be huge and "BOUNCE" still
+   cannot overflow. Fallback is for the first paint before JS has measured. */
+#darts{--slot-fs:1.25rem}
+#darts .slot-val{font-size:var(--slot-fs);white-space:nowrap}
+/* The ✓/✗ leaves the value line so it stops stealing width — corner badge instead. */
+#darts .slot-hit{position:absolute;top:.15rem;right:.3rem;font-size:.6rem;line-height:1;
+  opacity:.85;pointer-events:none}
+/* A PLANNED dart (checkout route / next target), not a thrown one. Hollow,
+   dimmed and italic, with an "aim" tag in the corner — drawn here so it is never part of the
+   slot's text (no caption) and never steals the value's width. */
+#darts button.slot-sug{background:transparent}
+#darts button.slot-sug .slot-val{opacity:.6;font-style:italic}
+#darts button.slot-sug::before{content:'aim';position:absolute;top:.15rem;left:.35rem;
+  font-size:.55rem;font-weight:700;line-height:1;letter-spacing:.04em;text-transform:uppercase;
+  opacity:.8;pointer-events:none}
+/* Setup / leave route (cannot finish this visit — bogey >3 darts, or missed mid-visit):
+   warn yellow (visit.ts) + "setup" corner tag so it never reads as a checkout. */
+#darts button.slot-sug.slot-setup::before{content:'setup'}
+
+/* Score field (v15): numbers / Miss / Bounce only. Headline shares the slot
+   size; visit is −N in accent; avg is a quieter third row. No words — they
+   truncated ("remaini…", "this vi…"). */
+/* THE SCORE BOX leads the panel: name on top, the number big on
+   the left, this visit and the average stacked on the right. It is a size container, so
+   every text in it scales with the box — no script fits it. :not(.hidden) on the display
+   rule: an id-level display would outrank .hidden. */
+#objective{container-type:size;min-width:0}
+#objective:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);column-gap:.75rem;align-items:center;
+  padding:.35rem .9rem;box-sizing:border-box}
+#obj-name{grid-column:1/-1;font-size:clamp(.8rem,13cqh,1.25rem);font-weight:700;line-height:1.15;
+  color:rgb(var(--c-ink-muted))}
+#obj-name:empty{display:none}
+#objective #gscore{grid-column:1;grid-row:2/4;text-align:left;
+  font-size:clamp(2rem,min(64cqh,24cqw),6rem);font-weight:800;
+  line-height:1;white-space:nowrap;color:rgb(var(--c-ink-bright));max-width:100%;
+  font-variant-numeric:tabular-nums}
+#objective #dart-score{grid-column:2;grid-row:2;align-self:end;text-align:right;
+  font-size:clamp(1rem,24cqh,2.25rem);font-weight:800;
+  line-height:1;color:rgb(var(--c-accent-text));max-width:100%}
+#objective #dart-score.obj-bust{color:rgb(var(--c-danger-text))}
+/* The right column under the visit total: the round, then Ø — a row each, as on the cards
+. */
+#objective .obj-meta{grid-column:2;grid-row:3;align-self:start;text-align:right;min-width:0;
+  display:flex;flex-direction:column;align-items:flex-end;gap:.08em;margin-top:.1em}
+#objective #ginfo,#objective #ground,#objective #gfirst9{font-size:clamp(.7rem,12cqh,1.35rem);font-weight:700;
+  line-height:1;white-space:nowrap;color:rgb(var(--c-ink-muted));max-width:100%}
+/* A short box (a phone) has no room for three rows under the visit total: the visit total gets
+   its own column beside them, and the rows take the full height, bottom-aligned. */
+@container (max-height:110px){
+  #objective:not(.hidden){grid-template-columns:minmax(0,1fr) auto auto}
+  #objective #dart-score{grid-column:2;grid-row:2/4;align-self:center}
+  #objective .obj-meta{grid-column:3;grid-row:2/4;align-self:end;margin-top:0}
+}
+#objective #ginfo.hidden,#objective #ground.hidden,#objective #gfirst9.hidden,#objective #dart-score.hidden{display:none}
+
+/* Online 501 cards: same language as the local score box — remaining, −visit, Øavg.
+   No Home/Away/legs words. Turn = green ring (same as 501 / cricket).
+   Do NOT use container-type:size here — a size container with height:auto
+   collapses and the cards paint over the dart slots. */
+#match-ui-root .mu-seat{overflow:hidden}
+/* Match-panel rework: the
+   remaining score is what a player reads from the oche, so it takes the card — name small on
+   top, then the round and Ø (legs: before the score). The dart row (the panel's one flexible block) gives up
+   the height. */
+#match-ui-root .mu-seat{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr);column-gap:.4rem;
+  grid-template-areas:"name name name name" "rem rem rem rem" ". avg legs .";align-items:center}
+#match-ui-root [data-mu='player-name']{grid-area:name}
+#match-ui-root [data-mu='remaining']{grid-area:rem}
+#match-ui-root [data-mu='avg']{grid-area:avg}
+/* The visit delta ("-44", "BUST") sits in the card's top-right corner on a dark box: teal text
+   on a light player colour was unreadable ("-180" on lime), and as its own
+   line it made the card taller the moment it appeared, moving the dart row below (same field
+   session). Out of the flow, it changes nothing around it. */
+#match-ui-root .mu-seat{position:relative}
+/* Ø inherits the card's ink (white on a dark player colour, black on a light one) like the
+   remaining score — the theme's muted grey was unreadable on the colour fill. */
+#match-ui-root .mu-avg{font-size:clamp(.65rem,1.8vw,1rem);
+  color:inherit;margin-top:.06em}
+#match-ui-root [data-mu='visit-chips']{display:none}
+#match-ui-root [data-mu='visit-total']:empty{display:none}
+/* Ø keeps its line while empty, for the same reason: a line that appears mid-leg (the first
+   average) must not push the dart row down. Legs are .sc-legs, before the score (shared block). */
+#match-ui-root [data-mu='avg']:empty{visibility:hidden}
+#match-ui-root [data-mu='avg']{min-height:1em}
+/* The route moved into the three dart fields. The card row stays in the
+   markup and takes no track, so both cards stay the same height. */
+#match-ui-root .mu-seat>[data-mu='your-way']{display:none}
+
+/* match-ui's own turn sentence ("THROW 1 · Ned to throw") repeats the status cell below; it was
+   hidden in portrait only. Hidden on
+   every orientation. */
+#match-ui-root [data-mu='turn-line']{display:none}
+/* The turn is said once, by the status cell: the line "Opponent's throw — wait" goes with the banner it sat under, and the match page's
+   link — the one place the opponent's close-ups are on the board's own page — is in the
+   game's ? help. The game format is said once, on the cards' first visit: */
+#online-banner-meta{display:none}
+#match-ui-root:not([data-fresh]) [data-mu='game-line']{display:none}
+
+/* Top strips never overlap. "Not talking to the board" already says the
+   live view is gone too — merge into it; under the other full-width strips, stack below. */
+html:has(#offline-banner:not(.hidden)) #relay-lane-status{display:none}
+html:has(#low-global-banner:not(.hidden)) #relay-lane-status,
+html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
+
+/* ── THE PLAYER CARDS (render.ts paintMultiplayer / paint501) ──────────────────────────
+   One component for every card game. The painters emit only .pcards[data-n] > .pcard
+   (.is-turn) > .pcard-name / .pcard-score / .mp-avg and the player's colour; every size
+   is here, in --card-* (set per tier in the panel grid below).
+   Two players: the thrower's card is the wide one and its score the big one — the sizes
+   swap with the turn, the players keep their sides. Three or more: a list in landscape
+   (the panel is narrow), a row in portrait. */
+.pcards{display:grid;gap:var(--panel-gap,.5rem);grid-template-columns:repeat(2,minmax(0,1fr))}
+.pcards[data-n="1"]{grid-template-columns:minmax(0,1fr)}
+.pcard{border-radius:var(--radius);padding:.3rem .6rem;text-align:center;min-width:0;
+  display:flex;flex-direction:column;justify-content:center}
+.pcard-name{font-size:var(--card-name,.875rem);line-height:1.15;opacity:.9}
+.pcard-score{font-size:var(--card-fs,2.75rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+/* who threw first in this leg — a dot before the name, in the card's own ink */
+.pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn{box-shadow:0 0 0 4px rgb(var(--c-ok-text))}
+.mp-avg{font-size:.8rem;line-height:1;font-weight:700;opacity:.85;margin-top:.15rem}
+.mb-line{margin-top:.25rem}
+.mb-note{font-size:.875rem;line-height:1.25}
+/* Scram: the side's role on its card, and every target in ONE row under the cards — a closed one
+   struck through. Seven targets or twenty, the row never wraps (it would push the panel). */
+.sc-role{font-weight:800;letter-spacing:.04em}
+.scram-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}
+.scram-t{border-radius:var(--radius);text-align:center;font-weight:800;font-size:.8rem;line-height:1.3;
+  font-variant-numeric:tabular-nums;background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+.scram-t.is-closed{background:transparent;color:rgb(var(--c-ink-faint));text-decoration:line-through}
+.scram-strip[data-n="20"]>.scram-t{font-size:.62rem;letter-spacing:-.02em}
+/* Opening-phase claim chips (Killer weak-hand claim) — player colour via inline accent. */
+.opening-claims{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:.35rem 0 .15rem}
+.opening-claim{border-radius:var(--radius);padding:.15rem .55rem;font-weight:700;font-size:.875rem;line-height:1.2}
+.opening-claim.is-throwing{box-shadow:0 0 0 2px rgb(var(--c-accent-text))}
+@media (orientation:landscape){
+  .pcards:not([data-n="1"],[data-n="2"]){grid-template-columns:minmax(0,1fr);gap:.3rem}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard{flex-direction:row;align-items:center;gap:.6rem;
+    height:var(--card-row,2.75rem);padding:0 .8rem;text-align:left}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn{height:var(--card-row-turn,4.5rem)}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard>.pcard-name{flex:1 1 0;min-width:0;font-size:1.125rem}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard>.pcard-score{font-size:calc(var(--card-fs,2.75rem)*.72)}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn>.pcard-score{font-size:calc(var(--card-fs-turn,4.5rem)*.78)}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard .mp-avg{margin:0}
+}
+@media (orientation:portrait){
+  .pcards:not([data-n="1"],[data-n="2"]){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  /* 4-up: 2×2 instead of four skinny columns (Play v2 / Tab A readability). */
+  .pcards[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset}
+  .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn>.pcard-score{font-size:var(--card-fs,2.75rem)}
+}
+/* Party 501 with no player limit (data-many): 5+ cards become a compact two-column grid
+   that scrolls inside the board area, in both orientations. */
+#match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding-right:.1rem}
+#match-board .pcards[data-many="1"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:.3rem}
+#match-board .pcards[data-many="1"]>.pcard{flex-direction:column;align-items:stretch;height:auto;min-height:calc(var(--card-row,2.75rem) + .4rem);
+  padding:.25rem .45rem;text-align:center;gap:.05rem}
+#match-board .pcards[data-many="1"]>.pcard>.pcard-name{flex:none;font-size:.85rem;line-height:1.1}
+#match-board .pcards[data-many="1"]>.pcard>.pcard-score{font-size:1.75rem;line-height:1}
+#match-board .pcards[data-many="1"]>.pcard .mp-avg{font-size:.62rem;line-height:1.05;margin-top:.05rem}
+
+/* THE SCORE CARD's shared layout lives in styles/match-ui.css (one rule set
+   with ocdarts.com's match page). The trainer only sets --card-score per panel tier.
+   On a 1280×800 landscape tablet the visit badge ("180", "-180", "BUST") sat on the last
+   score digit: the shared fit (25cqw) fills a ~224px card until the badge's box touches the
+   glyphs. A smaller share leaves room; --card-score still caps a wide card, and the padding
+   is the gap on both cards so a badge does not move one score and not the other.
+   The query is written orientation-first so match-ui.css keeps the only copy of its
+   landscape media query (test_score_card_sync looks that string up by index). */
+@media (orientation:landscape) and (min-width:501px){
+  #controls{--card-fit-cqw:22cqw}
+  :is(.pcards[data-n="1"]>.sc-card,.pcards[data-n="2"]>.sc-card,#match-ui-root .grid-cols-2>.sc-card)>.sc-score{
+    padding-right:.5rem}
+}
+
+/* ── THE PANEL GRID ────────────────────────────────────────────────────────────────────
+   #controls is ONE grid; everything in it is a direct child placed by a NAMED AREA:
+     chalk   #chalk               the scorer's chalkboard (x01; tall landscape, and a solo leg in tall portrait)
+     board   #match-board         the player cards / cricket table
+     banner  #online-banner       an online match's cards
+     obj     #objective           the score box — leads the panel; absent in the board modes
+     darts   #darts               the three dart slots
+     status  #status-bar          verb + sentence
+     bcam    #board-camera        "Board camera" while that webcam is publishing
+     main    #action-main         Confirm / See results
+     fam     #dart-count-family   Bounce / Phantom / Dart
+     sec     #secondary-row       Clear (or Darts pulled) / Detect
+     menu    #menu-row            everything that is not this visit
+   The two orientations are two TEMPLATES of the same children (landscape here, portrait in
+   its media block below) — nothing is nested to get a layout, nothing is moved by script.
+
+   The button rows are the LAST areas and have FIXED heights: they own the bottom edge
+. The score box and the status box are fixed
+   too. ONE block takes whatever is left — the dart slots (the chalkboard, once it has data
+   and the tier has room for it). Nothing else stretches: the August rule "utilize max space"
+   is kept by that one block, not by inflating every box around its text.
+
+   SIZES are custom properties, set per TIER and nowhere else:
+     --panel-gap  the rhythm, as a margin ABOVE each block — not a row-gap: a hidden block
+                  then costs nothing. Every track includes that margin (+ var(--g)).
+     --hero-h --status-h --row-lg --row-sm --row-menu   fixed heights
+     --slot-min   the floor of the flexible block
+     --card-*     the player cards
+   Tiers: tall landscape (default) · short landscape (Chrome on the tablet, 632 px) ·
+   phone landscape · portrait · tall portrait · short portrait. No small row is under 46 px
+   except on a phone held sideways, where four rows and three boxes cannot fit at 46.
+
+   A row with nothing to show is display:none and its track is 0 (--t-*): which buttons are
+   hidden is decided in many places, so the stylesheet reads it off the DOM with :has().
+   display:grid itself is the "grid" class in the markup, NOT a rule here: an id-level
+   display would outrank .hidden (test_hidden_wins). */
+#controls{--panel-gap:.5rem;--g:var(--panel-gap);
+  --hero-h:9.375rem;--slot-min:6rem;--status-h:5.25rem;--row-lg:5.5rem;--row-sm:3.5rem;--row-menu:3rem;
+  --card-fs:2.75rem;--card-fs-turn:4.5rem;--card-avg-turn:1.25rem;--card-row:2.75rem;--card-row-turn:4.5rem;
+  --card-score:var(--card-fs-turn);
+  --t-chalk:0px;--chalk-min:7.75rem;--chalk-max:11rem;--t-bcam:0px;
+  --t-darts:minmax(calc(var(--slot-min) + var(--g)),1fr);
+  --t-hero:calc(var(--hero-h) + var(--g));
+  --t-main:calc(var(--row-lg) + var(--g));
+  --t-fam:calc(var(--row-sm) + var(--g));
+  --t-sec:calc(var(--row-sm) + var(--g));
+  --t-aux:calc(var(--row-sm) + var(--g));
+  column-gap:var(--panel-gap);
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"chalk" "board" "banner" "obj" "darts" "status" "bcam" "main" "fam" "sec" "menu";
+  grid-template-rows:var(--t-chalk) auto auto var(--t-hero)
+    var(--t-darts)
+    calc(var(--status-h) + var(--g)) var(--t-bcam)
+    var(--t-main) var(--t-fam) var(--t-sec) calc(var(--row-menu) + var(--g))}
+#controls>*{margin-top:var(--panel-gap);min-width:0;min-height:0}
+#chalk{grid-area:chalk}
+#match-board{grid-area:board}
+#online-banner{grid-area:banner}
+#objective{grid-area:obj}
+#darts{grid-area:darts}
+#status-bar{grid-area:status}
+#board-camera{grid-area:bcam;align-items:center;justify-content:center;gap:.4rem;
+  font-size:.875rem;font-weight:700;color:rgb(var(--c-danger-text))}
+#board-camera:not(.hidden){display:flex}
+#board-camera::before{content:"";width:.55rem;height:.55rem;border-radius:50%;
+  background:rgb(var(--c-danger));flex:0 0 auto}
+/* A hidden on-air line has a zero track, the same way an empty button row costs nothing. */
+#controls:has(#board-camera:not(.hidden)){--t-bcam:calc(1.75rem + var(--g))}
+#action-main{grid-area:main}
+#dart-count-family{grid-area:fam}
+#secondary-row{grid-area:sec}
+#menu-row{grid-area:menu}
+/* a board mode shows no score box (render.ts sets data-board on #game-shell — the board
+   column reads it too): its row is gone */
+#game-shell[data-board]:not([data-board="none"]) #controls{--t-hero:0px}
+
+/* ── THE CHALKBOARD ────────────────────────────────────────────────────────────────────
+   The scorer's board of an x01 leg: per player the visits scored, one row per pulled visit,
+   newest at the bottom (what is left is the card's). The rows come from the
+   board's own stats store (trainer/stats/chalk.py), so it needs no network.
+   It leads the panel and, where
+   it shows, IT is the one flexible block — the dart slots drop to their floor. Only the
+   tall landscape tier has the height (three rows and a heading); tall portrait merges it
+   onto a solo leg's score box (see that tier); every other tier keeps it out and the slots
+   stay the flexible block. */
+#chalk{display:none;flex-direction:column;border-radius:var(--radius);border:2px solid rgb(var(--c-line));
+  background:rgb(var(--c-surface-2));overflow:hidden;font-variant-numeric:tabular-nums}
+/* It lists the visits only — what is left is the card's — and is as tall as its rows, up to --chalk-max: the slots stay the
+   flexible block. */
+@media (orientation:landscape) and (min-height:701px){
+  #chalk:not(.hidden){display:flex}
+  #controls:has(#chalk:not(.hidden)){--t-chalk:fit-content(calc(var(--chalk-max) + var(--g)))}
+  /* sized by its rows: a flex basis of 0 would give the track no content height to fit */
+  #chalk .ch-cols,#chalk .ch-rows{flex-basis:auto}
+}
+.ch-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.25rem;
+  flex:1 1 0;min-height:0;padding:0 .9rem}
+.ch-cols[data-n="1"]{grid-template-columns:minmax(0,1fr)}
+.ch-col{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.ch-head{display:flex;justify-content:space-between;gap:.5rem;flex:none;padding:.3rem 0 .15rem;
+  border-bottom:1px solid rgb(var(--c-line));color:rgb(var(--c-ink-muted));
+  font-size:.75rem;line-height:1rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+/* bottom-aligned and clipped at the top: with more visits than rows the oldest go first */
+.ch-rows{flex:1 1 0;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;
+  padding-bottom:.2rem}
+/* a FIXED row height: the small "bust" beside a full-size number would otherwise push its
+   row's baseline down and make that one row taller than the others */
+.ch-row{display:grid;grid-template-columns:1fr;align-items:baseline;flex:none;
+  font-size:1.5rem;line-height:1.875rem;height:1.875rem;font-weight:700;color:rgb(var(--c-ink-bright))}
+/* past visits small, the newest big: about twice the history in the same box,
+   and the number being checked is still the one read from the oche */
+.ch-row.is-old{font-size:.875rem;line-height:.9375rem;height:.9375rem;font-weight:400;color:rgb(var(--c-ink-muted))}
+.ch-row.is-bust>:first-child{color:rgb(var(--c-danger-text));font-size:.6em;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase}
+
+/* ── THE BUTTON ROWS ───────────────────────────────────────────────────────────────────
+   .ctl-row — one row of buttons: equal cells, and a SIZE CONTAINER named "row", so a
+   button sizes its label from the row it sits in (cqh / cqw below), not from the viewport.
+   :not(.hidden) on every display rule: a class-level display placed after Tailwind would
+   otherwise beat .hidden. */
+.ctl-row:not(.hidden){display:grid;gap:var(--panel-gap);grid-auto-columns:minmax(0,1fr);
+  grid-auto-flow:column;grid-auto-rows:minmax(0,1fr);container:row/size}
+/* a row with nothing to show: gone, and its track with it */
+#action-main:not(:has(>.ctl-btn:not(.hidden))),
+#dart-count-family:not(:has(>.ctl-btn:not(.hidden))),
+#secondary-row:not(:has(>.ctl-btn:not(.hidden))){display:none}
+#controls:not(:has(#action-main>.ctl-btn:not(.hidden))){--t-main:0px}
+/* One filled primary per screen state: corrections and Detect are neutral with a
+   coloured edge. Darts pulled is too, unless nothing else is the primary — no Confirm, no results
+   (batch review off): then it is the visit-ending action and takes the brand fill. */
+#controls:not(:has(#action-main>.ctl-btn:not(.hidden))) #visit[data-look="pulled"]{
+  background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));border-color:transparent}
+#controls:not(:has(#action-main>.ctl-btn:not(.hidden))) #visit[data-look="pulled"]:active{background:rgb(var(--c-accent-active))}
+#controls:not(:has(#dart-count-family>.ctl-btn:not(.hidden))){--t-fam:0px}
+#controls:not(:has(#secondary-row>.ctl-btn:not(.hidden))){--t-sec:0px}
+#controls:not(:has(#dart-count-family>.ctl-btn:not(.hidden),#secondary-row>.ctl-btn:not(.hidden))){--t-aux:0px}
+/* Without batch review "Darts pulled" is the action that ends every visit, not a rare
+   Clear: its row takes the primary height then. */
+#controls:has(#visit[data-look="pulled"]:not(.hidden)){
+  --t-sec:calc(var(--row-lg) + var(--g));--t-aux:calc(var(--row-lg) + var(--g))}
+/* the menu row: icons only, New game spelled out */
+#menu-row .ctl-btn>span{display:none}
+
+/* ── THE KEY ROWS ON THE SLOT GRID ─────────────────────────────────────────────────────────
+   The three dart slots set the panel's columns: a slot is one column, and the panel holds six of
+   them side by side in the two-column portrait templates, three in the one-column ones (landscape,
+   a phone). Every key row sits on those lines:
+     - Bounce · Phantom · Dart: one slot each (a three-cell row as wide as the slots' block);
+     - Clear visit over two slots, Detect now over one; a lone key takes all three;
+     - the menu row: New game / End match over the last slot, the icon keys sharing the slots
+       before it — so the block's edges, and New game's, are slot edges (five icon keys online
+       are one slot each).
+   The slot gap is the panel gap (#darts uses it too).
+   A key the turn locks (the online opponent's turn, app/online_turn sets data-turn-lock) STAYS in
+   its cell, dimmed — the panel does not move between turns. On the attribute, not a class: render repaints the keys' class
+   sets, and Clear visit carries an opacity class of its own that the disabled look steps aside for. */
+#controls .ctl-btn[data-turn-lock]{opacity:.45;cursor:not-allowed}
+#darts{gap:var(--panel-gap)}
+#controls{--slots-across:3}
+@media (orientation:portrait) and (min-width:501px){#controls{--slots-across:6}}
+#secondary-row.ctl-row:not(.hidden){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+#secondary-row>#visit{grid-column:span 2}
+#secondary-row:not(:has(>#detect:not(.hidden)))>#visit,
+#secondary-row:not(:has(>#visit:not(.hidden)))>#detect{grid-column:1/-1}
+#menu-row.ctl-row:not(.hidden){display:flex}
+#menu-row>.ctl-btn{flex:1 1 0}
+#menu-row>#newgame{flex:0 0 calc((100% - (var(--slots-across) - 1) * var(--panel-gap)) / var(--slots-across))}
+/* the menu row's spelled-out key (New game / End match / Back to room) in the title style, as the
+   keys above it read — it was set at 400 and larger than every other key */
+#menu-row>#newgame:not(.hidden){font-size:1rem;font-weight:700}
+
+/* ── TIERS ─────────────────────────────────────────────────────────────────────────── */
+/* short landscape: Chrome leaves 632 px */
+@media (orientation:landscape) and (max-height:700px){
+  #controls{--hero-h:6.5rem;--slot-min:4.75rem;--status-h:4.5rem;--row-lg:4rem;--row-sm:3rem;--row-menu:2.875rem;
+    --card-fs:2.25rem;--card-fs-turn:3.5rem;--card-avg-turn:1rem;--card-row:2.25rem;--card-row-turn:3.5rem}
+}
+/* a phone held sideways: the one tier under the 46 px floor */
+@media (orientation:landscape) and (max-height:480px){
+  #controls{--panel-gap:.375rem;--hero-h:3rem;--slot-min:2.75rem;--status-h:2.625rem;--row-lg:2.5rem;--row-sm:2.5rem;--row-menu:2.5rem;
+    --card-fs:1.5rem;--card-fs-turn:1.75rem;--card-avg-turn:.75rem;--card-row:1.75rem;--card-row-turn:2rem}
+}
+
+/* The grid's own children stretch into their area by default; a height:100% on them would
+   add their top margin on top of the area and overflow it. */
+#darts>button{height:100%;box-sizing:border-box;padding-inline:.6rem;
+  display:flex;flex-direction:column;justify-content:center}
+/* .ctl-btn — THE panel button. It fills its cell, centres its label, and sizes the label
+   from its ROW: no taller than --btn-cqh of the row's height, no wider than the row's
+   widest string allows (--btn-cqw, measured per row — see "A font must NEVER leave its
+   button" below). No viewport unit: a 2vh label was 13 px in a browser-height tablet and
+   16 px inside a 100 px button. overflow:hidden clips any residue inside the button.
+   The markup carries no size or type utility on these — nothing here has to out-rank one. */
+.ctl-btn:not(.hidden){
+  height:100%;min-height:0;min-width:0;padding:0;overflow:hidden;
+  display:inline-flex;align-items:center;justify-content:center;line-height:1.15;
+  font-size:clamp(.8rem,min(var(--btn-cqh,36cqh),var(--btn-cqw,4.5cqw)),1.75rem)}
+.ctl-btn>span{display:inline}
+/* An icon and its words: beside each other while the words fit on one line; when
+   they need two, the icon goes on its own line ABOVE them and both centre. flex-wrap moves the
+   words to a second flex line exactly when icon + words no longer fit; wrap-reverse does the same
+   for a key whose icon comes AFTER its words ("Darts pulled ✓"), so the icon is on top there too. */
+.ctl-btn:not(.hidden):has(>.ico){flex-wrap:wrap;align-content:center;text-align:center;row-gap:.1em}
+.ctl-btn:not(.hidden):has(>.ico-words:first-child){flex-wrap:wrap-reverse}
+
+/* ── Landscape (width > height) ───────────────────
+   PRINCIPLE: use the space in every orientation. More empty space after a
+ change means the layout is wrong.
+   1. The BOARD is sized first: max height, square. The side panel gets the leftover width
+      (#board-col / #side-col) — no more clamp() column with dead space beside the board.
+   2. The action cluster is ONE BIG COLUMN: full panel width, each former half-row on its
+      own line, and the column GROWS to fill the panel's height — the rows share the
+      vertical space, so the buttons become large targets instead of leaving a dead
+      middle. (Take one paired rows side-by-side; take two parked an 18rem block bottom-
+      left — those left a dead middle. This is take three.)
+   This block sits AFTER the --ctrl-h sizing rules above because it must out-cascade the
+   fixed button height with an equal-specificity selector. */
+@media (orientation:landscape){
+  #board-col{flex:0 0 auto;width:min(100dvh,calc(100vw - 20rem))}
+  #side-col{flex:1 1 0;width:auto;min-width:0}
+}
+
+/* ── Portrait: the same max-space principle. The board is width-bound
+   square; #side-col takes the leftover height, the rows grow to fill it. The cluster
+   keeps its 2 columns. The lower 2 portrait rows are half-height. */
+@media (orientation:portrait){
+  /* --board-vh: the viewport height the board is cut from (svh on the hosted page, see
+     below). --board-chrome: the height kept free for the panel — 16rem, more when a
+     scoreboard sits in it. */
+  #board-col{flex:0 0 auto;--board-chrome:17.5rem;
+    height:min(100vw,calc(var(--board-vh,100dvh) - var(--board-chrome)))}
+  #side-col{flex:1 1 0;min-height:0}
+  /* the portrait TEMPLATE: the panel is wide and low, so the same blocks sit two across —
+     score | slots, status | Confirm, corrections | Clear-Detect, menu. The top row is the
+     flexible one. */
+  #controls{--top-min:7.5rem;--card-fs:2.375rem;--card-fs-turn:3.5rem;--card-avg-turn:1rem;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:
+      "chalk  chalk"
+      "board  board"
+      "banner banner"
+      "obj    darts"
+      "bcam   bcam"
+      "status main"
+      "fam    sec"
+      "menu   menu";
+    grid-template-rows:var(--t-chalk) auto auto
+      minmax(calc(var(--top-min) + var(--g)),1fr)
+      var(--t-bcam)
+      calc(var(--row-lg) + var(--g)) var(--t-aux) calc(var(--row-menu) + var(--g))}
+  /* no score box in a board mode: the slots take the row */
+  #game-shell[data-board]:not([data-board="none"]) #darts{grid-column:1/-1}
+  /* one of a pair missing: the other takes the whole row */
+  #controls:not(:has(#action-main>.ctl-btn:not(.hidden))) #status-bar,
+  #controls:not(:has(#secondary-row>.ctl-btn:not(.hidden))) #dart-count-family,
+  #controls:not(:has(#dart-count-family>.ctl-btn:not(.hidden))) #secondary-row{grid-column:1/-1}
+  .mb-line{margin-top:.15rem}
+  .mb-note{font-size:.75rem}
+  #game-shell:is([data-board="cards"],[data-board="cricket"],[data-board="tictactoe"],[data-board="bulloff"]) #board-col{
+    --board-chrome:23.5rem;
+    width:min(100vw,calc(var(--board-vh,100dvh) - var(--board-chrome)));
+    align-self:center;
+  }
+  /* Online cards sit in #controls (same leftover as local 501) but are taller
+     than #match-board — turn-line duplicates #status-bar, URL duplicates the
+     address bar. Drop them in portrait and shrink the seats so the session
+     row stays ≥24px on an 800×1100 leftover. */
+  /* the "Your way" card row is gone: that 1rem is the board's again */
+  #game-shell:has(#online-banner:not(.hidden)) #board-col{
+    --board-chrome:29.5rem;
+    width:min(100vw,calc(var(--board-vh,100dvh) - var(--board-chrome)));
+    align-self:center;
+  }
+  #online-banner-meta{display:none}
+  #match-ui-root{padding:.25rem .5rem}
+  #match-ui-root .mu-seat{padding:.15rem .4rem}
+  /* the score is what the oche reads — big; the dart row gives the height */
+}
+/* A phone in portrait (narrower than the tablet tier): the online cards did not fit the panel the
+   board left, and the dart row lay on their lower half — two seats and three
+   (measured at 412x880: cards 72 px, 40 px of them under the darts). The board gives up that room;
+   three seats stack the score over its meta lines and need a little more. */
+@media (orientation:portrait) and (max-width:599px){
+  /* Every phone panel: the key rows each sit on the slots' grid and the status
+     cell holds four title-size lines, so the panel needs 31.5rem. A 412 x 915 phone keeps its
+     board (915 - 504 = 411 of 412 px); a shorter one gives the board those pixels, not the keys. */
+  #board-col,
+  #game-shell:is([data-board="cards"],[data-board="cricket"],[data-board="tictactoe"],[data-board="bulloff"]) #board-col{--board-chrome:31.5rem}
+  #game-shell:has(#online-banner:not(.hidden)) #board-col{--board-chrome:33rem}
+  #game-shell:has(#online-banner:not(.hidden)):has(#match-ui-root .grid-cols-3) #board-col{--board-chrome:35rem}
+  /* …except while the bull-off screen covers the board: there the board's room is its pictures and
+     words, and the cards do not show a 501 that has not started */
+  body.bull-on #game-shell:has(#online-banner:not(.hidden)):has(#match-ui-root .mu-seat) #board-col{--board-chrome:29.5rem}
+  /* pass-the-board, three or four players: one row of cards (two rows of four left the board a
+     quarter of the screen), and the board gives the row its room (412x880: 37 px were under the darts) */
+  .pcards[data-n="4"]{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  /* 35.5rem: the phone's key rows each sit on the slots' grid and the
+     status cell holds four title-size lines — 3.5rem more panel, less the turn line it lost */
+  #game-shell[data-board="cards"]:has(.pcards:not([data-n="1"],[data-n="2"])) #board-col{--board-chrome:35.5rem}
+}
+/* Tablet portrait (800 px wide): the big score, the board
+   gives up 2rem for it. Phones and landscape keep the smaller one — their panel has no room. */
+@media (orientation:portrait) and (min-width:600px){
+  #controls{--card-score:3.8rem}
+  /* four pass-the-board players are two rows of cards (2×2 above): the board gives up that second
+     row, or the dart row lay on the lower two cards (800x1280: board 800 → 672) */
+  #game-shell[data-board="cards"]:has(.pcards[data-n="4"]) #board-col{--board-chrome:38rem}           /* the shared score card's size on this tier */
+  #game-shell:has(#online-banner:not(.hidden)) #board-col{--board-chrome:31.625rem} /* the card row is gone; the extra pixel keeps the cards off the dart row */
+}
+
+/* Hosted ocdarts.com/board: Brave/Chrome keep tabs + Android nav over 100dvh,
+   so the session row paints under them. svh is the visible viewport. The URL
+   row is this page — hide it; match-ui already has the turn line. */
+html[data-hosted],html[data-hosted] body{height:100svh}
+html[data-hosted] #game-shell{height:100svh;max-height:100svh}
+html[data-hosted] #online-banner-meta{display:none}
+/* First paint: /board must not show the LAN New Game picker before JS runs. */
+html[data-hosted] #start{display:none}
+/* Hosted: no Play / Tournaments / view bar. */
+html[data-hosted] #ocd-view-bar,
+html[data-hosted] #play-root,
+html[data-hosted] #tournaments-root{display:none!important}
+/* …and the portrait board is cut from the same visible viewport (the portrait block above
+   reads this; it used to be repeated here with svh in place of dvh). */
+html[data-hosted]{--board-vh:100svh}
+
+/* A viewer (?viewer=1, app/viewer.ts): the game, its result, or the waiting screen. No menu, nothing
+   to press, and no notice that is meant for whoever stands at the board. */
+#viewer-wait{display:none}
+html[data-viewer] #viewer-wait{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2rem;background:rgb(var(--c-app))}
+html[data-viewer="game"] #viewer-wait,html[data-viewer="result"] #viewer-wait{display:none}
+html[data-viewer] .viewer-mark{width:min(60vw,56rem);height:auto;color:rgb(var(--c-ink-bright))}
+html[data-viewer] #viewer-wait p{font-size:1.75rem;color:rgb(var(--c-ink-muted))}
+html[data-viewer="on"] #viewer-wait p{visibility:hidden}
+html[data-viewer] :is(#start,#ocd-view-bar,#play-root,#tournaments-root,#mic-recording,#offline-banner,#stale-tab-banner,#summary-id-nudge,#summary-play-nudge,#summary-sharing){display:none!important}
+html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
+
+/* short portrait: Chrome on the SM-T510 leaves 1112 px, a phone less */
+@media (orientation:portrait) and (max-height:1150px){
+  #controls{--top-min:4.75rem;--row-lg:4.25rem;--row-sm:2.875rem;--row-menu:2.875rem;
+    --card-fs:1.875rem;--card-fs-turn:2.5rem;--card-avg-turn:.875rem}
+}
+/* a phone, upright: half the width is too narrow for the score box or a sentence, so
+   those take a full row each; only the two compact button rows stay paired */
+@media (orientation:portrait) and (max-width:500px){
+  #controls{--hero-h:4.75rem;
+    grid-template-areas:
+      "chalk  chalk"
+      "board  board"
+      "banner banner"
+      "obj    obj"
+      "darts  darts"
+      "bcam   bcam"
+      "status status"
+      "main   main"
+      "fam    fam"
+      "sec    sec"
+      "menu   menu";
+    grid-template-rows:var(--t-chalk) auto auto var(--t-hero)
+      minmax(calc(var(--top-min) + var(--g)),1fr)
+      var(--t-bcam)
+      calc(var(--status-h) + var(--g)) var(--t-main) var(--t-fam) var(--t-sec) calc(var(--row-menu) + var(--g))}
+}
+
+/* tall portrait — the tablet in the wrapper app (800×1280) and anything taller: the height
+   is there for a second arrangement of the same blocks. Short portrait and a phone keep the
+   paired template above. */
+@media (orientation:portrait) and (min-height:1151px) and (min-width:501px){
+  /* the portrait TEMPLATE (from a tablet in the wrapper app): the
+     panel is wide and low, so the same blocks sit two across.
+       left   the score box, the full height of the top block — and in a solo x01 leg the
+              chalkboard is its upper part: one box, the visits above the number they add
+              up to ("an extension or even merge on top of the score")
+       right  the three dart slots, the status under them ("move the status to the right,
+              taking vertical space from the 3 darts")
+       below  Confirm bottom right over TWO rows; corrections and Clear/Detect stacked to
+              its left ("the confirm does not need that full row alone")
+     The slots' row is the flexible one. A board mode has no score box and no chalkboard:
+     slots | status share one row under the cards.
+     --top-min is the score/status row here; 7rem leaves the one-line notice its two lines
+     beside a chalkboard on the 800×1280 tablet. */
+  #controls{--top-min:7rem;
+    grid-template-areas:
+      "board  board"
+      "banner banner"
+      "obj    darts"
+      "obj    status"
+      "bcam   bcam"
+      "fam    main"
+      "sec    main"
+      "menu   menu";
+    grid-template-rows:auto auto
+      var(--t-darts)
+      var(--top-min)
+      var(--t-bcam)
+      var(--t-fam) var(--t-sec) calc(var(--row-menu) + var(--g))}
+  /* Confirm spans both small rows, so both tracks stay even when one of them is empty … */
+  #controls:has(#action-main>.ctl-btn:not(.hidden)){
+    --t-fam:calc(var(--row-sm) + var(--g));--t-sec:calc(var(--row-sm) + var(--g))}
+  /* … (without batch review "Darts pulled" keeps its primary height beside it) … */
+  #controls:has(#visit[data-look="pulled"]:not(.hidden)){--t-sec:calc(var(--row-lg) + var(--g))}
+  /* … and the one small row that IS there takes both, instead of leaving a hole */
+  #controls:has(#action-main>.ctl-btn:not(.hidden)):not(:has(#dart-count-family>.ctl-btn:not(.hidden))) #secondary-row,
+  #controls:has(#action-main>.ctl-btn:not(.hidden)):not(:has(#secondary-row>.ctl-btn:not(.hidden))) #dart-count-family{grid-row:fam/sec}
+  /* a solo x01 leg: the chalkboard is the top of the score box */
+  #game-shell:not([data-board]) #chalk:not(.hidden),
+  #game-shell[data-board="none"] #chalk:not(.hidden){display:flex;
+    border-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+  #game-shell:not([data-board]) #controls:has(#chalk:not(.hidden)),
+  #game-shell[data-board="none"] #controls:has(#chalk:not(.hidden)){
+    --t-darts:minmax(calc(var(--chalk-min) + var(--g)),1fr);
+    grid-template-areas:
+      "board  board"
+      "banner banner"
+      "chalk  darts"
+      "obj    status"
+      "bcam   bcam"
+      "fam    main"
+      "sec    main"
+      "menu   menu"}
+  #game-shell:not([data-board]) #controls:has(#chalk:not(.hidden)) #objective,
+  #game-shell[data-board="none"] #controls:has(#chalk:not(.hidden)) #objective{margin-top:0;
+    border-top-width:0;border-top-left-radius:0;border-top-right-radius:0}
+  /* no score box in a board mode: slots | status, one row */
+  #game-shell[data-board]:not([data-board="none"]) #controls{
+    grid-template-areas:
+      "board  board"
+      "banner banner"
+      "darts  status"
+      "bcam   bcam"
+      "fam    main"
+      "sec    main"
+      "menu   menu";
+    grid-template-rows:auto auto
+      minmax(calc(var(--top-min) + var(--g)),1fr)
+      var(--t-bcam)
+      var(--t-fam) var(--t-sec) calc(var(--row-menu) + var(--g))}
+  #game-shell[data-board]:not([data-board="none"]) #darts{grid-column:auto}
+  /* the status sits under the slots whether or not there is a Confirm */
+  #controls:not(:has(#action-main>.ctl-btn:not(.hidden))) #status-bar{grid-column:auto}
+  #controls:not(:has(#secondary-row>.ctl-btn:not(.hidden))) #dart-count-family,
+  #controls:not(:has(#dart-count-family>.ctl-btn:not(.hidden))) #secondary-row{grid-column:auto}
+  /* nothing beside it: the row that is left takes the whole width */
+  #controls:not(:has(#action-main>.ctl-btn:not(.hidden))) :is(#dart-count-family,#secondary-row),
+  #controls:not(:has(#dart-count-family>.ctl-btn:not(.hidden),#secondary-row>.ctl-btn:not(.hidden))) #action-main{grid-column:1/-1}
+}
+
+
+/* ── THE STATUS CELL ────────────────────────────
+   One cell says the phase, what to do, and a warning — the turn said once, a short
+   instruction at the title size with no dart counter, the warning inside the cell
+   and never a row of its own. Left: the phase word (#ready). Right (#say): the
+   instruction (#msg) and under it the warning (#drift), both at the title size, stacked
+   and centred. The row's height is the tier's, never the text's: the copy
+   is cut to fit it, not the type. With nothing to say, the phase word takes the whole cell. */
+#status-bar{container-type:size;grid-template-columns:11fr 14fr}
+/* Left is the short verb (THROW 1 / PULL / OK?) — the thing read from the oche, so it is as
+   big as its cell allows: one line, bounded by the bar's height and by the cell's width
+   (--verb-cqw is measured against the longest verb, "THROW 1", in each template). */
+#ready{font-size:clamp(.8rem,min(46cqh,var(--verb-cqw,8.5cqw)),2.25rem);line-height:1.1;overflow:hidden}
+#ready .ready-txt{min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-align:center}
+#say{display:flex;flex-direction:column;justify-content:center;gap:.25rem;min-width:0;min-height:0;
+  overflow:hidden;padding:.25rem .5rem;border-left:1px solid rgb(var(--c-surface-3))}
+#msg:not(.hidden),#drift{font-size:1rem;line-height:1.15;overflow-wrap:break-word}
+#msg:not(.hidden){font-weight:700}
+#msg:empty,#drift:empty{display:none}
+/* The warning: bold body size in its own tone (the chain's lines run to ~120 characters, a
+   server's reason appended to some), four lines at most. One sentence at a time: an instruction
+   in #msg outranks it — it shows the moment the instruction slot is empty, which between visits it
+   is — except a warning about the darts of this visit itself (data-rank="first"), which
+   stands in for the instruction while it lasts. */
+#drift{font-size:.875rem;line-height:1.2;font-weight:600}
+#drift:not(:empty){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+/* Chrome on the tablet upright (68 px cell, the sentence beside Confirm): a step smaller, so the
+   longest line — two cameras too far off, ~110 characters — is still whole in four lines */
+@media (orientation:portrait) and (max-height:1150px) and (min-width:501px){
+  #drift{font-size:.8125rem;line-height:1.1}
+  #say{padding-top:.125rem;padding-bottom:.125rem}
+}
+#say:has(>#msg:not(:empty)) #drift:not([data-rank="first"]){display:none}
+#say:has(>#drift[data-rank="first"]:not(:empty)) #msg{display:none}
+#status-bar:has(#msg:empty):has(#drift:empty)>#ready{grid-column:1/-1}
+#status-bar:has(#msg:empty):has(#drift:empty)>#say{display:none}
+/* Phone width (status bar ≈ 11rem): the 9px dot + its 4px halo cost the verb a whole
+   letter — "THRO 1". The bar's outline already carries the phase colour. */
+@container (max-width:14rem){#ready>span:first-child{display:none}}
+/* The cell per TIER — after the rules above, same specificity. Portrait gives the box half the
+   panel: a narrower verb cell. A phone gives it the full row again. */
+@media (orientation:portrait){
+  #status-bar{grid-template-columns:9fr 16fr}
+  #ready{--verb-cqw:6cqw}
+}
+@media (orientation:portrait) and (max-width:500px){
+  /* the sentence gets the wider part: at the title size it holds four lines of ~26 characters, the
+     phase word still reads "THROW 1" across the rest */
+  #status-bar{grid-template-columns:9fr 16fr}
+  #ready{--verb-cqw:6.5cqw}
+  #say{padding-left:.375rem;padding-right:.375rem}
+}
+/* a phone held sideways: a 42 px row holds two lines only at the body size — the one tier under
+   the title size, as it is the one under the 46 px key floor */
+@media (orientation:landscape) and (max-height:480px){
+  #msg:not(.hidden),#drift{font-size:.8125rem}
+  #drift{font-size:.75rem}
+}
+
+/* ── A font must NEVER leave its button (portrait screenshot clipped). Three belts, all width-driven:
+   1. cqw-scaled size: each button family's font follows its own row-container's width.
+      The factor is measured against the family's WIDEST string in the shipped stack
+      (same idea as sizeSlotText in visit.ts) — "🏆 Leaderboard" ≈ 8.4em incl. emoji
+      "👻 Phantom" ≈ 6.5em over a third of its row → 4.5cqw; "Clear visit → dart 1" ≈ 10em
+      over half a row → 4.2cqw; the menu row's "New game" spans two of eight cells → 4.4cqw.
+      The row's HEIGHT bounds it too (--btn-cqh); 1.75rem is the ceiling.
+   2. Below the width where even the floor overflows, the WORD hides and the emoji
+      stays — @container on the button's own ROW (named "row"), so the word's fate is
+      width-driven and identical in both orientations.
+   3. overflow:hidden (in .ctl-btn) clips any pathological residue inside the button, so
+      it can never bleed over a neighbour. */
+@container row (max-width:23rem){.ctl-btn>span:not(.ico-words){display:none}}   /* a whole label (setIconLabel) stays */
+/* The per-row factors of belt 1. Unregistered custom properties are substituted as written,
+   so the cqw resolves on the BUTTON, against its own row container. */
+#action-main{--btn-cqw:5.2cqw}      /* sign face: "✓ Confirm visit" is 8.9em over half a row (two keys) */
+#action-main:has(>:is(#share,#skip-player):not(.hidden)){--btn-cqw:4.3cqw}      /* up to three keys share the row */
+#dart-count-family{--btn-cqw:4.5cqw}
+/* 💥's choice: two answers of two lines each and a narrow Cancel, in the row's
+   own place. "Hit the board," is the widest line (~7.3em bold, measured) over 2/5 of the row → 4.6cqw;
+   two lines bound the height at 30cqh. The words never hide (they are <b>, not <span>). */
+#dart-count-family:has(>#bounce-cancel:not(.hidden)){grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr)}
+#dart-count-family>.ctl-choice:not(.hidden){font-size:clamp(.7rem,min(30cqh,4.6cqw),1.5rem);line-height:1.1;text-align:center}
+#secondary-row{--btn-cqw:4.2cqw}
+#menu-row{--btn-cqw:4.4cqw}
+
+/* LED-parity edge glow (src/lib/glow.ts). One inert layer, last child of
+   #game-shell (position:relative) — NOT a page-level position:fixed overlay.
+   A full-viewport fixed layer with an inset box-shadow sits in the hit-test
+   path on Android Chromium even when pointer-events:none, and that is exactly
+   the band a crosshair drag uses (field, drag-near-edge). Nested in the shell
+   it still paints over the board; pointer-events AND touch-action stay none
+   so the SVG keeps the gesture. Colour is an inline box-shadow from
+   themeColor(token, 0.5); geometry in --glow-r. No opacity — a value other
+   than 1 promotes a compositor layer whose box-shadow colour then sticks on
+   the SM-T510 class of tablets (/ 08-20). glow.ts clears the
+   shadow while #start / #play-root / #tournaments-root are up. */
+#game-shell{position:relative}
+#glow{position:absolute;inset:0;pointer-events:none;touch-action:none;z-index:5;
+  --glow-r:clamp(28px,7vw,90px)}
+
+/* ── Full-screen surfaces are sized in dvh, like #game-shell  ────────
+   Android 15 / Chromium 135+ (Brave too) draws a scroll-away "chin" over the nav-bar band.
+   #start fills the viewport and scrolls, so Chromium makes it the root scroller: a swipe
+   up at the bottom of the New-game list hides the chin and the viewport grows by the
+   nav-bar height. #game-shell is h-[100dvh] and grows at once; a `fixed inset-0` box is
+   sized by the layout viewport and lagged behind — the shell's bottom button rows peeked
+   out under the nav bar. Sizing every home surface and
+   overlay pane in the SAME unit as the shell removes the disagreement; bottom:auto
+   releases inset-0's bottom so the explicit height wins. #glow lives inside
+   #game-shell now (absolute inset 0), so it inherits that box.
+   test_fullscreen_surfaces_are_dvh_sized_like_the_game_shell keeps this list complete. */
+#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
+
+/* Guest PIN pad (Play v2 Track D) */
+.pin-dots{font-variant-numeric:tabular-nums;letter-spacing:.35em;font-size:2rem;font-weight:700;
+  color:rgb(var(--c-ink-bright));min-height:2.5rem}
+.pin-pad:not(.hidden){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;max-width:15rem;margin:0 auto;width:100%}
+.pin-pad>button{min-height:3.25rem;border-radius:var(--radius);font-size:1.6rem;font-weight:700;
+  background:rgb(var(--c-surface-2));color:rgb(var(--c-ink));border:1px solid rgb(var(--c-line))}
+.pin-pad>button:active{background:rgb(var(--c-surface-3))}
+.pin-pad>button.pin-del{font-size:1rem;color:rgb(var(--c-ink-muted))}
+/* An admin's PIN: who approves, then the digits and an explicit OK. The pad opens over
+   whatever asked for it (the Player ID screen, a guest slot, Settings), so it sits above them. */
+#pin-pane{z-index:65}
+.pin-who:not(.hidden){display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin:.25rem 0 .75rem}
+.pin-who-btn{min-height:2.75rem;padding:0 1rem;border-radius:var(--radius);font-weight:700;
+  background:rgb(var(--c-surface-2));color:rgb(var(--c-ink));border:1px solid rgb(var(--c-line))}
+.pin-who-btn.on{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));border-color:rgb(var(--c-accent))}
+.pin-ok:not(.hidden){display:block;margin:.75rem auto 0;min-height:3rem;min-width:15rem;border-radius:var(--radius);font-weight:700;
+  background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+.pin-ok:disabled{opacity:.45}
+.admins-btn{min-height:2.75rem;padding:0 .9rem;border-radius:var(--radius);font-weight:700;font-size:.875rem;
+  background:rgb(var(--c-surface-3));color:rgb(var(--c-ink))}
+.admins-btn.admins-go{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+.admins-btn.admins-mini{min-height:2.75rem;padding:0 .6rem;font-size:.75rem}
+.admins-row{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;border-radius:var(--radius);padding:.4rem .6rem;
+  background:rgb(var(--c-surface-2) / .6)}
+.admins-line{display:flex;flex-direction:column;gap:.5rem;border-radius:var(--radius);padding:.6rem .75rem;
+  background:rgb(var(--c-surface-2));border:1px solid rgb(var(--c-line))}
+
+/* Play home — lineup check pill + shelf grid (mirrors Trainer .home-tile + ? rules button) */
+.play-check{width:2.75rem;min-height:2.75rem}
+.play-shelf{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:640px){.play-shelf{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.play-tile{position:relative;display:flex;min-height:4.75rem;border-radius:var(--radius);
+  background:rgb(var(--c-surface-2));border:1px solid rgb(var(--c-line))}
+.play-tile .play-shelf-tile{flex:1;text-align:left;padding:.65rem 3.4rem .65rem .85rem;border-radius:var(--radius)}
+.play-tile .play-shelf-tile:active{background:rgb(var(--c-surface-3))}
+.play-tile .play-tn{display:block;font-weight:700;color:rgb(var(--c-ink-bright));line-height:1.2}
+.play-tile .play-td{display:block;margin-top:.2rem;font-size:.75rem;color:rgb(var(--c-ink-muted));line-height:1.3}
+.play-tile .play-help{position:absolute;top:0;right:0;bottom:0;width:2.75rem;display:grid;place-items:center;
+  border-radius:0 var(--radius) var(--radius) 0;border-left:1px solid rgb(var(--c-line));
+  background:rgb(var(--c-app));color:rgb(var(--c-ink-muted));font-weight:800;font-size:1.05rem}
+.play-tile .play-help:active{background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+.play-tile.is-disabled{background:rgb(var(--c-surface-1))}
+.play-tile.is-disabled{border-style:dashed}
+/* a game you cannot start yet still reads: no fade, the name in the muted
+   ink and the dashed edge say "not yet"; the one hint at the top of the games says why */
+.play-tile.is-disabled .play-shelf-tile{cursor:not-allowed}
+.play-tile.is-disabled .play-tn{color:rgb(var(--c-ink-muted))}
+.play-tile.is-disabled .play-shelf-tile:active{background:transparent}
+.play-shelf-why{margin:.1rem 0 0 .15rem;line-height:1.35}
+
+/* ── Play 2v2 Teams pairing ─────────────────────────────────────── */
+.play-teams-seg{display:flex;flex-wrap:wrap;gap:.35rem}
+.play-teams-seg>button{flex:1 1 auto;min-width:7rem}
+.play-team-chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.play-team-chip{flex:1 1 10rem;min-width:0;border-radius:var(--radius);padding:.55rem .75rem;
+  background:rgb(var(--c-surface-2));border:2px solid transparent}
+.play-team-chip[data-side="0"]{border-color:rgb(var(--c-accent))}
+.play-team-chip[data-side="1"]{border-color:rgb(var(--c-info))}
+.play-team-chip .play-team-chip-lab{font-size:.75rem;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;color:rgb(var(--c-ink-muted))}
+.play-team-chip .play-team-chip-names{font-weight:700;color:rgb(var(--c-ink-bright));
+  font-size:.875rem;line-height:1.2}
+.play-teams-actions{display:flex;flex-wrap:wrap;gap:.35rem}
+.pcard-partner{font-size:.8rem;line-height:1.1;font-weight:600;opacity:.75;margin-top:.05rem}
+.cr-partner{font-size:.7rem;font-weight:600;opacity:.8;line-height:1.1;margin-top:.1rem}
+.pcards[data-teams="1"]>.pcard{min-height:var(--card-row-turn,4.5rem)}
+.play-not-saved{display:inline-block;margin-left:.35rem;padding:.1rem .4rem;border-radius:var(--radius);
+  font-size:.75rem;font-weight:600;background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-muted));
+  vertical-align:middle}
+
+/* ── Game setup (#setup-pane) ────────────────────────────────────────────────────────────
+   One shell for every game mode: a header, cards, and a bar with
+   Start attached to the bottom. WHAT is in the cards comes from lib/setup_schema; this is
+   only how a card, a labelled row and the four controls (segmented, stepper, switch, text)
+   look. Tap targets are 46 px or more. Portrait: one column. Landscape:
+   players on the left, the mode's options on the right. */
+.su-page{display:flex;flex-direction:column;height:100%;width:100%;max-width:var(--shell-max);margin:0 auto;min-height:0;
+  padding:calc(16px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) calc(20px + env(safe-area-inset-left,0px));
+  padding-left:max(calc(var(--shell-pad,20px) + env(safe-area-inset-left,0px)), calc(var(--corner,0px) - max(0px, (100vw - var(--shell-max)) / 2)))}
+/* ONE EDGE. Every
+   screen in this shell puts its title, its column and its action bar on the shell's left edge, and
+   that edge is the same on every screen. Where the top-left corner is taken — the browser's
+   Fullscreen button (8 + 56 px), a tablet app's ☰ (44 px) — the WHOLE shell steps off it
+   (--corner), never the title alone: a title pushed right of its own column was two edges. */
+:root{--shell-max:1180px}
+@media (orientation:portrait){:root{--shell-max:760px}}
+html.in-app{--corner:52px}
+body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
+/* "OCD Trainer / Play / Tournaments": the page title's size, its line a thumb's key high, so a
+   44 px key beside it (+ New) moves nothing between views */
+.home-title{font-size:1.6rem;line-height:44px;font-weight:800;color:rgb(var(--c-ink-bright))}
+/* The start screen's three views stand on the same shell: "OCD …" where every screen's
+   title stands, and the view switch ends where every ✕ ends, its keys a thumb high. */
+.home-shell{width:100%;max-width:var(--shell-max);margin-left:auto;margin-right:auto;
+  padding-right:calc(var(--shell-pad,20px) + env(safe-area-inset-right,0px));
+  padding-left:max(calc(var(--shell-pad,20px) + env(safe-area-inset-left,0px)), calc(var(--corner,0px) - max(0px, (100vw - var(--shell-max)) / 2)))}
+/* Play and Tournaments: the reading column on the edge, as wide as Players' list (one row, both surfaces) */
+.home-col>*{max-width:46rem}
+#ocd-view-bar{right:max(.5rem, calc((100vw - var(--shell-max)) / 2 + var(--shell-pad,20px)))}
+#ocd-view-bar button{min-height:44px;padding:0 .9rem;font-size:.875rem}
+.su-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.su-title{flex:1;min-width:0;font-size:1.6rem;font-weight:800;line-height:1.15;color:rgb(var(--c-ink-bright))}
+.su-icon{width:48px;height:48px;border-radius:var(--radius);background:rgb(var(--c-surface-3));font-size:1.2rem;flex:none}
+.su-body{flex:0 1 auto;min-height:0;overflow-y:auto;display:grid;gap:14px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.su-col{display:grid;gap:14px;align-content:start;min-width:0}
+.su-col:not(:has(.su-card:not(.hidden))){display:none}
+@media (orientation:landscape){
+  .su-body{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+  /* a mode with one card: that card is the reading column on the edge, and the bar is as wide */
+  .su-body:not(:has(.su-col .su-card:not(.hidden))){grid-template-columns:minmax(0,46rem);justify-content:start}
+  #setup-pane .su-body:not(:has(.su-col .su-card:not(.hidden)))~.su-bar{max-width:46rem}
+}
+.su-card{background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line)/.5);border-radius:var(--radius);padding:14px;display:grid;gap:12px;align-content:start;min-width:0}
+/* `hidden` wins over .su-card, .su-seg, and the id display rules (test_hidden_wins).
+   A card used to show the moment it left #setup-pane. The leaderboard ids were a
+   separate list for the same clash; #lb-pane covers them. */
+.su-card.hidden,
+.su-seg.hidden,
+#setup-pane .hidden,
+#settings-pane .hidden,
+#lb-pane .hidden{display:none}
+.su-h{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:rgb(var(--c-ink-muted))}
+.su-opts,.su-slots{display:grid;gap:12px;min-width:0}
+.su-row{display:flex;align-items:center;gap:12px;min-width:0}
+.su-lbl{flex:0 0 7.5rem;font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.su-unit{font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.su-note{font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink-muted))}
+.su-note:empty{display:none}
+.su-note b{color:rgb(var(--c-accent-text));font-weight:600}
+.su-note.is-ok{color:rgb(var(--c-ok-text))}
+/* segmented: one answer out of 2–4; the answer is FILLED, not ringed */
+.su-seg{flex:1;min-width:0;border:1px solid rgb(var(--c-ink-faint));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:var(--radius);background:rgb(var(--c-surface-2))}
+/* long labels (the four ways to decide the start) take two rows of two */
+.su-seg[data-wrap]{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+/* three answers in two columns: the first spans the row */
+.su-seg[data-wrap]>button:first-child:nth-last-child(3){grid-column:span 2}
+.su-seg>button{min-height:46px;border-radius:var(--radius);padding:0 8px;font-size:1rem;color:rgb(var(--c-ink-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Selected = the one brand highlight (accent), as every chosen chip and switch; the
+   keyboard focus ring stays info-text, so focus never reads as a choice. */
+.su-seg>button.on{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));font-weight:700}
+.su-step{display:flex;align-items:center;gap:6px}
+.su-step>button:disabled{opacity:.4}
+.su-step>button{width:52px;height:46px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-faint));background:rgb(var(--c-surface-2));font-size:1.3rem;font-weight:700}
+.su-step>span{min-width:2.5rem;text-align:center;font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}
+.su-toggle{justify-content:space-between;min-height:46px}
+.su-toggle>span{font-size:1rem;color:rgb(var(--c-ink-bright))}
+.su-switch{appearance:none;-webkit-appearance:none;flex:none;width:60px;height:34px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-3));position:relative;cursor:pointer}
+.su-switch::after{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:rgb(var(--c-ink-bright));transition:transform .15s}
+.su-switch:checked{background:rgb(var(--c-accent))}
+.su-switch:disabled{opacity:.45;cursor:not-allowed}
+.su-toggle.is-locked>span{color:rgb(var(--c-ink-muted))}
+.su-switch:checked::after{transform:translateX(26px)}
+.su-text{display:grid;gap:6px}
+.su-text>span{font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.su-text>input{height:46px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-2));padding:0 12px;font-size:.875rem;min-width:0}
+/* a player: colour, name, sign-in — and that player's own rows under them */
+.su-player{background:rgb(var(--c-surface-2));border:2px solid transparent;border-radius:var(--radius);padding:10px;display:grid;gap:10px;min-width:0}
+.su-player.is-active{border-color:rgb(var(--c-accent-text))}
+.su-pl-top{display:flex;align-items:center;gap:10px;min-width:0}
+.su-sw{width:48px;height:48px;border-radius:var(--radius);flex:none}
+.su-name::placeholder,.su-text>input::placeholder{color:rgb(var(--c-ink-muted));opacity:1}
+.su-name[aria-invalid="true"]{border-color:rgb(var(--c-danger-text));border-width:2px}
+.su-name{flex:1;min-width:0;height:48px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-1));color:rgb(var(--c-ink-bright));padding:0 12px;font-size:1rem}
+.su-sign{flex:none;height:48px;border-radius:var(--radius);padding:0 12px;font-size:.875rem;font-weight:600;white-space:nowrap;background:rgb(var(--c-info));color:rgb(var(--c-info-contrast))}
+/* linked: a quiet status that still opens the Player ID screen — only "Add ID" asks for a tap */
+.su-sign.is-ok{background:transparent;border:1px solid rgb(var(--c-ok-text));color:rgb(var(--c-ok-text))}
+.su-idpop{display:flex;flex-wrap:wrap;gap:8px}
+.su-idpop>button{flex:1 1 10rem;min-height:46px;border-radius:var(--radius);padding:0 12px;font-size:1rem;font-weight:600;border:1px solid rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
+.su-player .su-lbl{flex-basis:calc(7.5rem - 12px)}   /* inset 12 px: its controls start where the card's do */
+.su-player .su-seg{background:rgb(var(--c-surface-1))}
+.su-q{flex:none;width:46px;height:46px;border-radius:var(--radius);background:rgb(var(--c-surface-1));color:rgb(var(--c-ink-muted))}
+.su-cpop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.su-swatch{width:46px;height:46px;border-radius:50%;padding:0;border:2px solid transparent}
+.su-swatch.on{border-color:rgb(var(--c-ink-bright));box-shadow:0 0 0 2px rgb(var(--c-surface-2)) inset}
+/* Shared roster row (user-pane + Play): swatch, pills, expired-guest dim, Stats-off chip */
+.roster-swatch{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid rgb(var(--c-line));flex-shrink:0}
+.roster-cpop{top:100%;left:0;margin-top:6px;padding:8px;background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line));border-radius:var(--radius);min-width:12rem;box-shadow:0 8px 24px rgb(0 0 0 / .35)}
+.roster-row-dim{opacity:.55}
+/* Players. The list is the page's column, the same left edge as the title.
+   The current player is a selected ring on that same surface — a green fill made ID ✓
+   disappear into the row. Adding someone is a separate segment under the list: its own
+   surface, a heading, then one numbered point per way in. Add is the only green key. */
+.roster-row-current{box-shadow:inset 0 0 0 2px rgb(var(--c-accent-text))}
+#user-pane .players-list:not(.hidden),
+#user-pane .players-left:not(.hidden),
+#user-pane .players-add-seg:not(.hidden){display:flex;flex-direction:column;width:100%;max-width:46rem;min-width:0}
+#user-pane .players-list:not(.hidden){gap:8px}
+#user-pane .players-left:not(.hidden){gap:8px;margin-top:16px}
+#user-pane .players-add-seg:not(.hidden){gap:10px;margin-top:32px;padding:16px;
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line)/.5);border-radius:var(--radius)}
+#user-pane .players-add-heading{margin:0;font-size:1rem;font-weight:800;line-height:1.2;
+  color:rgb(var(--c-ink-bright))}
+#user-pane .roster-row{min-height:56px}
+#user-pane .roster-name{
+  font-weight:700;font-size:1rem;color:rgb(var(--c-ink-bright))}
+#user-pane .roster-swatch{width:36px;height:36px}
+#user-pane .roster-id,#user-pane .roster-renew{min-height:44px}
+#user-pane .roster-id-help{width:36px;height:36px}
+#user-pane .roster-stats,#user-pane .roster-global{background:transparent}
+#user-pane .roster-stats[aria-pressed="true"],
+#user-pane .roster-global[aria-pressed="true"]{color:rgb(var(--c-ink))}
+#user-pane .roster-stats[aria-pressed="false"],
+#user-pane .roster-global[aria-pressed="false"]{color:rgb(var(--c-ink-faint))}
+#user-pane .roster-settings{min-height:44px;padding:0 12px;border-radius:var(--radius);font-size:.875rem;
+  font-weight:700;white-space:nowrap;background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright));
+  border:1px solid rgb(var(--c-line))}
+#user-pane .roster-settings:active{background:rgb(var(--c-surface-1))}
+#user-pane .roster-settings:focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+#user-pane .roster-rm{min-width:44px;min-height:44px;background:transparent;color:rgb(var(--c-danger-text))}
+/* Players list rows on one column grid. The list owns the columns; each row is a subgrid of it, so the ID
+   state, its action slot ("?" or Renew) and Stats start at one x on every row and every row is the list's full width.
+   The name is the one flexible column and truncates; the ID column is as wide as the longest state
+   in the list, left-aligned. Narrower than a tablet (or no subgrid), the row is the old wrapping line. */
+.roster-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.roster-row .roster-name{flex:1 1 7rem;min-width:4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.roster-idcell{display:flex;align-items:center;gap:8px;min-width:0}
+.roster-idcell:empty,.roster-id-act:empty{display:none}
+.roster-id-act{display:flex}
+.play-line-row>.roster-row{flex:1 1 0;min-width:0}
+@supports (grid-template-columns:subgrid){
+  @media (min-width:600px){
+    .roster-grid.roster-grid-play{display:grid;gap:8px;
+      grid-template-columns:auto auto minmax(0,1fr) max-content auto max-content}
+    #user-pane .players-list.roster-grid:not(.hidden){display:grid;gap:8px;
+      grid-template-columns:auto minmax(0,1fr) max-content auto auto max-content max-content auto}
+    #user-pane .players-list.roster-grid.roster-grid-nosettings:not(.hidden){
+      grid-template-columns:auto minmax(0,1fr) max-content auto max-content max-content auto}
+    .roster-grid>*{grid-column:1/-1}
+    .roster-grid>.play-line-row{display:grid;grid-template-columns:subgrid;align-items:stretch}
+    .roster-grid .roster-row{display:grid;grid-template-columns:subgrid;align-items:center;gap:8px}
+    .roster-grid>.play-line-row>.roster-row{grid-column:2/-1}
+    .roster-grid .roster-row .roster-name{min-width:0}
+    .roster-grid .roster-idcell:empty,.roster-grid .roster-id-act:empty{display:block}
+    .roster-grid .roster-stats,.roster-grid .roster-global{justify-self:stretch;text-align:center}
+    .roster-grid .roster-id-explainer{grid-column:1/-1}
+  }
+}
+#user-pane .players-msg:empty{display:none}
+#user-pane .players-msg:not(:empty){font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink));text-align:left}
+#user-admin-line:not(.hidden){display:flex;flex-direction:column;gap:8px}
+#user-pane .players-add:not(.hidden){display:flex;gap:8px;align-items:stretch}
+#user-pane .players-add>input{flex:1;min-width:0;height:52px;border-radius:var(--radius);
+  border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-2));
+  color:rgb(var(--c-ink-bright));padding:0 14px;font-size:1rem;caret-color:rgb(var(--c-accent-text))}
+#user-pane .players-add>input::placeholder{color:rgb(var(--c-ink-muted));opacity:1}
+#user-pane .players-add>input::selection{background:rgb(var(--c-accent-soft));color:rgb(var(--c-ink-bright))}
+#user-pane .players-add>input:focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+#user-pane .players-add>button{flex:none;min-width:5.5rem;height:52px;border-radius:var(--radius);padding:0 18px;
+  font-size:1rem;font-weight:800;background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+#user-pane .players-add>button:active{background:rgb(var(--c-accent-active))}
+#user-pane .players-methods:not(.hidden){display:flex;flex-direction:column;gap:0;margin:4px 0 0;padding:0;
+  list-style:none;counter-reset:add-method}
+#user-pane .players-methods>li{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:8px 0;
+  border-bottom:1px solid rgb(var(--c-line)/.4)}
+#user-pane .players-methods>li:last-child{border-bottom:0}
+/* hosted hides the three method buttons; the point (and its result line) goes with them */
+#user-pane .players-methods>li:has(button.hidden){display:none}
+#user-pane .players-methods>li::before{counter-increment:add-method;content:counter(add-method);
+  flex:none;width:1.75rem;margin-top:14px;font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums;
+  color:rgb(var(--c-ink-muted));text-align:center;line-height:1.2}
+#user-pane .players-methods>li>.players-add,
+#user-pane .players-methods>li>.players-method,
+#user-pane .players-methods>li>.players-method-block{flex:1;min-width:0}
+#user-pane .players-method-block{display:flex;flex-direction:column;min-width:0}
+#user-pane .players-method-note{margin:0;padding:0 2px 2px;font-size:.75rem;line-height:1.3;
+  color:rgb(var(--c-ink-muted));text-align:left}
+#user-pane .players-method{display:flex;align-items:center;width:100%;min-height:48px;padding:8px 2px;
+  background:transparent;color:rgb(var(--c-ink));border:0;border-radius:var(--radius);
+  font-size:1rem;font-weight:600;line-height:1.2;text-align:left;white-space:nowrap}
+#user-pane .players-method::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;
+  border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
+#user-pane .players-method:active{background:rgb(var(--c-surface-2))}
+#user-pane .players-method:focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+#user-pane .players-note:not(.hidden){margin:0;text-align:left;font-size:.875rem;line-height:1.35}
+#user-pane .players-note-quiet:not(.hidden){font-size:.75rem;color:rgb(var(--c-ink-muted))}
+#user-pane #user-rescan:not(.hidden){color:rgb(var(--c-warn-text))}
+#user-pane .players-howto{margin:0;text-align:left}
+#user-pane .players-howto .howto-link{padding-left:0}
+.roster-pill-muted{cursor:not-allowed;opacity:.7}
+.user-chip-stats{background:rgb(var(--c-warn-soft));color:rgb(var(--c-warn-text));border:1px solid rgb(var(--c-warn-text) / .45)}
+/* many names: the list scrolls in itself instead of pushing the options away */
+.su-roster{flex-wrap:wrap;gap:8px;align-items:center;max-height:11.5rem;overflow-y:auto}
+.su-roster:not(.hidden){display:flex}
+.su-roster>div{flex:0 0 100%;font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.su-roster>button{min-height:44px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));padding:0 12px;font-size:1rem;display:inline-flex;align-items:center;gap:8px}
+.su-roster>button.is-used{opacity:.5;border-style:dashed;cursor:not-allowed}
+.su-roster>button.is-cur{border-color:rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
+.su-roster>button>i{width:10px;height:10px;border-radius:50%}
+.su-msg{min-height:1.4em;padding-top:8px;text-align:center;font-size:1rem;color:rgb(var(--c-ink))}
+.su-msg.is-err{color:rgb(var(--c-danger-text));font-weight:600}
+.su-bar{display:flex;gap:12px;padding:10px 0 16px}
+.su-bar>button{height:64px;border-radius:var(--radius);font-size:1rem}
+.su-start{flex:1;background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));font-weight:800}
+.su-cancel{flex:0 0 9.5rem;background:rgb(var(--c-surface-3));border:1px solid rgb(var(--c-ink-muted))}
+@media (max-height:700px){
+  .su-page{padding-top:calc(8px + env(safe-area-inset-top,0px))}.su-head{margin-bottom:8px}.su-title{font-size:1.3rem}
+  .su-bar{padding:6px 0 10px}.su-bar>button{height:52px}
+}
+/* ── THE PAGE SHELL for every other screen. The setup screen's
+   .su-page and .su-head: the title on the left, the way out (✕) top right and OUT of the
+   scroller, so it never scrolls away; .pg-body is the one scroller under it. */
+.pg-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.pg-head{padding:calc(16px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-right,0px)) 0 calc(20px + env(safe-area-inset-left,0px));margin-bottom:8px}
+.su-icon:active{background:rgb(var(--c-surface-2))}
+/* the fullscreen button sits fixed in the top-left corner while it shows: the title starts beside it */
+body:has(#fs-toggle:not([style*="display: none"])) .pg-head{padding-left:52px}
+/* inside a tablet app its ☰ takes that corner instead (36 dp + 8 dp margin): every screen's head
+   row starts after it, so no title ever sits against the ☰ */
+html.in-app .pg-head{padding-left:52px}
+/* the action screens in the shell: Abandon, Feedback, Orientation, Guest, Player
+   ID. One card in a readable column, the bar under it as wide as the card; the action keeps its
+   own colour (danger, feedback, calibration). */
+.pg-narrow{width:100%;max-width:46rem;margin-left:0;margin-right:auto}
+/* the head is the shell's (✕ and 💬 at its right end); the card and the bar sit on the title's edge,
+   the bar right under the work */
+.pg-act>.pg-body{flex:0 1 auto}
+.su-bar.pg-narrow{padding-left:0;padding-right:0}
+.su-start.pg-danger{background:rgb(var(--c-danger));color:rgb(var(--c-danger-contrast))}
+.su-start.pg-danger:active{background:rgb(var(--c-danger-active))}
+.su-start.pg-feedback{background:rgb(var(--c-feedback));color:rgb(var(--c-feedback-contrast))}
+.su-start.pg-feedback:active{background:rgb(var(--c-feedback-active))}
+.su-alt{flex:0 1 auto;padding:0 1.1rem;background:transparent;font-weight:700;border:2px solid rgb(var(--c-feedback));color:rgb(var(--c-ink-bright))}
+.su-alt:active{background:rgb(var(--c-surface-3))}
+/* finish a report on a PC (#feedback): one card per report */
+.rep-card{display:flex;flex-direction:column;gap:8px}
+.rep-card img{max-height:11rem;align-self:flex-start;border-radius:var(--radius);border:1px solid rgb(var(--c-surface-3))}
+.rep-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.rep-ref{font-weight:800;color:rgb(var(--c-ink-bright))}
+.rep-state{font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.rep-state.bad{color:rgb(var(--c-danger))}
+.fb-voice{display:flex;flex-direction:column;gap:8px}
+.fb-voice.hidden{display:none}
+.fb-rec-btn{align-self:flex-start;min-height:48px;padding:0 1.1rem;border-radius:var(--radius);font-weight:700;background:rgb(var(--c-surface-2));border:1px solid rgb(var(--c-ink-muted));color:rgb(var(--c-ink-bright))}
+.mic-recording{position:fixed;top:0;left:0;right:0;z-index:80;background:rgb(var(--c-danger));color:rgb(var(--c-danger-contrast));text-align:center;padding:.5rem 1rem;font-weight:800;font-size:.875rem}
+.mic-recording.hidden{display:none}
+.fb-rec-live,.fb-rec-done{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.fb-rec-live.hidden,.fb-rec-done.hidden{display:none}
+.fb-rec-live b{color:rgb(var(--c-danger))}
+.rec-dot{width:.9rem;height:.9rem;border-radius:50%;background:rgb(var(--c-danger));animation:rec-pulse 1s ease-in-out infinite}
+@keyframes rec-pulse{50%{opacity:.35}}
+.su-start.pg-calib{background:rgb(var(--c-calib));color:rgb(var(--c-calib-contrast))}
+.su-start.pg-calib:active{background:rgb(var(--c-calib-active))}
+.su-title.pg-step-title{font-size:1.6rem;margin-bottom:.5rem}
+/* ── THE CALIBRATION FLOW: the result page and the orientation
+   screen are one layout. Head · ONE status cell at the top of the work · the work · the action bar
+   right under it (not pinned to the bottom of a tall portrait screen under an empty gap), all on the
+   action screens' centred 40rem column. Type: label .75rem/600 uppercase, title
+   1rem/700, body .875rem. Display rules are :not(.hidden), so `hidden` always wins. */
+.cal-body{flex:0 1 auto}
+.cal-col{display:flex;flex-direction:column;align-items:stretch;gap:16px;width:100%;max-width:46rem;margin:0}
+.cal-status{display:grid;gap:6px;padding:12px 14px;border-radius:var(--radius);background:rgb(var(--c-surface-1));
+  border:1px solid rgb(var(--c-line)/.5);text-align:left}
+.cal-status[data-tone="ok"]{border-color:rgb(var(--c-ok-text)/.55)}
+.cal-status[data-tone="warn"]{border-color:rgb(var(--c-warn-text)/.55)}
+.cal-status[data-tone="danger"]{border-color:rgb(var(--c-danger-text)/.55)}
+.cal-status-label{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1;color:rgb(var(--c-ink-muted))}
+.cal-status[data-tone="ok"] .cal-status-label{color:rgb(var(--c-ok-text))}
+.cal-status[data-tone="warn"] .cal-status-label{color:rgb(var(--c-warn-text))}
+.cal-status[data-tone="danger"] .cal-status-label{color:rgb(var(--c-danger-text))}
+.cal-status-line{font-size:1rem;font-weight:700;line-height:1.3;color:rgb(var(--c-ink-bright))}
+.cal-status-line:empty{display:none}
+.cal-status[data-tone="ok"] .cal-status-line{color:rgb(var(--c-ok-text))}
+.cal-status[data-tone="warn"] .cal-status-line{color:rgb(var(--c-warn-text))}
+.cal-status-note{font-size:.875rem;line-height:1.4;color:rgb(var(--c-ink))}
+.cal-status[data-tone="danger"] .cal-status-note{color:rgb(var(--c-danger-text))}
+.cal-status-note.is-ok{color:rgb(var(--c-ok-text))}
+.cal-status-note.hidden,.cal-link.hidden,.cal-status-label.hidden{display:none}
+.cal-link{justify-self:start;display:inline;min-height:44px;padding:0;background:none;font-size:.875rem;
+  text-decoration:underline;text-underline-offset:3px;color:rgb(var(--c-ink-muted))}
+.cal-status-note .cal-link{min-height:0;margin-left:.25em}
+.cal-cams{display:grid}
+.cal-cam{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid rgb(var(--c-line)/.5);font-size:1rem}
+.cal-cam-num{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.cal-shots{display:grid;gap:8px}
+.cal-shots-head{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--c-ink-muted))}
+.cal-shots-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cal-shot-cap{margin-top:4px;font-size:.75rem;text-align:center;color:rgb(var(--c-ink-muted))}
+.cal-shots-note{font-size:.75rem;line-height:1.4;color:rgb(var(--c-ink-faint))}
+.cal-step{font-size:1rem;font-weight:700;text-align:center;color:rgb(var(--c-ink-bright))}
+.cal-step:empty{display:none}
+.cal-status .cal-link{min-height:44px}
+/* inline in a sentence: the 44 px hit area comes from padding an inline box, so the line keeps its height */
+.cal-status .cal-status-note .cal-link{min-height:0;padding:13px 0;margin:-13px 0}
+.cal-orient{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
+/* the picture never pushes its keys under the bar: its side is capped by the screen's height too */
+.cal-orient-pic{width:min(100%,28rem,calc(100svh - 24rem))}
+.cal-orient-ctl{display:grid;gap:10px;justify-items:center}
+.cal-orient-hint{font-size:.875rem;line-height:1.4;text-align:center;color:rgb(var(--c-ink-muted))}
+@media (orientation:landscape){
+  .cal-orient{flex-direction:row;justify-content:center;align-items:center;gap:20px}
+  .cal-orient-pic{width:min(60%,28rem,calc(100svh - 17rem));flex:none}
+  .cal-orient-ctl{flex:1;max-width:16rem}
+}
+.cal-bar{justify-content:center}
+.cal-bar:empty{display:none}
+/* ── THE CAMERAS PANE (#cameras-pane): the
+   calibration layout. Head (title, 💬, ✕) · ONE status cell (.cal-status) that says the board's camera
+   state once · the three feeds, each named by where it sits with its own line · the action bar right
+   under the work: one filled primary (Recalibrate) and the two tools as quiet keys in one style.
+   The feeds take the shell's width. Portrait: one camera per row, picture left and its caption
+   beside it, the picture sized so all three rows fit the tablet's height. Landscape: the three
+   cameras side by side. A phone: the caption under its picture. Display rules are :not(.hidden). */
+.cam-col{display:flex;flex-direction:column;gap:16px;width:100%;min-width:0}
+.cam-steps:not(.hidden){display:grid;gap:2px;list-style:decimal;padding-left:1.25rem}
+.cam-feeds{display:grid;gap:12px;
+  --cam-w:min(calc(100% - 11.5rem), calc((100svh - 21rem) * 16 / 27))}
+.cam-row{margin:0;display:grid;grid-template-columns:minmax(0,var(--cam-w)) minmax(0,1fr);gap:10px 16px;align-items:start;align-content:start}
+/* the camera the status cell is about is framed in the warning tone (light means state) */
+.cam-row:is([data-tone="warn"],[data-tone="severe"]) .cam-pic{outline:2px solid rgb(var(--c-warn-text));outline-offset:-2px}
+.cam-pic{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:var(--radius);background:rgb(0 0 0)}
+.cam-cap{display:grid;align-content:start;justify-items:start;gap:6px;min-width:0}
+.cam-name{font-size:1rem;font-weight:700;line-height:1.2;color:rgb(var(--c-ink-bright))}
+.cam-state{font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink-muted))}
+.cam-state:empty{display:none}
+.cam-state>span+span::before{content:" · "}
+@media (orientation:portrait) and (min-width:521px){
+  .cam-state>span{display:block}
+  .cam-state>span+span::before{content:none}
+}
+.cam-state.is-ok{color:rgb(var(--c-ok-text))}
+.cam-state.is-warn{color:rgb(var(--c-warn-text));font-weight:600}
+.cam-state.is-severe{color:rgb(var(--c-warn-text));font-weight:700}
+.cam-raw{min-height:44px;padding:0 .9rem;border-radius:var(--radius);font-size:.875rem;font-weight:600;
+  background:transparent;border:1px solid rgb(var(--c-line));color:rgb(var(--c-ink))}
+.cam-raw:active{background:rgb(var(--c-surface-3))}
+.cam-results:not(:has(> :not(.hidden):not(:empty))){display:none}
+.cam-results{display:grid;gap:8px}
+.cam-bar>.cam-tool{flex:0 1 auto;padding:0 1.1rem;font-size:1rem;font-weight:700;white-space:nowrap;
+  background:rgb(var(--c-surface-3));border:1px solid rgb(var(--c-ink-muted));color:rgb(var(--c-ink-bright))}
+.cam-bar>.cam-tool.hidden{display:none}
+.cam-bar>.cam-tool:active{background:rgb(var(--c-surface-2))}
+.cam-bar>.su-start{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;white-space:nowrap}
+.cam-ico{width:1.4rem;height:1.4rem}
+@media (orientation:landscape){
+  .cam-feeds{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cam-row{grid-template-columns:minmax(0,1fr)}
+  .cam-cap{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+  .cam-cap>.cam-name{grid-column:1;grid-row:1}
+  .cam-cap>.cam-raw{grid-column:2;grid-row:1}
+  .cam-cap>.cam-state{grid-column:1 / -1}
+}
+@media (max-width:520px){
+  .cam-row{grid-template-columns:minmax(0,1fr)}
+  .cam-cap{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+  .cam-cap>.cam-name{grid-column:1;grid-row:1}
+  .cam-cap>.cam-raw{grid-column:2;grid-row:1}
+  .cam-cap>.cam-state{grid-column:1 / -1}
+  .cam-bar{flex-wrap:wrap}
+  .cam-bar>.cam-tool{flex:1 1 0}
+  .cam-bar>.su-start{flex:1 1 100%}
+}
+/* ── THE PLAYER ID SCREEN (#claim-pane). The head carries the name,
+   the short ID with Copy, and ✕. Under it one main card (at most one filled primary action), then
+   "On this board" as equal quiet rows with Remove last and set apart in the danger tone, then "More",
+   folded. One size language: primary 60 px, secondary 52 px, rows 56 px, small buttons 46 px.
+   Display rules are :not(.hidden), so `hidden` always wins (test_hidden_wins, the wrong-state bug). */
+.cl-headtext{flex:1;min-width:0;display:grid;gap:4px}
+/* the head spans the page, so ✕ sits top right as on every look-at screen; the body is one
+   readable column that fills a portrait tablet */
+.cl-addr:not(.hidden){display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.cl-addr code{font-size:.875rem;overflow-wrap:anywhere}
+/* the ID's short form beside "ID ✓": quiet, tabular, never the accent or a status colour */
+.cl-npub{font-size:.875rem;font-weight:400;color:rgb(var(--c-ink-muted));font-variant-numeric:tabular-nums;letter-spacing:.02em}
+/* the head may be two lines (name, short ID): ✕ stays at the top right, Copy stays quiet beside the ID */
+#claim-pane .su-head{align-items:flex-start}
+.cl-addr .cl-mini{background:transparent;border:1px solid rgb(var(--c-line));color:rgb(var(--c-ink))}
+.cl-init:not(.hidden){display:flex;flex-direction:column;gap:22px;padding-top:4px}
+.cl-status{display:grid;gap:4px;font-size:1rem;line-height:1.35;color:rgb(var(--c-ink))}
+.cl-status>p:empty,.cl-status:not(:has(>p:not(.hidden):not(:empty))){display:none}
+.cl-card{gap:14px;text-align:left}
+.cl-h{font-size:1rem;font-weight:700;line-height:1.25;color:rgb(var(--c-ink-bright))}
+.cl-closed:not(.hidden),.cl-backup:not(.hidden),.cl-check:not(.hidden){display:grid;gap:12px}
+.cl-primary{width:100%;min-height:60px;border-radius:var(--radius);padding:0 20px;font-size:1rem;font-weight:700}
+.cl-secondary{width:100%;min-height:52px;border-radius:var(--radius);padding:0 16px;font-size:1rem;font-weight:600;
+  background:transparent;border:1px solid rgb(var(--c-ink-muted));color:rgb(var(--c-ink-bright))}
+.cl-secondary:active{background:rgb(var(--c-surface-3))}
+/* the question before games leave the board (#sharing-pane): two equal cards, one answer each, the
+   answers on one line and drawn alike; under each other on a phone */
+.sh-text{max-width:46rem}
+.sh-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:60rem;margin:14px 0}
+.sh-card{display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.sh-lines{display:grid;gap:10px;align-content:start;font-size:1rem;line-height:1.4;color:rgb(var(--c-ink))}
+.sh-choice{min-height:60px}
+.sh-choice:disabled{opacity:.5}
+.sh-row:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.sh-row>p{flex:1 1 14rem}
+.sh-row>.cl-secondary{width:auto;padding:0 22px}
+@media (max-width:640px){.sh-pair{grid-template-columns:1fr;gap:12px}}
+/* a secondary path, not a button: the how-to link's look, a 44 px thumb */
+.cl-text-link{justify-self:start;width:auto;min-height:44px;padding:10px 4px;background:transparent;
+  border:0;border-radius:0;font-size:.875rem;font-weight:400;color:rgb(var(--c-ink-muted));
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cl-text-link:active{color:rgb(var(--c-ink-bright))}
+.cl-pair:not(.hidden){display:flex;flex-wrap:wrap;gap:10px}
+.cl-pair>button{flex:1 1 12rem;width:auto}
+.cl-backed{font-size:1rem;line-height:1.25;font-weight:700;color:rgb(var(--c-ok-text))}
+.cl-section:not(.hidden){display:grid;gap:10px}
+.cl-list{display:grid;gap:8px}
+.cl-row:not(.hidden){display:flex;align-items:center;gap:12px}
+.cl-row{width:100%;min-height:56px;padding:0 18px;border-radius:var(--radius);text-align:left;font-size:1rem;
+  color:rgb(var(--c-ink-bright));background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line)/.5)}
+.cl-row:active{background:rgb(var(--c-surface-2))}
+/* Remove: last, set apart, in the danger tone — the words and edge, never a red fill */
+.cl-row.cl-danger{margin-top:14px;background:transparent;color:rgb(var(--c-danger-text));border-color:rgb(var(--c-danger-text)/.4)}
+.cl-row.cl-danger:active{background:rgb(var(--c-danger-soft))}
+.cl-mini{flex:none;min-height:46px;padding:0 14px;border-radius:var(--radius);font-size:.875rem;font-weight:600;
+  background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+.cl-mini.cl-danger{background:transparent;border:1px solid rgb(var(--c-danger-text)/.4);color:rgb(var(--c-danger-text))}
+.cl-rename:not(.hidden){display:grid;gap:8px}
+.cl-rename>p:empty{display:none}
+.cl-rename-form:not(.hidden){display:flex;flex-wrap:wrap;gap:8px}
+.cl-input{flex:1 1 10rem;min-width:0;height:48px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));
+  background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-bright));padding:0 12px;font-size:1rem}
+/* Personal archive: the 12 words need more than one line. Theme tokens only. */
+.cl-archive{display:grid;gap:14px;text-align:left}
+.cl-area{display:block;width:100%;min-height:96px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));
+  background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-bright));padding:12px;font-size:1rem;line-height:1.35}
+.cl-member{display:flex;align-items:center;gap:10px;min-height:56px;padding:4px 6px 4px 18px;border-radius:var(--radius);
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line)/.5)}
+.cl-more:not(.hidden){display:grid;gap:8px}
+.cl-more>summary{list-style:none;cursor:pointer;color:rgb(var(--c-ink-muted));background:transparent}
+.cl-more>summary::-webkit-details-marker{display:none}
+/* the fold's mark is drawn, not a glyph: a chevron that turns when it opens */
+.cl-more>summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.cl-more[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+@media (prefers-reduced-motion:reduce){.cl-more>summary::after{transition:none}}
+/* Players: the ID button beside a name opens that player's screen — a drawn chevron
+   says so in every state (ID ✓, Back up ID, Save ID, a guest's time, a closed name's label) */
+.roster-open-id:not(.hidden){display:inline-flex;align-items:center;gap:8px}
+.roster-open-id::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;
+  border-top:2px solid currentColor;transform:rotate(45deg);margin-right:2px}
+/* settings: one stack of cards; where a landscape tablet has the width, two balanced columns.
+   .set-cols is inside the scroller, so the columns balance by content. */
+.set-cols{display:flex;flex-direction:column;align-items:stretch;gap:14px;width:100%}
+#settings-pane .set-cols>*{max-width:none}
+.set-cols>#ver-info{width:100%}
+@media (min-width:980px){
+  .set-cols{display:block;columns:2;column-gap:14px}
+  .set-cols>*{max-width:none;break-inside:avoid;margin-bottom:14px}
+  .set-cols>#control-section,.set-cols>#ver-info{column-span:all}
+}
+/* an empty status line takes no row of the card */
+#dartroom-note:empty,#dartroom-msg:empty{display:none}
+/* stats: the page's cards, side by side where there is room */
+.st-grid{display:grid;gap:14px;width:100%;text-align:left;align-items:start;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))}
+.st-player{display:grid;gap:14px;width:100%;max-width:46rem;margin:0;text-align:left}
+/* keyboard focus: its own ring, distinct from the active-player frame */
+#setup-pane :focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+/* phones: a label column leaves the answers no room (32 px buttons reading "D…" at 360 px) —
+   the label goes above its control and nothing is cut off */
+@media (max-width:520px){
+  :root{--shell-pad:12px}
+  .su-page{padding-right:calc(12px + env(safe-area-inset-right,0px))}
+  .su-row:not(.su-toggle){flex-wrap:wrap;gap:6px 10px}
+  .su-row>.su-lbl{flex:0 0 100%}
+  .su-seg>button{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;padding:4px 3px;font-size:.875rem}
+  /* columns as wide as their word needs, the rest shared — "Aggressive" next to "D20" */
+  .su-seg:not([data-wrap]){grid-auto-columns:minmax(min-content,1fr)}
+  .su-pl-top{flex-wrap:wrap}
+  .su-name{flex:1 1 8rem}
+  .su-cancel{flex-basis:6.5rem}
+}
+@media (prefers-reduced-motion:reduce){.su-switch::after{transition:none}}
+
+/* ── The online bull-off screen (#bull-screen, app/bull_screen.ts) ─────────────────────────
+   One instruction, large; two lanes; the tied round under them. Sizes follow the board
+   column (cqmin would need a container; clamp on vmin is close enough for a square). */
+#bull-screen{gap:clamp(.4rem,1.6vmin,1rem);padding:clamp(.5rem,2vmin,1.25rem);text-align:center}
+#bull-screen[data-kind="handover"]{gap:clamp(.25rem,1.1vmin,.7rem)}
+#bull-screen[data-kind="handover"] .bull-hint{display:none}
+/* The match has not started scoring: high-contrast pill, tokens only. */
+.bull-not-scoring:not(.hidden){display:inline-block;padding:.12em .55em;border-radius:var(--radius);
+  font-size:clamp(.62rem,1.5vmin,.8rem);font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+  color:rgb(var(--c-warn-contrast));background:rgb(var(--c-warn));line-height:1.25}
+.bull-title{font-size:clamp(.7rem,1.7vmin,.95rem);letter-spacing:.1em;text-transform:uppercase;color:rgb(var(--c-ink-faint));font-weight:600}
+.bull-headline{font-size:clamp(1.6rem,6.5vmin,3.6rem);font-weight:800;line-height:1.05;color:rgb(var(--c-ink))}
+/* Who opens leg 1, once the bull-off is decided. */
+.bull-starts:not(.hidden){display:block;font-size:clamp(1.15rem,4.4vmin,2.2rem);font-weight:800;line-height:1.05;
+  color:rgb(var(--c-ok-text))}
+#bull-screen[data-action="throw"] .bull-headline,#bull-screen[data-action="first"] .bull-headline{color:rgb(var(--c-ok-text))}
+#bull-screen[data-action="pull"] .bull-headline{color:rgb(var(--c-warn-text))}
+#bull-screen[data-action="wait"] .bull-headline,#bull-screen[data-action="second"] .bull-headline{color:rgb(var(--c-ink-muted))}
+.bull-detail{font-size:clamp(.85rem,2.2vmin,1.15rem);color:rgb(var(--c-ink-muted));max-width:36rem}
+/* :not(.hidden): a bare display rule here would beat Tailwind's .hidden (tests/ui/test_hidden_wins). */
+/* The floating last-visit card never sits on the bull-off cover. */
+/* Their photo starts below the Photo/Board switch, never under it. */
+#dart-crops.has-switch{padding-top:3.25rem}
+#dart-crop-switch button.is-on{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+/* The lanes take what the text rows leave and never more: with three
+   seats the pictures ran over "… throws first" and out of their cards. Every text row keeps its
+   height; the lanes shrink, and each picture is as large as its lane's row allows. One row, a lane
+   per seat (two rows left a phone's pictures a few pixels high). A lane without a picture (the LAN
+   page, a dart not yet in) keeps the height it always had. */
+#bull-screen>*{flex:none}
+#bull-screen>.bull-lanes{flex:0 1 auto}
+.bull-lanes:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
+  gap:clamp(.4rem,1.6vmin,1rem);width:100%;max-width:44rem;min-height:0}
+.bull-lanes:has(>.bull-lane:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.bull-lanes:has(>.bull-lane:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+/* Equal frames. Every shown
+   lane has the same rows in the same order (name, photo, score, distance, tag — an empty tag and
+   distance keep their line), stacked from the top, so every photo shrinks by the same amount and
+   stands on the same line: the winner's "closest" used to take its height out of the winner's
+   photo alone. The photo is a square no wider than its lane (cqi), the same in every lane. */
+.bull-lane{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:.25rem;min-width:0;min-height:0;overflow:hidden;
+  container-type:inline-size;
+  padding:clamp(.4rem,1.4vmin,.9rem);border-radius:var(--radius);background:rgb(var(--c-surface-2));border:2px solid rgb(var(--c-line))}
+.bull-lanes:not(:has(.bull-pic)) .bull-lane{justify-content:center;min-height:clamp(6rem,24vmin,13rem)}
+.bull-lane.is-you{border-color:rgb(var(--c-accent))}
+.bull-lane.is-best{box-shadow:0 0 0 4px rgb(var(--c-ok-text))}
+/* Winner spotlight on the decided screen. No transform: a scale would change the
+   photo boxes. The ring and fill stay inside the card. */
+.bull-lane.bull-winner-focus{border-color:rgb(var(--c-ok-text));
+  box-shadow:0 0 0 4px rgb(var(--c-ok-text));background:rgb(var(--c-ok-soft))}
+.bull-who{font-size:clamp(.85rem,2.2vmin,1.1rem);font-weight:700;color:rgb(var(--c-ink));max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the player's name on the player's colour (the board's LED colour), as on the match cards */
+.bull-who-name{padding:.05em .5em;border-radius:var(--radius)}
+.bull-you{font-size:.7em;font-weight:600;color:rgb(var(--c-accent-text));text-transform:uppercase;letter-spacing:.06em}
+.bull-score{font-size:clamp(1.8rem,7vmin,3.4rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:rgb(var(--c-ink))}
+.bull-mm{font-size:clamp(.75rem,1.9vmin,1rem);color:rgb(var(--c-ink-muted));font-variant-numeric:tabular-nums}
+.bull-wait{font-size:clamp(1rem,3.4vmin,1.7rem);font-weight:700;color:rgb(var(--c-ink-muted))}
+.bull-lane.is-throw .bull-wait{color:rgb(var(--c-ink-faint))}
+.bull-tag{font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgb(var(--c-ok-text))}
+.bull-lane>*{flex:none}
+.bull-lane>.bull-pic{flex:0 1 auto;min-height:0;width:auto;height:min(clamp(5rem,26vmin,14rem),100cqi);max-width:100%}
+.bull-pic{width:min(100%,clamp(5rem,26vmin,14rem));aspect-ratio:1;object-fit:cover;border-radius:var(--radius);border:1px solid rgb(var(--c-line));
+  background:rgb(var(--c-surface-1))}
+.bull-pic-sm{width:clamp(2.6rem,9vmin,4.5rem)}
+.bull-last-pics{display:flex;gap:.4rem;flex:none}
+.bull-last:not(.hidden){display:flex;align-items:center;justify-content:center;gap:.6rem;font-size:clamp(.9rem,2.4vmin,1.25rem);color:rgb(var(--c-ink-muted));text-align:left}
+.bull-last-h{font-weight:700;color:rgb(var(--c-ink))}
+.bull-hint{font-size:.7rem;font-weight:600;color:rgb(var(--c-ink-faint))}
+/* After the handover steps aside: scores and status fade in. Opacity only, so
+   layout and taps stay put. Reduced motion skips the fade. */
+@keyframes bull-handover-fly{from{opacity:.2}to{opacity:1}}
+.bull-handover-enter{animation:bull-handover-fly .4s ease-out both}
+@media (prefers-reduced-motion:reduce){.bull-handover-enter{animation:none}}
+
+/* ── Button states, once for every button ───────────────
+   BUSY: the frame that says "your press registered", from the press until the board has
+   answered (lib/press sets aria-busy). An outline OUTSIDE the button: it shows around the
+   finger, moves nothing, and --c-ink-bright passes 3:1 on every page background in all
+   three themes (inside the fill it does not: 1.9:1 on the dart-room accent). No animation:
+   per-frame work is what stutters on the SM-T510.
+   FOCUS: the same shape in the info colour, so "working" and "focused" are told apart, and
+   neither is the green ring of the player at the oche.
+   DISABLED: one look; a button that already carries an opacity class keeps its own. */
+button[aria-busy="true"],[role="button"][aria-busy="true"]{outline:3px solid rgb(var(--c-ink-bright));outline-offset:2px}
+button:focus-visible,[role="button"]:focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+button[aria-busy="true"]:focus-visible{outline-color:rgb(var(--c-ink-bright))}
+button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
+
+/* ── HOME ───────────────────────────────────────────────────────────────────────────────
+   Flat, tokens only. Green FILL = a game in progress (Resume); "Play again" is a plain tile with
+   a green KEY. Every tap target >= 3rem. The rules key is a full-height darker D-handle. */
+#home .home-quick:not(.hidden){display:grid;gap:.5rem;grid-template-columns:2fr 1fr 1fr}
+#home .home-main{display:contents}
+/* A landscape tablet: two columns — the quick cards on the left, the
+   game groups on the right — instead of one 736 px column with the right third empty. Portrait keeps
+   the one column in the same order. The keys and the status line live in the bottom bar. */
+@media (orientation:landscape) and (min-width:1000px){
+  #home{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:1.5rem;row-gap:1rem;
+    grid-template-areas:"title title" "who who" "quick main";
+    grid-template-rows:auto auto 1fr;align-items:start}
+  #home>h1{grid-area:title}
+  #home>.home-who{grid-area:who}
+  #home>#home-quick{grid-area:quick}
+  #home>.home-main{grid-area:main;display:flex;flex-direction:column;gap:1rem}
+  #home .home-quick:not(.hidden){grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:620px){#home .home-quick:not(.hidden){grid-template-columns:1fr 1fr}#home #resume-card,#home #home-again,#home #home-firstrun{grid-column:1/-1}}
+#home .home-qtile:not(.hidden),#play-resume-slot .home-qtile:not(.hidden){display:flex;flex-direction:column;gap:.3rem;text-align:left;min-height:7rem;padding:.85rem 1rem;
+  border-radius:var(--radius);background:rgb(var(--c-surface-2));border:1px solid rgb(var(--c-line));color:rgb(var(--c-ink))}
+#home .home-key-outline{margin-top:auto;min-height:3rem;border-radius:var(--radius);padding:0 .75rem;font-weight:700;background:transparent;color:rgb(var(--c-ink-bright));border:1px solid rgb(var(--c-accent))}
+#home .home-key-outline:active{background:rgb(var(--c-surface-1))}
+/* The 3-block session's keys on the practice tile: Continue outlined, End quiet. */
+#home .home-session-row{display:flex;gap:.4rem;margin-top:auto}
+#home .home-session-row>.home-key-outline{flex:1 1 auto;margin-top:0}
+#home .home-key-quiet{min-height:3rem;padding:0 .75rem;border-radius:var(--radius);background:transparent;
+  color:rgb(var(--c-ink-muted));font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#home .home-practice>.home-key-outline+.home-key-outline,
+#home .home-practice>.home-key-outline+span+.home-key-outline{margin-top:.3rem}
+#home .home-qtile .home-last{margin-top:auto;font-size:.875rem}
+#home .home-qtile .home-last b{font-size:1.5rem;font-weight:800;color:rgb(var(--c-ink-bright))}
+#home .home-resume:not(.hidden),#play-resume-slot .home-resume:not(.hidden){display:grid;grid-template-rows:1fr auto;gap:.5rem}
+#home .home-go:not(.hidden),#play-resume-slot .home-go:not(.hidden){background:rgb(var(--c-accent));border-color:transparent;color:rgb(var(--c-accent-contrast))}
+#home .home-go:not(.hidden):active,#play-resume-slot .home-go:not(.hidden):active{background:rgb(var(--c-accent-active))}
+#home .home-discard,#play-resume-slot .home-discard{min-height:3rem;border-radius:var(--radius);font-weight:700;color:rgb(var(--c-danger-text));
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-danger) / .6)}
+#home .home-key{margin-top:auto;min-height:3rem;border-radius:var(--radius);background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));
+  font-size:1rem;font-weight:800}
+#home .home-key:active{background:rgb(var(--c-accent-active))}
+#home .home-ready:not(.hidden){grid-column:1/-1;display:flex;flex-direction:column;gap:.5rem;padding:1rem;border-radius:var(--radius);
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line))}
+#home .home-step{min-height:3rem;padding:.6rem 1rem;border-radius:var(--radius);text-align:left;font-weight:700;
+  background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+#home .home-group h3{margin:0 0 .45rem .1rem;font-size:.75rem;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:rgb(var(--c-ink-muted))}
+#home .home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+#home .home-colrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem .5rem;align-items:start}
+#home .home-group.col .home-tiles{grid-template-columns:minmax(0,1fr)}
+@media (max-width:620px){#home .home-tiles,#home .home-colrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#home .home-tile{position:relative;display:flex;min-height:4.75rem;border-radius:var(--radius);
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line))}
+#home .home-tile .home-play{flex:1;text-align:left;padding:.65rem 3.6rem .65rem .85rem;border-radius:var(--radius)}
+#home .home-tile .home-play:active{background:rgb(var(--c-surface-3))}
+#home .home-tile .home-tn{display:block;font-weight:700;color:rgb(var(--c-ink-bright));line-height:1.2}
+#home .home-tile .home-td{display:block;margin-top:.2rem;font-size:.75rem;color:rgb(var(--c-ink-muted));line-height:1.3}
+#home .home-tile .home-help{position:absolute;top:0;right:0;bottom:0;width:3rem;display:grid;place-items:center;
+  border-radius:0 var(--radius) var(--radius) 0;border-left:1px solid rgb(var(--c-line));
+  background:rgb(var(--c-app));color:rgb(var(--c-ink-muted));font-weight:800;font-size:1.05rem}
+#home .home-tile .home-help:active{background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+
+/* ── HOME BAR: the start screen's floating bottom bar ─────────────
+   One fixed bar for Trainer, Play and Tournaments: Leaderboards · Stats · Calibrate · Settings ·
+   What's new, the same keys at the same place on all three, and the home's status line above them.
+   The strip spans the screen (an opaque app-coloured floor with one line on top: flat, no shadow);
+   its inner .home-shell puts the keys on the shell's edges, so the first key starts where
+   "OCD …" starts and the last ends where the view switch ends. Portrait: icon over label, a thumb and
+   a bit high. Landscape: one flat row, icon beside label. Each view leaves the bar's height free at
+   the end of its scroll (.home-bar-room; app/views.ts measures the bar into --home-bar-h). */
+#home-bar:not(.hidden){display:block;background:rgb(var(--c-app));border-top:1px solid rgb(var(--c-line));
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+#home-bar .home-bar-in{display:flex;flex-direction:column;gap:.4rem;padding-top:.5rem;padding-bottom:.5rem}
+#home-bar .home-bar-msg{line-height:1.3}
+#home-bar .home-bar-msg:empty{display:none}
+#home-bar .home-keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem}
+#home-bar .home-bkey:not(.hidden){min-height:3.5rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;
+  border-radius:var(--radius);background:rgb(var(--c-surface-2));color:rgb(var(--c-ink));font-size:1.1rem;text-decoration:none}
+#home-bar .home-bkey:active{background:rgb(var(--c-surface-3))}
+#home-bar .home-bkey span{font-size:.75rem;font-weight:600;line-height:1.1}
+/* the visible half of the look-first rule — not just a tooltip */
+#home-bar .home-bkey small{font-size:.75rem;line-height:1;opacity:.85}
+#home-bar .home-bkey.needed{background:rgb(var(--c-calib));color:rgb(var(--c-calib-contrast))}
+/* a phone: five keys still fit one row — a word is never broken, the longest key may take its width */
+@media (max-width:620px){
+  #home-bar .home-keys{gap:.3rem;grid-template-columns:repeat(5,minmax(min-content,1fr))}
+  #home-bar .home-bkey:not(.hidden){padding:0 .15rem}
+  #home-bar .home-bkey span{font-size:.62rem;white-space:nowrap}
+  #home-bar .home-bkey small{font-size:.56rem;white-space:nowrap}
+}
+@media (orientation:landscape){
+  #home-bar .home-bkey:not(.hidden){min-height:3rem;display:grid;grid-template-columns:auto auto;column-gap:.5rem;row-gap:.1rem;
+    align-content:center;justify-content:center;align-items:center}
+  #home-bar .home-bkey>:first-child{grid-row:span 2}
+  #home-bar .home-bkey span{font-size:.875rem;grid-column:2}
+  #home-bar .home-bkey small{grid-column:2}
+}
+.home-bar-room{padding-bottom:calc(var(--home-bar-h,6rem) + 1.25rem)}
+
+/* Setup: the compact player row — the home picked the player. */
+.su-who{flex:1;min-width:0;display:flex;align-items:baseline;gap:.5rem;font-size:1rem;color:rgb(var(--c-ink-bright));
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.su-who b{font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.su-from{font-size:.75rem;font-weight:600;color:rgb(var(--c-ink-muted))}
+.su-change{flex:none;height:48px;padding:0 1rem;border-radius:var(--radius);font-weight:700;
+  background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
+.su-change:active{background:rgb(var(--c-surface-2))}
+
+/* The photo of each 180: the photo fills the card's width, keeps the camera's 16:9,
+   and the list rows are the same tap height as every list. */
+#big-photo-box:not(.hidden){position:relative;width:100%;max-width:min(100%,70dvh);margin:0 auto;aspect-ratio:1;background:rgb(var(--c-surface-2, var(--c-app)));border-radius:var(--radius);overflow:hidden;display:flex;align-items:center;justify-content:center}
+#big-photo{width:100%;height:auto;transform-origin:50% 50%}
+#big-photo-note{color:rgb(var(--c-ink-muted));text-align:center;padding:1rem}
+#big-list{list-style:none;margin:0;padding:0}
+#big-list li button{width:100%;min-height:48px;text-align:left;padding:.5rem .75rem;border-radius:var(--radius)}
+#big-list li button[aria-current="true"]{font-weight:700;outline:2px solid rgb(var(--c-accent))}
+.lb-row.lb-tap{cursor:pointer}
+
+/* The opponent's visit, one picture at a time: big arrows at the picture's edges,
+   readable from the oche, and four pills under it that say only which dart: 1 · 2 · 3 · All (the
+   scores are in the dart slots). Inside #dart-crops,
+   which covers the whole board. */
+#dart-crops .dart-arrow{position:absolute;top:33%;height:34%;width:72px;z-index:22;border:0;
+  background:rgb(var(--c-surface-2) / .88);color:rgb(var(--c-ink-bright));font-size:40px;font-weight:800}
+#dart-crops #dart-prev{left:0;border-radius:0 var(--radius) var(--radius) 0}
+#dart-crops #dart-next{right:0;border-radius:var(--radius) 0 0 var(--radius)}
+#dart-crops .dart-arrow:active{background:rgb(var(--c-surface-3))}
+#dart-pills:not(.hidden){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;max-width:36rem}
+#dart-pills .dart-pill{min-height:56px;border-radius:var(--radius);border:1px solid rgb(var(--c-line));
+  background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-bright));font-weight:800;font-size:1.05rem;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+#dart-pills .dart-pill.is-on{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));border:3px solid rgb(var(--c-ink-bright))}
+@media (max-width:520px){#dart-crops .dart-arrow{width:56px;font-size:32px}#dart-pills .dart-pill{min-height:48px;font-size:.95rem}}
+/* Each dart's score once: the dart slots carry the scores and
+   the pills only which dart, so no caption repeats them and no hint line explains the pills (the ?
+   help does); the picture takes
+   that room. A dart with no picture says so over its empty frame, so the frame never changes size. */
+#dart-crops.is-visit #dart-crop-hint{display:none}
+#dart-crops.is-visit #dart-crop-cap:empty{display:none}
+#dart-crops.is-visit #dart-crop-cap{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  min-height:0;text-align:center;font-size:1.05rem;font-weight:700;font-family:var(--font-body);letter-spacing:0;
+  color:rgb(var(--c-ink-muted));pointer-events:none}
+/* Previous opponent visit review: unobtrusive trigger on the board, Close on the cover. */
+#dart-crop-review:not(.hidden){display:inline-flex;align-items:center;justify-content:center}
+#dart-crop-review-bar:not(.hidden){display:flex;align-items:center;justify-content:space-between;
+  gap:.75rem;width:100%;max-width:36rem;color:rgb(var(--c-ink));font-weight:700}
+#dart-crop-review-close{min-height:44px;padding:.4rem .9rem;border-radius:var(--radius);
+  border:1px solid rgb(var(--c-line));background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-bright));font-weight:800}
+
+/* Interface icons (lib/icons.ts): inline SVG in the button's own ink, one em wide on every tablet. */
+.ico{display:inline-block;width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;overflow:visible}
+
+/* ── Long-press quick info (lib/long_press_tip.ts) ─────────────────────────
+   Hold a [data-tip] control: a small fixed popover, above everything (the fullscreen key is
+   z-60) and out of the layout flow, so no row moves. Theme tokens only. The held
+   control opens no native long-press menu and selects no text. */
+[data-tip]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tip-pop{position:fixed;z-index:70;max-width:min(20rem,calc(100vw - 16px));padding:.5rem .75rem;
+  border-radius:var(--radius);background:rgb(var(--c-surface-2));border:1px solid rgb(var(--c-line));
+  color:rgb(var(--c-ink-bright));font-size:.875rem;line-height:1.3;pointer-events:none;
+  box-shadow:0 6px 20px rgb(0 0 0 / .35)}
+.tip-pop.hidden{display:none}
+.tip-pop .tip-title{font-weight:700;margin-bottom:.125rem}
+.tip-pop .tip-foot{color:rgb(var(--c-ink-muted));font-size:.75rem;margin-top:.25rem}
+
+/* A label never touches its icon (Detect now sat against its
+   target icon), and in the Clear / Detect row never the button's edge either. Horizontal only:
+   no row height changes. Not padding on every row: 💥's narrow Cancel has no room for it. */
+.ctl-btn:not(.hidden){gap:.25em}
+#secondary-row>.ctl-btn:not(.hidden){padding:0 .35rem}
+
+/* The success moment: a checkout / a won leg pulses the big score once, ~0.8 s
+   (lib/success_moment SUCCESS_MS). Theme tokens only; nothing over the board, no tap taken.
+   On the card views the class sits on ONE card (the winner's / the thrower's, app/render.ts), and
+   a repainted card resumes the pulse through an inline negative animation-delay. */
+@keyframes success-pulse{
+  0%{transform:scale(1);text-shadow:none}
+  35%{transform:scale(1.14);color:rgb(var(--c-ok-text));text-shadow:0 0 .3em rgb(var(--c-ok-text) / .85)}
+  100%{transform:scale(1);text-shadow:none}}
+@keyframes success-glow{
+  0%,100%{text-shadow:none}
+  35%{color:rgb(var(--c-ok-text));text-shadow:0 0 .3em rgb(var(--c-ok-text) / .85)}}
+#objective.success-moment #gscore,
+#match-board .pcard.success-moment>.pcard-score{
+  animation:success-pulse .8s ease-out 1;transform-origin:left center}
+#match-board .pcard.success-moment>.pcard-score{transform-origin:center}
+@media (prefers-reduced-motion:reduce){
+  #objective.success-moment #gscore,
+  #match-board .pcard.success-moment>.pcard-score{animation-name:success-glow}}
+
+/* ── The Player ID how-to: a quiet link on the Player ID screen and
+   in Players opens ONE small card over the screen, never a page. The card sits above both (z 60),
+   centred and clear of the app's ☰ corner; its ✕ is in the head row, outside the steps'
+   scroller. Theme tokens only. */
+.howto-link{background:transparent;border:0;padding:10px 4px;min-height:44px;font-size:.875rem;
+  color:rgb(var(--c-ink-muted));text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.howto-link:active{color:rgb(var(--c-ink-bright))}
+#claim-howto{justify-self:center}
+#howto-pane{z-index:60;background:rgb(var(--c-app)/.72);padding:56px 12px 12px}
+#howto-pane:not(.hidden){display:flex;align-items:center;justify-content:center}
+.howto-card{width:100%;max-width:34rem;max-height:100%;display:flex;flex-direction:column;
+  background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line)/.5);border-radius:var(--radius);
+  padding:14px;box-shadow:0 12px 32px rgb(0 0 0 / .4)}
+.howto-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:8px;flex:none}
+.howto-title{flex:1;min-width:0;font-size:1.6rem;font-weight:800;line-height:1.2;padding-top:10px;
+  color:rgb(var(--c-ink-bright))}
+.howto-steps{list-style:decimal;padding-left:1.6rem;margin:0;overflow-y:auto;min-height:0;
+  display:flex;flex-direction:column;gap:6px;font-size:1rem;line-height:1.4;color:rgb(var(--c-ink))}
+.howto-step{padding:8px 10px;border-radius:var(--radius);border-left:3px solid transparent}
+.howto-step b{color:rgb(var(--c-ink-bright))}
+.howto-step[data-fit]{background:rgb(var(--c-surface-2));border-left-color:rgb(var(--c-accent))}
+/* ── A THUMB FOR EVERY CONTROL. On every screen
+   a player reads outside the game panel, a control answers a tap anywhere in the 44 × 44 px square
+   centred on it (a control is the size of a thumb). A control whose look stays small (a
+   colour swatch, an inline ✕) keeps its look and extends its area with an ::after; the test
+   (trainer/tests/ui/test_hit_areas.py) hit-tests the square's four edges, so an overlap fails too. */
+:where(.su-page,#play-root,#tournaments-root,#start,#home-bar) :where(button,select,summary,[role=button]):where(:not(.hit-ext)){min-height:44px;min-width:44px}
+:where(.su-page,#play-root,#tournaments-root,#start) :where(input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:44px}
+:where(.su-page,#play-root,#tournaments-root,#start) :where(label:has(input[type=checkbox],input[type=radio])){min-height:44px}
+/* (zero specificity: a screen's own, larger size always wins; this is only the floor) */
+.hit-ext{position:relative}
+.hit-ext::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);border-radius:50%}
+
+/* ── AFTER-GAME MATCH TABLES (the leg list as one table) */
+/* One player's own list (the hero): the words, then the average and the checkout under them. */
+.leg-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;
+  padding:4px 0;font-variant-numeric:tabular-nums}
+#summary-hero .leg-row{padding:3px 0;font-size:.8rem}
+.leg-row .leg-meta{font-weight:400}
+/* The match's legs: one grid, the same columns as the comparison under it. Each leg is two
+   rows every player shares — the words, then Ø and the checkout — so a won leg and the lost
+   one sit on the same lines instead of in two columns that wrap to different heights. */
+.mr-legs{display:grid;align-items:stretch;border:1px solid rgb(var(--c-line) / .45);border-radius:var(--radius);
+  overflow:hidden;background:rgb(var(--c-surface-1));font-variant-numeric:tabular-nums}
+.mr-legs .leg-cell{min-width:0;padding:2px 8px}
+.mr-legs .leg-read{align-self:end;padding-bottom:1px;line-height:1.3}
+.mr-legs .leg-meta{align-self:start;padding-top:0;padding-bottom:5px;font-size:.75rem;line-height:1.25;
+  font-weight:400;color:rgb(var(--c-ink-muted))}
+/* Two players face each other, the same way as the comparison under this block: left
+   player toward the centre, right player toward the centre. Three or more keep the
+   label first and every player right-aligned, like that grid. */
+.mr-legs[data-label="center"] .leg-a{text-align:right;padding-right:.75rem}
+.mr-legs[data-label="center"] .leg-b{text-align:left;padding-left:.75rem}
+.mr-legs[data-label="first"] .leg-p{text-align:right;padding-right:.75rem}
+.mr-legs .mr-legs-n{align-self:center;justify-self:center;text-align:center;font-size:.7rem;
+  letter-spacing:.04em;text-transform:uppercase;font-weight:600;color:rgb(var(--c-ink-muted));padding:4px 6px}
+.mr-legs .is-alt{background:rgb(var(--c-ink) / .035)}
+.mr-legs [data-band]:not([data-band="0"]){border-top:1px solid rgb(var(--c-line) / .22)}
+@media (max-width:420px){
+  /* the 6.5rem label column is for the comparison under this block; on a phone "LEG 1"
+     only needs its own width, or each player's sentence wraps a word at a time */
+  .mr-legs[data-label="center"]{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important}
+  .mr-legs .leg-cell{padding-left:4px;padding-right:4px}
+  .mr-legs .mr-legs-n{padding:4px 4px;letter-spacing:0}
+  .mr-legs .leg-read{font-size:.8rem}
+}
+.mr-table{border:1px solid rgb(var(--c-line) / .45);border-radius:var(--radius);overflow:hidden;
+  background:rgb(var(--c-surface-1));font-variant-numeric:tabular-nums}
+.mr-row{padding:5px 8px;border-top:1px solid rgb(var(--c-line) / .22)}
+.mr-row.mr-head{border-top:0;padding:7px 8px;background:rgb(var(--c-surface-2))}
+.mr-row:nth-child(even):not(.mr-head){background:rgb(var(--c-ink) / .035)}
+.mr-val{font-variant-numeric:tabular-nums}
+.mr-lbl{text-transform:uppercase;letter-spacing:.05em;font-size:.7rem}
+#summary-companions{font-variant-numeric:tabular-nums}
+
+/* Signs use the sign face at 400, no tracking. Scores keep a reserved width so a
+   changing figure does not move its neighbours. The body face stays on everything else. */
+body{font-family:var(--font-body);font-synthesis-weight:none}      /* the sign face has one weight: never a smeared fake bold */
+/* The numbers around a board are painted like the ones on a real board. */
+.board-num{font-family:var(--font-sign);font-weight:400}
+.home-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.home-title{display:flex;align-items:center;gap:.45rem;font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+.home-title .home-mark{height:1.15em;width:auto;flex:none;color:rgb(var(--c-ink-bright))}
+.home-title .home-bull{display:none;height:1.15em;width:1.15em;flex:none}
+.home-title .home-view{font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+@media (max-width:400px){
+  .home-title .home-mark{display:none}
+  .home-title .home-bull{display:block}
+}
+.su-title,.howto-title{font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+#objective #gscore,#objective #dart-score,.pcard-score,.bull-score,.bull-headline,.sum-fig,#dart-crop-cap{
+  font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+#objective #gscore{min-width:2.8em}
+.pcard-score{min-width:min(2.15em,100%)}      /* three digits; never wider than a narrow card, or the score leaves its centre */
+.bull-score{min-width:min(2.8em,100%)}
+#darts .slot-val{font-family:var(--font-sign);font-weight:400;letter-spacing:0;font-style:normal}
+.su-start,#setup-start,#play-opts-start,.home-step,#save,#action-main .ctl-btn.bg-accent{
+  font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+.home-step>span{font-family:var(--font-body)}      /* the line under a sign is text */
+#darts .slot-val.font-extrabold,.sc-score.font-extrabold,#dart-crop-cap.font-extrabold{
+  font-family:var(--font-sign);font-weight:400;letter-spacing:0}
+#leg-toast{font-family:var(--font-sign);font-weight:400;letter-spacing:0}
