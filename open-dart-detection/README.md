@@ -26,9 +26,10 @@ model and multi-camera geometry, and runs the games on a tablet or phone in the 
   board. In the result of an opponent who said yes, their darts appear without a name. The Global
   board and ranked matches are a second question, off until the player says yes.
   For players who said yes, the board sends throws, pictures and scores. For the board itself it
-  sends a 10-minute health heartbeat (temperatures, disk, and the camera layout) and the decision
-  log, which names only players who said yes. `DT_TELEMETRY=0` turns that heartbeat and the
-  decision-log upload off. **Board orientation** sends one picture of the empty board per camera:
+  sends its calibration at every start and after a new one (the board's id and how its cameras see
+  the board, as numbers: no pictures, no names), a 10-minute health heartbeat (temperatures, disk,
+  and the camera layout) and the decision log, which names only players who said yes.
+  `DT_TELEMETRY=0` turns that heartbeat and the decision-log upload off, not the calibration. **Board orientation** sends one picture of the empty board per camera:
   the server has a vision service read the numbers and does not store the pictures. Using the
   in-app **Feedback** button sends a screenshot (you can untick it; it shows the names on the
   screen), UI and game state, board health, the last 60 decision-log events, your note, and any
@@ -187,10 +188,10 @@ same way, so a visit flows without touching the screen.
 
 ## Virtual Pub Rooms (optional)
 
-Open Core Darts board software is open source (MIT OR Apache-2.0) and runs free and offline on your own rig, with optional hosted rooms for larger crews (coming soon) on `ocdarts.com`.
+Open Core Darts board software is open source (MIT OR Apache-2.0) and runs free and offline on your own rig, with optional online rooms, free during the test phase, on `ocdarts.com`.
 
 **[ocdarts.com](https://ocdarts.com)** is the optional hosted service named above.
-Hosted rooms for larger crews are coming soon. A board connects only when you link it;
+A board connects only when you link it;
 nothing in OCD needs it. Official signed builds of the optional Android wrapper check
 `ocdarts.com/app/ocd-board-version.json` for app updates; source builds leave that URL blank.
 

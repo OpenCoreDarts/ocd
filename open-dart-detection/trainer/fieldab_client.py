@@ -104,10 +104,11 @@ class FieldabClient:
         return r.json()
 
     def _httpx_bytes(self, url):
-        import httpx
-        r = httpx.get(url, headers=self._headers(), timeout=120.0)
-        r.raise_for_status()
-        return r.content
+        from trainer.model_sync import fetch_model
+        status, content = fetch_model(url, self._headers())
+        if content is None:
+            raise RuntimeError("download %s" % ("too large" if status == 200 else "status %s" % status))
+        return content
 
     # -- public ---------------------------------------------------------------
     def start(self):

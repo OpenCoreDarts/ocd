@@ -12,7 +12,12 @@ Type=simple
 User=opendarts
 Group=opendarts
 # Settings: port, devices, player, board id, optional central. Optional (-): the unit must
-# not fail on a board whose file was removed.
+# not fail on a board whose file was removed, so what the start command needs has a default
+# here. A value in the file wins.
+Environment=DT_PORT=8788
+Environment=DT_DEVICES=0:/dev/video0,1:/dev/video2,2:/dev/video4
+Environment=DT_PLAYER=player
+Environment=DT_RIG_ID=auto
 EnvironmentFile=-/etc/ocd-core/config.env
 WorkingDirectory=/opt/ocd-core
 # plugins/ is where an optional adapter lands; without it

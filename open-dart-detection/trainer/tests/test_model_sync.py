@@ -27,6 +27,19 @@ class FakeResp:
         return self._payload
 
 
+def _httpx(monkeypatch, fake_get):
+    """_check() does `import httpx` inside the function, so patch the MODULE, not an attribute."""
+    import contextlib
+    import sys
+
+    @contextlib.contextmanager
+    def stream(_method, url, headers=None, timeout=None):
+        got = fake_get(url, headers=headers, timeout=timeout)
+        got.iter_bytes = lambda: (got.content[i:i + 4] for i in range(0, len(got.content), 4))
+        yield got
+    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(get=fake_get, stream=stream))
+
+
 @pytest.fixture
 def sync(tmp_path, monkeypatch):
     """A ModelSync wired to a fake registry serving one model."""
@@ -40,9 +53,7 @@ def sync(tmp_path, monkeypatch):
         calls["file"] += 1
         return FakeResp(content=_ONNX)
 
-    # _check() does `import httpx` inside the function, so patch the MODULE, not an attribute
-    import sys
-    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(get=fake_get))
+    _httpx(monkeypatch, fake_get)
     return model, calls
 
 
@@ -68,7 +79,7 @@ def test_a_model_that_cannot_LOAD_does_not_record_its_version(sync, tmp_path):
     with pytest.raises(RuntimeError):
         s._check()
 
-    assert model.exists(), "the download itself should have succeeded"
+    assert list(model.parent.iterdir()) == [], "a model that does not load was put in place"
     assert s.current_version() == "unknown", \
         "version was recorded despite the model failing to LOAD — the next poll will skip it forever"
 
@@ -200,8 +211,7 @@ def registry(tmp_path, monkeypatch):
             return r
         return FakeResp(content=b"ONNXBYTES")
 
-    import sys
-    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(get=fake_get))
+    _httpx(monkeypatch, fake_get)
     return model, seen
 
 
@@ -293,11 +303,6 @@ def test_wake_lets_a_selection_take_effect_without_waiting_a_poll_interval(tmp_p
     assert s._wake.is_set(), "changing the model source would appear dead for up to 15 minutes"
 
 
-def _httpx(monkeypatch, fake_get):
-    import sys
-    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(get=fake_get))
-
-
 def test_a_stored_version_with_a_path_is_not_requested(tmp_path, monkeypatch):
     """A preference file can already hold a bad id. It must not be interpolated into the URL."""
     from trainer.model_pref import ModelPref
@@ -370,3 +375,69 @@ def test_a_non_200_download_is_not_written(tmp_path, monkeypatch):
     _httpx(monkeypatch, fake_get)
     _sync(model)._check()
     assert not model.exists()
+
+
+# --- a model that does not load --------------------------------------------------------------------
+
+def test_a_download_that_does_not_load_leaves_the_installed_model(sync):
+    model, _ = sync
+    model.parent.mkdir()
+    model.write_bytes(b"GOOD")
+    model.with_name("tipnet.onnx.version").write_text("20260101.0000")
+    tried = []
+
+    def make_source(path):
+        tried.append(path)
+        raise ValueError("not a model")
+    s = _sync(model)
+    s.make_source = make_source
+    with pytest.raises(ValueError):
+        s._check()
+    assert tried and tried[0].endswith(".onnx")            # the extension picks the loader
+    assert model.read_bytes() == b"GOOD"
+    assert s.current_version() == "20260101.0000"
+    assert sorted(p.name for p in model.parent.iterdir()) == ["tipnet.onnx", "tipnet.onnx.version"]
+
+
+def test_a_download_larger_than_any_model_is_dropped(sync, monkeypatch, capsys):
+    model, _ = sync
+    monkeypatch.setattr(ms, "MODEL_MAX", len(_ONNX) - 1)
+    _sync(model)._check()
+    assert not model.exists()
+    assert "too large" in capsys.readouterr().out
+
+
+def _packaged(tmp_path):
+    good, bad = tmp_path / "packaged.onnx", tmp_path / "tipnet.onnx"
+    good.write_bytes(b"GOOD")
+    bad.write_bytes(b"BROKEN")
+    (tmp_path / "tipnet.onnx.version").write_text("20260714.1828")
+    return str(good), str(bad)
+
+
+def test_the_board_starts_on_the_packaged_model_when_the_downloaded_one_is_broken(tmp_path):
+    good, bad = _packaged(tmp_path)
+
+    def load(path):
+        if open(path, "rb").read() == b"BROKEN":
+            raise ValueError("not a model")
+        return "SRC"
+    assert ms.load_model(load, bad, good) == ("SRC", good)
+    # kept beside it, and not counted as installed: the next check downloads it again
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["packaged.onnx", "tipnet.onnx.broken"]
+    assert _sync(tmp_path / "tipnet.onnx").current_version() == "unknown"
+
+
+def test_a_fault_that_is_not_the_models_blames_no_model(tmp_path):
+    good, bad = _packaged(tmp_path)
+
+    def load(path):
+        raise RuntimeError("no calibration (%s)" % path)
+    with pytest.raises(RuntimeError, match="tipnet"):
+        ms.load_model(load, bad, good)
+    assert (tmp_path / "tipnet.onnx").exists() and (tmp_path / "tipnet.onnx.version").exists()
+
+
+def test_a_model_that_loads_is_the_one_that_serves(tmp_path):
+    good, bad = _packaged(tmp_path)
+    assert ms.load_model(lambda path: "SRC", bad, good) == ("SRC", bad)

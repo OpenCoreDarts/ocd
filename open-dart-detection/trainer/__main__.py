@@ -356,13 +356,18 @@ def main(argv=None) -> None:
         cal_dir = None
         have_model = False
 
-    throw_source = ModelThrowSource(load_path, cal_dir=cal_dir) if have_model else ManualThrowSource()
+    if have_model:
+        from trainer.model_sync import load_model
+        throw_source, load_path = load_model(lambda p: ModelThrowSource(p, cal_dir=cal_dir),
+                                             load_path, args.model_weights)
+    else:
+        throw_source = ManualThrowSource()
     if args.model_weights and not have_model:
         print("[trainer] no model file yet — manual-tap mode (OTA fetches one if --central-url is set)",
               flush=True)
 
     model_version = "unknown"
-    if ota_path:
+    if ota_path and load_path == ota_path:
         try:
             model_version = open(ota_path + ".version").read().strip() or "unknown"
         except OSError:

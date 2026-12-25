@@ -165,19 +165,28 @@ echo "[2/3] Updating package lists..."
 } || put_sources_back
 trap - ERR HUP INT TERM
 
-held=$(apt-mark showhold | grep -xE 'ocd-core|ocd-dartswitch' | tr '\n' ' ' || true)
-if [ -n "$held" ] && ! apt-get -s install -y ocd-core ocd-dartswitch >/dev/null 2>&1; then
+# What this repository installed here before. Without a name `apt-cache policy` lists files instead.
+manual=$(apt-mark showmanual)
+ours=
+if [ -n "$manual" ]; then
+    # shellcheck disable=SC2086  # a list of package names, one word each
+    ours=$(apt-cache policy $manual \
+        | awk '/^[^ ]/ { p = $1; sub(/:$/, "", p) } /https:\/\/ocdarts\.com\/apt / && p && !seen[p]++ { print p }')
+fi
+
+# shellcheck disable=SC2086
+held=$(apt-mark showhold | grep -xF "$(printf '%s\n' ocd-core ocd-dartswitch $ours)" | tr '\n' ' ' || true)
+# shellcheck disable=SC2086
+if [ -n "$held" ] && ! apt-get -s install -y ocd-core ocd-dartswitch $ours >/dev/null 2>&1; then
     echo "Error: apt does not update a package that is on hold (${held% }). Run 'sudo apt-mark unhold ${held% }', then this installer again." >&2
     exit 1
 fi
 
 echo "[3/3] Installing ocd-core and ocd-dartswitch..."
-# What this repository installed here before is updated first, one package at a time: an update may
+# What is here already is updated first, one package at a time: an update may
 # move an earlier install to these packages. Left as it is, it would run beside them, and the board
 # would have two data folders.
-# shellcheck disable=SC2046  # a list of package names, one word each
-for p in $(apt-cache policy $(apt-mark showmanual) \
-    | awk '/^[^ ]/ { p = $1; sub(/:$/, "", p) } /https:\/\/ocdarts\.com\/apt / && p && !seen[p]++ { print p }'); do
+for p in $ours; do
     apt-get install -y --only-upgrade "$p"
 done
 apt-get install -y ocd-core ocd-dartswitch

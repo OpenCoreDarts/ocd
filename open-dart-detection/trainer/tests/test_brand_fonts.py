@@ -149,5 +149,7 @@ def test_font_licences_are_packaged_and_exported():
     public = exported_or_private(ODD / "README.public.md", ODD.parent / "README.md").read_text(encoding="utf-8")
     assert 'alt="OCDarts — Open Core Darts"' in readme
     assert "docs/img/wordmark-light.svg" in readme and "docs/img/wordmark-dark.svg" in readme
-    assert "open-dart-detection/docs/img/wordmark-light.svg" in public
-    assert "open-dart-detection/docs/img/wordmark-dark.svg" in public
+    # The front page opens with one picture that carries the wordmark.
+    header = re.search(r'<img src="open-dart-detection/(docs/img/header\.webp)"[^>]* alt="OCDarts[^"]+"', public)
+    assert header and (ODD / header.group(1)).is_file()
+    assert "wordmark-" not in public

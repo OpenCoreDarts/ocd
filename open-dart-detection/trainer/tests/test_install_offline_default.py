@@ -50,7 +50,7 @@ def test_install_installs_the_board_and_the_switch_by_name():
     installs = [l for l in code if l.startswith("apt-get install")]
     assert installs == ["apt-get install -y -qq gnupg", 'apt-get install -y --only-upgrade "$p"',
                         "apt-get install -y ocd-core ocd-dartswitch"]
-    assert [l for l in code if "apt-cache" in l] == ["for p in $(apt-cache policy $(apt-mark showmanual) \\"]
+    assert [l for l in code if "apt-cache" in l] == ["ours=$(apt-cache policy $manual \\"]
     assert re.findall(r"\b[A-Z]+_PKG\b", SCRIPT.read_text()) == []
 
 
@@ -155,9 +155,12 @@ STUBS = {
         *--show-keys*) printf 'pub:u:\\nfpr:::::::::{PIN}:\\n' ;;
         *) while [ "$1" != -o ]; do shift; done; echo keyring > "$2" ;;
     esac""",
-    "apt-mark": '[ "$1" = showhold ] && echo "${HELD:-}" || echo tool-a',
+    "apt-mark": '[ "$1" = showhold ] && echo "${HELD:-}" || echo "${MANUAL-tool-a}"',
     "systemctl": 'echo "$*" >> "$LOG.systemctl"; [ "$1" != is-active ] || exit "${RUNNING:-3}"',
-    "apt-cache": "printf 'tool-a:\\n     500 https://ocdarts.com/apt trixie/main all Packages\\n'",
+    # Without a name, `policy` lists the package files instead.
+    "apt-cache": """[ $# -gt 1 ] && echo tool-a: || echo "Package files:"
+    echo "     500 https://ocdarts.com/apt trixie/main all Packages"
+    """,
     # It reads its input like a package that asks a question, and fails for the calls in $FAILING.
     "apt-get": """echo "$*" >> "$LOG"; cat >> "$LOG.input"
     [ -z "${FAILING:-}" ] || ! echo "$*" | grep -Eq -- "$FAILING" || exit 100
@@ -432,7 +435,7 @@ def test_online_after_offline_connects_the_board_again(tmp_path):
     assert "DT_DART_ROOM=0" not in lines
 
 
-@pytest.mark.parametrize("held", ["ocd-core", "ocd-core\nocd-dartswitch"])
+@pytest.mark.parametrize("held", ["ocd-core", "ocd-core\nocd-dartswitch", "tool-a", "ocd-core\ntool-a"])
 def test_a_package_on_hold_is_one_clear_sentence(tmp_path, held):
     ran = _install(tmp_path, HELD="tool-b\n" + held, failing="-s install")
     names = held.replace("\n", " ")
@@ -441,6 +444,13 @@ def test_a_package_on_hold_is_one_clear_sentence(tmp_path, held):
                           "'sudo apt-mark unhold %s', then this installer again.\n" % (names, names))
     assert INSTALLED not in ran.stdout
     assert not [c for c in ran.calls if " install -y " in c and " -s " not in c]
+
+
+def test_a_computer_without_a_package_installed_by_name_gets_the_board(tmp_path):
+    ran = _install(tmp_path, MANUAL="")
+    assert ran.returncode == 0, ran.stderr
+    assert INSTALLED in ran.stdout
+    assert not [c for c in ran.calls if "--only-upgrade" in c]
 
 
 def test_a_hold_with_nothing_to_update_does_not_stop_the_installer(tmp_path):

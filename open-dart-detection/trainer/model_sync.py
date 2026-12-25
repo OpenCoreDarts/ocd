@@ -22,7 +22,9 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from trainer.model_pref import MANUAL, ModelPref
 from trainer.model_version import sha256_ok, version_ok
@@ -32,6 +34,48 @@ from trainer.params import env_flag
 def model_pin_enabled(env: dict | None = None) -> bool:
     """True when local config freezes the installed model (no OTA pull)."""
     return env_flag("DT_MODEL_PIN", False, env)
+
+
+# A board's model is about 1 MB. Anything far beyond that is not one, and is not read into memory.
+MODEL_MAX = 64 * 1024 * 1024
+
+
+def fetch_model(url: str, headers: dict, timeout: float = 120.0) -> tuple[int, bytes | None]:
+    """(status, the file). None instead of the file for any other status than 200, and for a file
+    larger than MODEL_MAX."""
+    import httpx
+    with httpx.stream("GET", url, headers=headers, timeout=timeout) as r:
+        if r.status_code != 200:
+            return r.status_code, None
+        buf = bytearray()
+        for chunk in r.iter_bytes():
+            buf.extend(chunk)
+            if len(buf) > MODEL_MAX:
+                return r.status_code, None
+        return r.status_code, bytes(buf)
+
+
+def load_model(load: Callable[[str], Any], path: str, packaged: str) -> tuple[Any, str]:
+    """The model at `path`, or the packaged one when that file cannot be loaded: a broken download must
+    not keep the board from starting. The broken file stays beside it under another name and without
+    a version, so the next check downloads it again. Returns the source and the file it came from."""
+    try:
+        return load(path), path
+    except Exception as err:
+        if path == packaged or not os.path.exists(packaged):
+            raise
+        try:
+            source = load(packaged)
+        except Exception:
+            raise err from None                 # not the model's fault: say what went wrong first
+        print("[trainer] the downloaded model does not load (%s: %s), using the packaged one"
+              % (type(err).__name__, str(err)[:160]), flush=True)
+        try:
+            os.replace(path, path + ".broken")
+            Path(path + ".version").unlink(missing_ok=True)
+        except OSError as e:
+            print("[trainer] could not move the broken model away: %s" % e, flush=True)
+        return source, packaged
 
 
 class ModelSync:
@@ -139,7 +183,6 @@ class ModelSync:
     def _check(self):
         if self.pin_binds():        # defense in depth: never replace a locked model
             return
-        import httpx
         h = {"Authorization": "Bearer %s" % self.token}
         ver, sha, file_url = self._target(h)
         # An id that is not a registry version is not downloaded and not recorded.
@@ -150,26 +193,26 @@ class ModelSync:
             print("[modelsync] sha missing — skipping", flush=True)
             return
         print("[modelsync] new model %s (have %s) — downloading" % (ver, self.current_version()), flush=True)
-        resp = httpx.get(file_url, headers=h, timeout=120.0)
-        if getattr(resp, "status_code", None) != 200:
-            print("[modelsync] download status %s — skipping" % getattr(resp, "status_code", None),
-                  flush=True)
+        status, content = fetch_model(file_url, h)
+        if content is None:
+            print("[modelsync] download %s — skipping"
+                  % ("too large" if status == 200 else "status %s" % status), flush=True)
             return
-        content = resp.content
         if hashlib.sha256(content).hexdigest() != str(sha).lower():
             print("[modelsync] sha mismatch — skipping", flush=True)
             return
-        tmp = str(self.model_path) + ".tmp"
+        # Load it BEFORE it takes the installed model's place, and off the request path. A file that
+        # does not load would stop the next start. And a board without a calibration cannot load any
+        # model yet: with the version already recorded, the next check would skip this one for good.
+        tmp = str(self.model_path) + ".tmp.onnx"        # the extension picks the loader
         os.makedirs(os.path.dirname(str(self.model_path)) or ".", exist_ok=True)
-        with open(tmp, "wb") as f:
-            f.write(content)
-        os.replace(tmp, self.model_path)        # atomic; survives restart
-
-        # Build the source BEFORE recording the version. A fresh rig has no calibration yet, so
-        # make_source() raises — and if the version were already written, the next poll would see
-        # the board already has this version and return early, leaving the rig with a downloaded model it never
-        # loads. FOREVER, until someone published a new one. Record the version only once it loads.
-        src = self.make_source(str(self.model_path))   # load off the request path
+        try:
+            with open(tmp, "wb") as f:
+                f.write(content)
+            src = self.make_source(tmp)
+            os.replace(tmp, self.model_path)            # atomic; survives restart
+        finally:
+            Path(tmp).unlink(missing_ok=True)
         self.version_path.write_text(ver)
         self.on_ready(src, ver)
         print("[modelsync] loaded model %s — pending hot-swap when idle" % ver, flush=True)

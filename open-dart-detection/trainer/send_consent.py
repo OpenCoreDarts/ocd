@@ -216,7 +216,7 @@ def _current(ctx: Any, name: str) -> str:
 def said_no(ctx: Any, who: object, since: float | None = None) -> bool:
     """This player answered no to sending: by name, by a name from before, or by Player ID. Not the
     opposite of may_send(): a player nobody asked, or who was taken off the list, did not say no.
-    `since` (by Player ID) is the start of a game already played: a no given after it holds for it even
+    `since` (for a Player ID) is the start of a game already played: a no given after it holds for it even
     when a yes followed, and a yes given after it does not cover it, unless their pass already did."""
     if not isinstance(who, str) or not has_server(ctx):
         return False
@@ -234,8 +234,11 @@ def said_no(ctx: Any, who: object, since: float | None = None) -> bool:
     if not names_a_person(who):
         return False
     name = _current(ctx, who)
+    npub = _npub(ctx, name)
+    if since is not None and npub:
+        return said_no(ctx, npub, since)
     said = _said(ctx, name)
-    return said is not None and not said[0] and not _phone_came_later(ctx, _npub(ctx, name), said[1])
+    return said is not None and not said[0] and not _phone_came_later(ctx, npub, said[1])
 
 
 def _phone_came_later(ctx: Any, npub: str | None, ts: float) -> bool:
@@ -245,18 +248,19 @@ def _phone_came_later(ctx: Any, npub: str | None, ts: float) -> bool:
 
 
 def _on_a_pass(ctx: Any, npub: str, at: float) -> bool:
-    """A phone pass that lets this board record their games covered this player at that time."""
-    return any(given <= at and all(end is None or end > at for end in (entry.ended_ts, entry.exp))
-               for given, entry in _passes(ctx, npub))
+    """A phone pass that lets this board record their games covered this player at that time. It counts
+    from when the board took it: a phone's clock can be behind."""
+    return any(entry.confirmed_ts <= at and all(end is None or end > at for end in (entry.ended_ts, entry.exp))
+               for _, entry in _passes(ctx, npub))
 
 
 def _passes(ctx: Any, npub: str | None) -> list[tuple[float, Any]]:
     """This player's phone passes that let this board record their games, ended ones too, each with the
-    time it was given."""
+    time it was given. A pass that is set aside was never one for this board."""
     guests = getattr(ctx, "guests", None)
     if guests is None or not hasattr(guests, "passes_of"):
         return []
-    signed = ((_records(ctx, entry), entry) for entry in guests.passes_of(npub))
+    signed = ((_records(ctx, entry), entry) for entry in guests.passes_of(npub) if entry.aside is None)
     return [(given, entry) for given, entry in signed if given is not None]
 
 
@@ -283,13 +287,13 @@ def still_sends(ctx: Any, name: str) -> bool:
 
 
 def _waiting(ctx: Any) -> dict[str, str]:
-    """The players of this board whose scores, darts or matches wait to be sent: the name they have
-    now, and how to show it."""
+    """The players of this board whose games wait to be sent: the name they have now, and how to show
+    it. A match without a Player ID counts for the player of that name here."""
     ask = getattr(getattr(ctx, "submitter", None), "waiting_names", None)
     out: dict[str, str] = {}
     for typed, npub in (ask() if callable(ask) else ()):
         name = _current(ctx, typed)
-        if npub is None or npub == _npub(ctx, name):
+        if npub is None or npub == _npub(ctx, name) or (not npub and lives_here(ctx, name)):
             out.setdefault(name, typed if normalize_player(typed) == normalize_player(name) else name)
     return out
 

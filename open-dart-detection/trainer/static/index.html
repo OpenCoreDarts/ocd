@@ -10114,7 +10114,7 @@ function reloadIfStale(v) {
 	if (isRelay()) return;
 	if (!v || v === "dev") return;
 	if (st.BACKEND_VER === null) st.BACKEND_VER = v;
-	if (v === "26.12.5") {
+	if (v === "26.12.6") {
 		hideStaleBanner();
 		return;
 	}
@@ -16960,7 +16960,7 @@ function openSettingsBody() {
 	syncGuestLockUi();
 	const vi = $("ver-info");
 	const _jsErrs = jsErrs();
-	if (vi) vi.textContent = "fe 26.12.5 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
+	if (vi) vi.textContent = "fe 26.12.6 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
 	showScreen$1("settings-pane");
 	loadGroups();
 	loadModels();

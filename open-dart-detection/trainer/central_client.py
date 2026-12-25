@@ -7,6 +7,7 @@ Submitter is what the server uses; it duck-types `client`, so tests inject a fak
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 import threading
@@ -982,9 +983,9 @@ class Submitter:
         return [row.get(k) for k in _WHOSE.get(str(kind), ())]
 
     def waiting_names(self) -> list[tuple[str, str | None]]:
-        """The players whose scores, darts or matches wait: name and, for a match, which may be against
-        somebody elsewhere, the Player ID. Read again only when a job came or went: the players list
-        asks each time it is drawn."""
+        """The players whose scores, darts, matches or signed results wait: name and, where somebody
+        elsewhere may be named too, the Player ID ("" when the job holds none). Read again only when a
+        job came or went: the players list asks each time it is drawn."""
         try:
             now = self.outbox.dir.stat().st_mtime_ns
         except OSError:
@@ -998,8 +999,10 @@ class Submitter:
                     continue
                 kind, body = job.get("kind"), job["payload"]
                 if kind == "elo":
-                    names.update(((body.get(side), str(body.get(side + "_npub"))), None)
+                    names.update(((body.get(side), str(body.get(side + "_npub") or "")), None)
                                  for side in ("winner", "loser") if isinstance(body.get(side), str))
+                elif kind == "run_result":
+                    names.update((seat, None) for seat in self._signed_seats(body.get("gid")))
                 elif kind in ("highscore", "throw"):
                     names.update(((w, None), None) for w in self._whose(job)
                                  if isinstance(w, str) and w and not w.startswith("npub1"))
@@ -1007,6 +1010,20 @@ class Submitter:
         return self._waiting_seen[1]
 
     _waiting_seen: tuple[int, list[tuple[str, str | None]]] = (0, [])
+
+    def _signed_seats(self, gid: object) -> list[tuple[str, str | None]]:
+        """The players a signed result names: name and Player ID."""
+        from trainer.identity import bech32_encode
+        from trainer.m13_send import content_body, version_for
+        event = version_for(self._stats, gid)
+        content = content_body(event.get("content")) if event is not None else None
+        seats = content.get("pl") if content is not None else None
+        out: list[tuple[str, str | None]] = []
+        for seat in seats if isinstance(seats, list) else []:
+            name, pk = (seat.get("name"), seat.get("pk")) if isinstance(seat, dict) else (None, None)
+            if isinstance(name, str) and name and isinstance(pk, str) and re.fullmatch("[0-9a-f]{64}", pk):
+                out.append((name, bech32_encode("npub", bytes.fromhex(pk))))
+        return out
 
     def _last_look(self, job: dict, path) -> dict | None:
         """The job as it may go this minute, or None when it may not. A no already set the player's
@@ -1096,9 +1113,10 @@ class Submitter:
         return changed
 
     def hold_player(self, name: str, npub: str | None, old_names: Iterable[str] = ()) -> int:
-        """This player said no: their jobs still waiting are set aside (kept, never sent), and the
-        waiting rows of others call them by their seat. Returns how many were set aside."""
-        theirs = _about(name, npub, old_names)
+        """This player said no: their jobs still waiting are set aside (kept, never sent), the waiting
+        rows of others call them by their seat, and a waiting report loses their name for good: a later
+        yes does not put it back. Returns how many were set aside."""
+        theirs, clean = _about(name, npub, old_names), self.clean_report
         held = 0
         for path in self.outbox.pending():
             try:
@@ -1106,6 +1124,9 @@ class Submitter:
                 if theirs(*self._whose(job)):
                     self._set_aside(path, job, "the player said no to sending")
                     held += 1
+                elif job.get("kind") == "feedback":
+                    if clean is not None:
+                        self.outbox.change(path, lambda now: {**now, "payload": clean(now["payload"])})
                 else:
                     self._rename_waiting(job, path, theirs)
             except (OSError, ValueError):
@@ -1140,7 +1161,9 @@ class Submitter:
         signed = {s.get("name") for s in seats if isinstance(s, dict)} if isinstance(seats, list) else set()
         names = [n for side in sides if isinstance(side, list) for n in side] if isinstance(sides, list) else []
         return self.may_send is not None and any(
-            n not in signed and not is_seat(n) and not self.may_send(n) for n in names)
+            n not in signed and not is_seat(n)
+            and (not self.may_send(n) or (self.said_no is not None and self.said_no(n, began)))
+            for n in names)
 
     def _npub(self, name):
         if self.identity_of is None:

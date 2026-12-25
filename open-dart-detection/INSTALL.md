@@ -150,9 +150,11 @@ that sticks, so leave `DT_RIG_ID` at the default the installer derives. With `DT
 each player is asked once whether their games may be sent; without a yes, their games and pictures
 stay on the board. For players who said yes, the board sends throws, pictures and scores.
 
-For the board itself it sends a 10-minute health heartbeat (temperatures, disk, and the camera
-layout) and the decision log, which names only players who said yes. `DT_TELEMETRY=0` turns that
-heartbeat and the decision-log upload off; the games of players who said yes still go out.
+For the board itself it sends its calibration at every start and after a new one (the board's id and
+how its cameras see the board, as numbers: no pictures, no names), a 10-minute health heartbeat
+(temperatures, disk, and the camera layout) and the decision log, which names only players who said
+yes. `DT_TELEMETRY=0` turns that heartbeat and the decision-log upload off; the calibration and the
+games of players who said yes still go out.
 
 The in-app **Feedback** button sends a screenshot (you can untick it; it shows the names on the
 screen), UI and game state, board health, the last 60 decision-log events, your note, and any

@@ -67,6 +67,9 @@ def test_readme_and_install_say_what_a_central_url_sends():
         assert "heartbeat" in low, name
         assert "temperature" in low, name
         assert "names only players who said yes" in " ".join(low.split()), name
+        assert "its calibration" in low, name
+    settings = (root / "packaging" / "ocd-core" / "env.default").read_text(encoding="utf-8")
+    assert "calibration" in settings[settings.index("#DT_TELEMETRY=0") - 500:settings.index("#DT_TELEMETRY=0")]
     assert 'shows "A/B"' in readme or "shows “A/B”" in readme
 
 

@@ -42,6 +42,16 @@ def test_units_read_the_one_settings_file_and_tolerate_its_absence(unit):
     assert lines == ["-" + CONF]
 
 
+def test_the_board_starts_without_the_settings_file():
+    """What the start command needs has a default in the unit, the same one as in the template. The
+    model is not among them: a board whose DT_EXTRA line was taken out scores by tapping."""
+    unit = (PKG / "ocd-core.service").read_text()
+    template = dict(re.findall(r"^(DT_[A-Z_]+)=(.*)$", (PKG / "env.default").read_text(), re.M))
+    needed = re.findall(r" \$\{(DT_[A-Z_]+)\}", unit[unit.index("\nExecStart="):])
+    assert needed == ["DT_PORT", "DT_DEVICES", "DT_PLAYER", "DT_RIG_ID"]
+    assert dict(re.findall(r"^Environment=(DT_[A-Z_]+)=(.*)$", unit, re.M)) == {k: template[k] for k in needed}
+
+
 def test_config_is_not_a_conffile_in_either_build():
     """dpkg must not own the config. It holds the token; a conffile is a file dpkg can argue with."""
     nfpm = (PKG / "nfpm.yaml").read_text()
