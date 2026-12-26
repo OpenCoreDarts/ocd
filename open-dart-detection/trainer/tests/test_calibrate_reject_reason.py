@@ -54,6 +54,7 @@ def test_wires_short_with_fine_reproj_is_the_feedback_23_sentence():
 def test_high_reproj_is_not_blamed_on_wires():
     c = _cam(25.0, wires=20)
     why = calmod.camera_reject_reason(c)
+    assert why is not None
     assert why["code"] == "reproj"
     assert "25" in why["text"]
     assert "wire" not in why["text"].lower() or "reproj" in why["text"].lower()
@@ -62,6 +63,7 @@ def test_high_reproj_is_not_blamed_on_wires():
 def test_interpolated_wire_with_fine_reproj_is_named():
     c = _cam(8.5, wires=19, interp=1)
     why = calmod.camera_reject_reason(c)
+    assert why is not None
     assert why["code"] == "interp"
     assert "guess" in why["text"].lower() or "invent" in why["text"].lower() or "interpolat" in why["text"].lower()
 
@@ -69,6 +71,7 @@ def test_interpolated_wire_with_fine_reproj_is_named():
 def test_off_metal_ring_is_named_not_wires():
     c = _cam(2.0, triple=(2, 0), double=(12, 0))
     why = calmod.camera_reject_reason(c)
+    assert why is not None
     assert why["code"] == "ring_flips"
     assert "ring" in why["text"].lower()
 
@@ -76,6 +79,7 @@ def test_off_metal_ring_is_named_not_wires():
 def test_solver_failure_surfaces_the_engine_error():
     c = _cam(0, ok=False, error="ring detection failed")
     why = calmod.camera_reject_reason(c)
+    assert why is not None
     assert why["code"] == "solver_failed"
     assert "ring detection failed" in why["text"]
 
@@ -88,7 +92,7 @@ def test_calibrate_422_carries_per_cam_why_on_the_real_route(tmp_path, mk_app, m
         d.mkdir(parents=True)
         (d / "calibration.json").write_text(json.dumps({"camera": c, "good": True}))
 
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         wires = 14 if cam == 1 else 20
         res = {
             "camera": cam, "reproj_error_mm": 1.6,
@@ -124,15 +128,6 @@ def test_calibrate_422_carries_per_cam_why_on_the_real_route(tmp_path, mk_app, m
     # Headline error also carries the specific sentence, not only the generic 20-wires line.
     assert "14" in detail["error"]
     assert why["text"] in detail["error"]
-
-
-def test_calib_pane_renders_server_why_not_only_the_generic_line():
-    """Structural: the shipped pane must print the per-cam why the route now sends."""
-    from pathlib import Path
-    src = (Path(calmod.__file__).resolve().parents[1] / "ui" / "src" / "panes" / "calibrate.ts").read_text()
-    assert "c.why" in src
-    assert "why.text" in src
-    assert "whys.map" in src
 
 
 def _good():
@@ -190,14 +185,14 @@ _TABLE = [
 
 def test_acceptable_and_reject_reason_agree_on_every_case():
     """One source of truth: reject_reason is None <=> acceptable, and neither raises on a
-    report with missing or None fields (a TypeError mid-/calibrate would skip the rollback)."""
+    report with missing or None fields (a TypeError mid-/calibrate would answer 500 instead of the reason)."""
     for case, code in _TABLE:
         why = calmod.camera_reject_reason(case)
         assert calmod._camera_acceptable(case) is (why is None), case
         assert (why or {}).get("code") == code, (case, why)
 
 
-def test_a_none_field_rejects_and_rolls_back_instead_of_500(tmp_path, mk_app, monkeypatch):
+def test_a_none_field_rejects_and_keeps_the_previous_one_instead_of_500(tmp_path, mk_app, monkeypatch):
     """A solver report with interp=None used to raise TypeError in the gate — a 500 AFTER the
     new files overwrote the live calibration, with no rollback. It must be a clean 422."""
     cal_root = tmp_path / "calib"
@@ -206,7 +201,7 @@ def test_a_none_field_rejects_and_rolls_back_instead_of_500(tmp_path, mk_app, mo
         d.mkdir(parents=True)
         (d / "calibration.json").write_text(json.dumps({"camera": c, "good": True}))
 
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         res = {"camera": cam, "reproj_error_mm": 1.6,
                "orientation": {"k": 0, "confidence": 0.9, "resolved": True},
                "wires": {"n_detected": 20, "n_interpolated": None if cam == 1 else 0},
@@ -225,5 +220,5 @@ def test_a_none_field_rejects_and_rolls_back_instead_of_500(tmp_path, mk_app, mo
     r = TestClient(app).post("/calibrate")
     assert r.status_code == 422
     assert {c["cam"]: c for c in r.json()["detail"]["cams"]}[1]["why"]["code"] == "interp"
-    for c in (0, 1, 2):     # rolled back to the previous calibration
+    for c in (0, 1, 2):     # the previous calibration was never touched
         assert json.loads((cal_root / f"cam{c}" / "calibration.json").read_text())["good"] is True

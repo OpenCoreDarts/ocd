@@ -24,11 +24,11 @@ class _RecordingSubmitter(NullCentral):
         self.throws = []            # (meta, throw_dir)
         self.highscores = []
 
-    def submit_throw(self, meta, td):
-        self.throws.append((meta, str(td)))
+    def submit_throw(self, meta, throw_dir):
+        self.throws.append((meta, str(throw_dir)))
 
-    def post_highscore(self, p):
-        self.highscores.append(p)
+    def post_highscore(self, payload):
+        self.highscores.append(payload)
 
     def post_elo(self, *a, **k):
         pass

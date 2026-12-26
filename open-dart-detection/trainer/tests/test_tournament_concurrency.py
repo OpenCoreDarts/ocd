@@ -20,7 +20,7 @@ def _stuck_cup(r):
     return tid, ids
 
 
-def test_two_sweeps_at_once_journal_one_walkover(tmp_path):
+def test_two_sweeps_at_once_journal_one_walkover(tmp_path, monkeypatch):
     r = TournamentRunner(stub_ctx(tmp_path), StubPipe())
     tid, ids = _stuck_cup(r)
     real = r._safe_append
@@ -33,7 +33,7 @@ def test_two_sweeps_at_once_journal_one_walkover(tmp_path):
         except threading.BrokenBarrierError:
             pass
         real(t, events)
-    r._safe_append = slow_append
+    monkeypatch.setattr(r, "_safe_append", slow_append)
     th = [threading.Thread(target=r._sweep_walkovers, args=(tid,)) for _ in range(2)]
     for x in th:
         x.start()

@@ -19,38 +19,10 @@ model and multi-camera geometry, and runs the games on a tablet or phone in the 
 - **Three views on one board:** **Trainer** (solo practice and drills), **Play** (a lineup of
   players, the game shelf, teams and party games) and **Tournaments** (brackets on one board).
   25 game modes, from X01 and Cricket to Shanghai, Bob's 27, Group Builder, Closest to the Pin and party games.
-- **Your data, your call.** Throws, stats and highscores live in the board's data folder, and a
-  fresh install runs **100% offline by default** (`DT_CENTRAL_URL` and `DT_HUB_URL` are commented
-  out in `/etc/ocd-core/config.env`, uploading nothing). When `DT_CENTRAL_URL` is set, each player is
-  asked once whether their games may be sent. Without a yes, their games and pictures stay on the
-  board. In the result of an opponent who said yes, their darts appear without a name. The Global
-  board and ranked matches are a second question, off until the player says yes.
-  For players who said yes, the board sends throws, pictures and scores. For the board itself it
-  sends its calibration at every start and after a new one (the board's id and how its cameras see
-  the board, as numbers: no pictures, no names), a 10-minute health heartbeat (temperatures, disk,
-  and the camera layout) and the decision log, which names only players who said yes.
-  `DT_TELEMETRY=0` turns that heartbeat and the decision-log upload off, not the calibration. **Board orientation** sends one picture of the empty board per camera:
-  the server has a vision service read the numbers and does not store the pictures. Using the
-  in-app **Feedback** button sends a screenshot (you can untick it; it shows the names on the
-  screen), UI and game state, board health, the last 60 decision-log events, your note, and any
-  attached voice recording (including board microphone clips) whenever `DT_CENTRAL_URL` is set,
-  even with `DT_TELEMETRY=0`. Outside the screenshot, the note and the recording it names only
-  players who said yes. Leave `DT_CENTRAL_URL` unset to send nothing. During a field A/B the
-  board shows "A/B" instead of the model version. The `ocdarts.com/ocd/install.sh`
-  installer asks interactively whether you want to connect to `ocdarts.com` for Global leaderboards,
-  OTA model updates, online play, and contributing throws to train the shared model; you can opt in
-  or out at any time. A board on the beta package channel may, while connected, download an
-  alternate model and swap it in only when the board is idle. A stable install leaves that off.
-  `DT_FIELDAB=0` or a manual model pin stops it, and `DT_FIELDAB=1` turns it on. An optional
-  motion-cadence experiment (`DT_SAMPLING_AB=1`) is also off by default.
-- **Player IDs, no account.** A player can keep their games under a Player ID: 12 words that
-  make a Nostr key pair (NIP-06), with no email or password. A visitor plays on another person's board
-  as themselves with a **guest pass**: their phone signs it (with a signer app such as Amber, or
-  a browser extension), their key stays on the phone, and the host taps Add. Without an ID a
-  player is a plain local name, and everything still works. On a board with no PIN, any device on
-  the home network can do what the board screen can, including showing the 12 words, showing the
-  archive key, recording from the microphone on an open board, and unlinking a controller. With a
-  PIN, those admin actions need it. [`SECURITY.md`](../SECURITY.md) states the same trust model.
+- **Your data, your call.** Everything lives on the board, and a fresh install uploads nothing. What a
+  connected board sends, and when: [Your data](#your-data).
+- **Player IDs, no account.** 12 words keep a player's games, with no email or password. Visitors play as
+  themselves with a guest pass: [Player IDs](#player-ids).
 - **Open APIs.** A read-only event stream lets other apps follow a board, and the control API
   (phase 1: discovery and linking) is where driving one starts:
   [`docs/EVENTS_API.md`](docs/EVENTS_API.md), [`docs/CONTROL_API.md`](docs/CONTROL_API.md),
@@ -61,10 +33,12 @@ model and multi-camera geometry, and runs the games on a tablet or phone in the 
 
 Licensed **MIT OR Apache-2.0**, at your option ([`LICENSE-MIT`](LICENSE-MIT),
 [`LICENSE-APACHE`](LICENSE-APACHE)); names and marks: [`LICENSING.md`](../LICENSING.md).
-The flagship model weights are free for household DIY, contributors and research, and for an
-amateur club or free-play venue on up to two boards with no fee for automated scoring. A
-commercial venue with three or more boards, a kit preinstall, or pay-to-play needs an agreement
-([`MODEL_LICENSE.md`](../MODEL_LICENSE.md)).
+The model weights have their own licence, [`MODEL_LICENSE.md`](../MODEL_LICENSE.md):
+
+- **Free** for household DIY, contributors and research, and for an amateur club or free-play venue on up
+  to two boards with no fee for automated scoring.
+- **An agreement** is needed for a commercial venue with three or more boards, a kit preinstall, or
+  pay-to-play.
 
 ## Install on a board
 
@@ -76,6 +50,12 @@ curl -sSL https://ocdarts.com/ocd/install.sh | sudo bash   # adds the APT repo +
 sudo nano /etc/ocd-core/config.env                         # cameras, player, board name
 ocd-core                                                   # start
 ```
+
+**Anything wrong or unclear? Please send feedback.** Press **💬 Feedback** on the board's page; one line is
+enough. It is on the start page and on the game, result, calibration, camera and orientation screens.
+
+The button needs the connection to ocdarts.com. Without it, write in
+[GitHub Discussions](https://github.com/opencoredarts/ocd/discussions).
 
 The installer is [`install.sh`](install.sh). To add the repository by hand:
 
@@ -92,22 +72,100 @@ sudo apt update && sudo apt install ocd-core ocd-dartswitch
 Signing-key fingerprint of `https://ocdarts.com/apt/gpg.key`:
 `49E8 C5B6 9E66 A954 5B66  2DB6 6EA1 6D4F 8E30 2BCE`. The file must show exactly one `pub` record, and that key's fingerprint must match.
 
-Then open `http://<board-ip>:8788` on a tablet or phone and calibrate from the setup screen.
+Then open the board on a tablet or phone and calibrate from the setup screen:
+
+```
+http://<board-ip>:8788
+```
+
 Everything installs from Debian packages, with the model included; nothing is fetched with pip.
-Details and troubleshooting: [`INSTALL.md`](INSTALL.md), [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
+Details: [`INSTALL.md`](INSTALL.md). Problems: [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
 ### A second screen, or a stream
 
-`http://<board-ip>:8788/?viewer=1` follows the board on its own: the live game, then its result,
-then the next game. It takes no input and changes nothing, so it suits a TV on the wall or a
-browser source in OBS (1920×1080). It has no sound. Add `&ext=mascot=1` for the mascot.
+This address follows the board on its own: the live game, then its result, then the next game.
+
+```
+http://<board-ip>:8788/?viewer=1
+```
+
+- It takes no input, changes nothing and has no sound.
+- It suits a TV on the wall or a browser source in OBS (1920×1080).
+- Add `&ext=mascot=1` for the mascot.
+
+## Your data
+
+Throws, stats and highscores live in the board's data folder. A fresh install runs **100% offline by
+default**: `DT_CENTRAL_URL` and `DT_HUB_URL` are commented out in `/etc/ocd-core/config.env`, and nothing is
+uploaded.
+
+The `ocdarts.com/ocd/install.sh` installer asks whether you want to connect to `ocdarts.com`. You can opt in
+or out at any time. Connected, you get:
+
+- Global leaderboards and online play
+- model updates over the air
+- a way to contribute throws that train the shared model
+
+### What a connected board sends
+
+With `DT_CENTRAL_URL` set, **each player is asked once** whether their games may be sent.
+
+- **Without a yes,** their games and pictures stay on the board. In the result of an opponent who said yes,
+  their darts appear without a name.
+- **With a yes,** the board sends their throws, pictures and scores.
+- **The Global board and ranked matches** are a second question, off until the player says yes.
+
+For the board itself it sends:
+
+- its calibration, at every start and after a new one: the board's id and how its cameras see the board, as
+  numbers. No pictures, no names
+- a 10-minute health heartbeat: temperatures, disk, and the camera layout
+- the decision log, which names only players who said yes
+
+`DT_TELEMETRY=0` turns the heartbeat and the decision-log upload off, not the calibration.
+
+**Board orientation** sends one picture of the empty board per camera. The server has a vision service read
+the numbers and does not store the pictures.
+
+### What the Feedback button sends
+
+It works whenever `DT_CENTRAL_URL` is set, even with `DT_TELEMETRY=0`, and sends:
+
+- your note, and a voice recording if you attach one (including board microphone clips)
+- a screenshot. You can untick it; it shows the names on the screen
+- UI and game state, board health, and the last 60 decision-log events
+
+Outside the screenshot, the note and the recording it names only players who said yes.
+
+### Experiments
+
+- **Another model on trial (field A/B).** A connected board on the beta package channel may download an
+  alternate model and swap it in while the board is idle. Meanwhile it shows "A/B" instead of the model version.
+- A stable install leaves that off. `DT_FIELDAB=0` or a manual model pin stops it, `DT_FIELDAB=1` turns it on.
+- **Motion cadence** (`DT_SAMPLING_AB=1`) is off by default.
+
+## Player IDs
+
+A player can keep their games under a Player ID: 12 words that make a Nostr key pair (NIP-06). Without one a
+player is a plain local name, and everything still works.
+
+**A visitor plays as themselves with a guest pass.** Their phone signs it, with a signer app such as Amber or
+a browser extension. Their key stays on the phone, and the host taps Add.
+
+**On a board without a PIN**, any device on the home network can do what the board screen can. That includes:
+
+- showing the 12 words, or the archive key
+- recording from the microphone on an open board
+- unlinking a controller
+
+With a PIN, those admin actions need it. [`SECURITY.md`](../SECURITY.md) states the same trust model.
 
 ## Build from source
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-pip install onnxruntime==1.31.1     # the model runtime. Public CI and a source checkout use PyPI's wheel of this version; the packaged board uses our build with telemetry off.
+pip install onnxruntime==1.31.1     # the model runtime
 
 python3 -m pytest trainer/tests -q
 python3 -m pytest trainer/games/tests -q
@@ -118,25 +176,28 @@ python3 -m pytest ocd-wled/tests -q
 python3 -m pytest ocd-sfx/tests -q
 node ocd-sfx/tests/cues_test.mjs
 node ocd-sfx/tests/widget_test.mjs
-cd trainer/ui && npm ci && npm run check && npm test && npm run build && cd ../..      # the tablet UI. `npm run build:hub` builds the hosted page and is not needed for the board.
+cd trainer/ui && npm ci && npm run check && npm test && npm run build && cd ../..   # the tablet UI
 
 python3 -m trainer --no-autodarts-control --no-monitor   # the UI at http://127.0.0.1:8788, tap to score
 ```
 
-A source run listens on 127.0.0.1. Pass `--host 0.0.0.0` to serve the local network. The packaged board already binds 0.0.0.0.
-
-The UI is a built file (`trainer/static/index.html`): change `trainer/ui/src`, then rebuild.
-The game rules (`trainer/games/`) are pure Python with no I/O, so their tests run in seconds.
-`pytest.ini` leaves out the tests that need a browser or files that are not in this repository.
+- **Address:** a source run listens on 127.0.0.1. Pass `--host 0.0.0.0` to serve the local network. The
+  packaged board already does.
+- **UI:** it is a built file (`trainer/static/index.html`). Change `trainer/ui/src`, then rebuild.
+- **Game rules** (`trainer/games/`) are pure Python with no I/O, so their tests run in seconds.
+- **Tests:** `pytest.ini` leaves out those that need a browser or files that are not in this repository.
+- **Model runtime:** a source checkout uses PyPI's `onnxruntime`. The packaged board uses our build of the
+  same version with telemetry off.
 
 ### The models
 
 The trained model files are not in the repository. The same three files the official packages
-ship are published under `https://ocdarts.com/ocd/models/` (the list:
-[`MODEL.json`](https://ocdarts.com/ocd/models/MODEL.json)), under
-[`MODEL_LICENSE.md`](../MODEL_LICENSE.md). Household DIY, contributors and research are free.
-An amateur club or free-play venue may run up to two boards, with no fee for automated scoring.
-A commercial venue with three or more boards, a kit preinstall, or pay-to-play needs an agreement.
+ship are published for source builds:
+
+- the files: `https://ocdarts.com/ocd/models/`, listed in
+  [`MODEL.json`](https://ocdarts.com/ocd/models/MODEL.json)
+- the licence: [`MODEL_LICENSE.md`](../MODEL_LICENSE.md). Household DIY, contributors and research are free; the
+  other cases are at the top of this page
 
 ```bash
 mkdir -p data && cd data                      # in open-dart-detection/
@@ -148,22 +209,31 @@ sha256sum -c SHA256SUMS && cd ..
 python3 -m trainer --no-autodarts-control --model-weights data/tipnet.onnx   # scores with the cameras
 ```
 
-`tipnet.onnx` finds the tip on the board plane. The board picks up `wire_refiner.onnx` (the
-field next to a wire) and `percam_tipnet.onnx` (the tip in each camera's own picture) from
-`data/` by itself; if one is missing, that stage switches itself off and says so in one line.
-With all three in place a board built from source uses the same code and the same model files
-as one installed from the packages (`SHA256SUMS` matches the packages' copies). The wire
-refiner defaults to shadow on both: its answer is recorded beside each dart and does not
-change the served score unless `DT_WIRE_REFINER=serve`. Without
-`--model-weights` the board runs every game and you tap the darts. More in
-[`INSTALL.md`](INSTALL.md).
+| File | What it does |
+|---|---|
+| `tipnet.onnx` | finds the tip on the board plane |
+| `wire_refiner.onnx` | re-reads the field next to a wire |
+| `percam_tipnet.onnx` | finds the tip in each camera's own picture |
+
+The board picks up the last two from `data/` by itself. If one is missing, that stage switches itself off and
+says so in one line.
+
+With all three in place a board built from source uses the same code and the same model files as one installed
+from the packages (`SHA256SUMS` matches the packages' copies).
+
+The wire refiner defaults to shadow on both: its answer is recorded beside each dart and does not change the
+served score unless `DT_WIRE_REFINER=serve`.
+
+Without `--model-weights` the board runs every game and you tap the darts. More in [`INSTALL.md`](INSTALL.md).
 
 ## How it works
 
-Three cameras see the board from different sides. When a dart lands, each camera's picture is
-compared with the empty board, a learned model (TipNet) finds the tip on the board plane, and the
-cameras' lines through the dart settle the segment where they disagree. A takeout is detected the
-same way, so a visit flows without touching the screen.
+1. Three cameras see the board from different sides. When a dart lands, each camera's picture is compared with
+   the empty board.
+2. A learned model (TipNet) finds the tip on the board plane.
+3. The cameras' lines through the dart settle the segment where they disagree.
+
+A takeout is detected the same way, so a visit flows without touching the screen.
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the parts fit together
 - [`docs/DETECTION.md`](docs/DETECTION.md) — how a throw becomes a score
@@ -182,7 +252,8 @@ same way, so a visit flows without touching the screen.
 - `ocd_dartswitch/` — the always-on mode switch on `:8090`.
 - `ocd-wled/` — the LED bridge from board events to a WLED device.
 - `ocd-sfx/` — tablet sounds.
-- `packaging/` — the Debian packages (`ocd-core`, `ocd-dartswitch`, and the pinned Python libraries in `ocd-core-deps`). Build them with [`packaging/README.md`](packaging/README.md).
+- `packaging/` — the Debian packages (`ocd-core`, `ocd-dartswitch`, and the pinned Python libraries in
+  `ocd-core-deps`). How to build them: [`packaging/README.md`](packaging/README.md).
 - `scripts/` — the public build helpers (`release_notes.py`, `ort_wheel.py`).
 - `design/` — the UI design harness; `examples/` — small client examples.
 
@@ -192,8 +263,10 @@ Open Core Darts board software is open source (MIT OR Apache-2.0) and runs free 
 
 **[ocdarts.com](https://ocdarts.com)** is the optional hosted service named above.
 A board connects only when you link it;
-nothing in OCD needs it. Official signed builds of the optional Android wrapper check
-`ocdarts.com/app/ocd-board-version.json` for app updates; source builds leave that URL blank.
+nothing in OCD needs it.
+
+Official signed builds of the optional Android wrapper check `ocdarts.com/app/ocd-board-version.json` for app
+updates; source builds leave that URL blank.
 
 ## Help and contributing
 

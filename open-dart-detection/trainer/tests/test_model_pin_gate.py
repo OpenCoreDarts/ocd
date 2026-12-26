@@ -12,7 +12,9 @@ that already failed its wait is never waited on again, and the game always start
 with a warning naming what is actually serving.
 """
 import time
+import types
 from types import SimpleNamespace
+from typing import Any
 
 
 from trainer import params
@@ -24,10 +26,10 @@ class _Ctx:
 
     def __init__(self, serving, pinned=None, swap_after=None):
         from trainer.context import TrainerContext
-        self.await_pinned_model = TrainerContext.await_pinned_model.__get__(self)
+        self.await_pinned_model: Any = types.MethodType(TrainerContext.await_pinned_model, self)
         self.st = SimpleNamespace(model_version=serving,
                                   pending_source=None, pending_version=None)
-        self.model_pref = SimpleNamespace(mode=MANUAL, version=pinned) if pinned else None
+        self.model_pref: Any = SimpleNamespace(mode=MANUAL, version=pinned) if pinned else None
         self.model_sync = None
         self._swap_after = swap_after
         self._t0 = time.time()
@@ -55,6 +57,7 @@ def test_no_wait_without_a_manual_pin():
 def test_waits_and_reports_the_swap():
     ctx = _Ctx(serving="v-old", pinned="v-new", swap_after=0.2)
     out = ctx.await_pinned_model(timeout_s=3.0)
+    assert out is not None
     assert out["outcome"] == "swapped"
     assert out["pinned"] == out["serving"] == "v-new"
     assert 0.15 <= out["waited_s"] <= 3.0
@@ -66,6 +69,7 @@ def test_times_out_and_names_what_is_actually_serving():
     hostage by a pin (offline-first)."""
     ctx = _Ctx(serving="v-old", pinned="v-never-arrives")
     out = ctx.await_pinned_model(timeout_s=0.3)
+    assert out is not None
     assert out["outcome"] == "timeout"
     assert out["serving"] == "v-old" and out["pinned"] == "v-never-arrives"
     assert out["waited_s"] >= 0.3
@@ -75,9 +79,11 @@ def test_a_failed_version_is_never_waited_on_twice():
     """Otherwise every game start on an offline board pays the full budget forever."""
     ctx = _Ctx(serving="v-old", pinned="v-never-arrives")
     first = ctx.await_pinned_model(timeout_s=0.3)
+    assert first is not None
     assert first["outcome"] == "timeout"
     t0 = time.time()
     second = ctx.await_pinned_model(timeout_s=0.3)
+    assert second is not None
     assert second["outcome"] == "skipped"
     assert time.time() - t0 < 0.05, "the second start must not pay the budget again"
 
@@ -88,6 +94,7 @@ def test_a_new_pin_after_a_failure_is_waited_on_again():
     ctx.model_pref.version = "v-second-choice"       # review picks a different one
     ctx.st.model_version = "v-old"
     out = ctx.await_pinned_model(timeout_s=0.2)
+    assert out is not None
     assert out["outcome"] == "timeout" and out["pinned"] == "v-second-choice"
 
 

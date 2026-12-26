@@ -5,6 +5,7 @@ decides WHAT it was. So the scenario tests compose the two on scalar inputs, the
 will, instead of re-implementing gate rules here. Fake clock at the FSM's 20 Hz.
 """
 from __future__ import annotations
+from typing import Any
 
 from trainer import gate
 from trainer.gate import IGNORE, TAKEOUT, THROW
@@ -32,7 +33,7 @@ def run(until, *, start=0.0, motion=lambda t: (0, 0, 0), quiet=lambda t: True, s
 
 
 def classify(**kw):
-    base = dict(fps={}, throw_in_visit=0, visit_full=False)
+    base: dict[str, Any] = dict(fps={}, throw_in_visit=0, visit_full=False)
     base.update(kw)
     return gate.classify(**base, **GATE)
 

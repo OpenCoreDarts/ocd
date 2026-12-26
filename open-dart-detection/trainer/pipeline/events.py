@@ -402,6 +402,23 @@ def chalk_view(p: GameViewHost) -> dict | None:
         return None
 
 
+def saved_darts(st) -> list[dict]:
+    """The darts already saved in the running visit, oldest first.
+
+    `history` holds one entry for each of them until the next visit starts. What the dart was lives
+    in the pending visit, or in the record of what was sent when this dart ended the game."""
+    pending = {b["td"]: b["meta"] for b in st.visit_buf}
+    out = []
+    for h in st.history:
+        meta = pending.get(h["td"]) or (st.last_flushed or {}).get(h["td"])
+        if meta is None:
+            continue
+        out.append({"score": meta["score"], "sector": meta["sector"], "ring": meta["ring"],
+                    "confirmed_mm": meta.get("confirmed_mm"), "bounce": bool(meta.get("bounce")),
+                    "source": meta.get("source")})
+    return out
+
+
 def game_view(p: GameViewHost, *, score_parts: Callable) -> dict:
     """`score_parts` is passed in so trainer.pipeline's module-level name stays the seam."""
     st, ctx = p.st, p.ctx
@@ -498,6 +515,9 @@ def game_view(p: GameViewHost, *, score_parts: Callable) -> dict:
         "stats_unsaved": (getattr(getattr(ctx, "stats", None), "write_error", None) or ""),
         "auto": ctx.has_auto,
         "batch": batch_review,
+        # without the review a dart counts at once and `held` stays empty: the page's three
+        # dart fields are filled from here instead
+        "saved": [] if batch_review else saved_darts(st),
         "held": [{"confirmed_mm": h["confirmed"], "proposed_mm": h["proposed"], "source": h["source"],
                   "confidence": h.get("confidence", 1.0), "bounce": bool(h.get("bounce")),
                   # the model could not place this dart: scored like a bounce (sector-less

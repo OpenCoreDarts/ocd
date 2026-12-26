@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from calibration.board_model import SECTOR_ORDER
-from calibration.frames import apply_rotation  # de-duped impl (and _rot3) lives in frames.py; re-export keeps all callers unchanged
+from calibration.frames import apply_rotation  # re-exported for this module's callers
 
 NUMBER_RING_MM = 190.0  # printed numbers sit just outside the double ring
 

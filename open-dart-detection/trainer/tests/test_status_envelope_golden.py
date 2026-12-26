@@ -33,6 +33,8 @@ always present: "on", the idle seconds, and null while the standby timer is off 
 IN the fixture, always present: false with no dispute.
 `scoring_devices` / `board_camera` (Pi board camera) are IN the fixture, always
 present: the shipped camera paths, and `off` until a fresh loopback push says on.
+`saved` (the darts of this visit on a board without the visit review) is IN the fixture,
+always present: empty with the review on, and before the first dart.
 `pause_detection` / `detection_pause` (pause detection, trainer/pipeline/pause.py) are IN
 the fixture, always present: true (the board has the route), and null while detection runs.
 
@@ -46,6 +48,7 @@ import json
 import sys
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -82,7 +85,7 @@ def client_without_plugin(mk_client, monkeypatch):
 @pytest.fixture
 def client_with_named_plugin(mk_client, monkeypatch):
     """A plugin named dart_room (the /status alias key) without the real adapter."""
-    mod = types.ModuleType("fake_on_plugin")
+    mod: Any = types.ModuleType("fake_on_plugin")
     mod.register = lambda a, c, p: None
     monkeypatch.setitem(sys.modules, "fake_on_plugin", mod)
     monkeypatch.setenv("DT_PLUGINS", "dart_room=fake_on_plugin:register")
@@ -114,7 +117,7 @@ def test_plugins_dart_room_true_when_registered(client_with_named_plugin):
 
 
 def test_plugins_dart_room_false_when_self_disabled(mk_client, monkeypatch):
-    mod = types.ModuleType("fake_off_plugin")
+    mod: Any = types.ModuleType("fake_off_plugin")
     mod.register = lambda a, c, p: False
     monkeypatch.setitem(sys.modules, "fake_off_plugin", mod)
     monkeypatch.setenv("DT_PLUGINS", "dart_room=fake_off_plugin:register")

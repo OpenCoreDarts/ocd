@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request
 
 from trainer import admins, backup
 from trainer import board_ids
+from trainer.routes.calibrate import writing_calibration
 from trainer.schemas import BackupConfig, BackupExport, BackupImport, BackupNudge
 
 # The one-time "back up your players' IDs once" line: ended for good by its
@@ -52,9 +53,8 @@ def _ids_nudge(ctx) -> bool:
 
 
 def _apply_calibration(ctx) -> None:
-    from trainer.routes.calibrate import _reload_geometry, sync_calibration
-    sync_calibration(ctx, "backup_import")
-    _reload_geometry(ctx.st, ctx.wire_composite, ctx.elog, "backup_import")
+    from trainer.routes.calibrate import _serve_calibration
+    _serve_calibration(ctx, "backup_import")
 
 
 def mount(app, ctx, pipe):
@@ -131,17 +131,18 @@ def mount(app, ctx, pipe):
         if not cfg["dir"]:
             raise HTTPException(status_code=400, detail="set a backup folder first")
         try:
-            info = backup.import_archive(
-                ctx.out_dir, cfg["dir"], body.name, ctx.stats,
-                roster=ctx.roster, leaderboard=ctx.local_lb, groups=ctx.groups,
-                bindings=getattr(ctx, "bindings", None),
-                cal_root=ctx.cal_root,
-                on_calibration=lambda: _apply_calibration(ctx),
-                # the people who live here come back with their pass records
-                on_household=getattr(getattr(ctx, "guests", None), "load_all", None),
-                rig_id=ctx.rig_id, rig_id_auto=getattr(ctx, "rig_id_auto", True),
-                password=body.password, guests=getattr(ctx, "guests", None),
-                elog=ctx.elog)
+            with writing_calibration(ctx):
+                info = backup.import_archive(
+                    ctx.out_dir, cfg["dir"], body.name, ctx.stats,
+                    roster=ctx.roster, leaderboard=ctx.local_lb, groups=ctx.groups,
+                    bindings=getattr(ctx, "bindings", None),
+                    cal_root=ctx.cal_root,
+                    on_calibration=lambda: _apply_calibration(ctx),
+                    # the people who live here come back with their pass records
+                    on_household=getattr(getattr(ctx, "guests", None), "load_all", None),
+                    rig_id=ctx.rig_id, rig_id_auto=getattr(ctx, "rig_id_auto", True),
+                    password=body.password, guests=getattr(ctx, "guests", None),
+                    elog=ctx.elog)
         except backup.BackupError as e:
             raise _http(e)
         print("[trainer] backup imported %s (%s games) aside %s" % (

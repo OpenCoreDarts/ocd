@@ -39,6 +39,7 @@ from calibration.board_model import DOUBLE_OUTER_MM, TRIPLE_OUTER_MM
 from calibration.homography import (
     BOUNDARY_DEG,
     ray_ellipse_point,
+    MAX_MISSING_WIRES,
     solve_from_detected_wires,
 )
 from calibration.rings import detect_rings
@@ -225,7 +226,7 @@ def align_blueprint(
 
     rings = detect_rings(work, cam=cam, overlay_root=overlay_root)
     if rings.get("bull") is None or rings.get("triple_outer") is None:
-        return {"ok": False, "why": "ring detection failed"}
+        return {"ok": False, "code": "no_board", "why": "ring detection failed"}
 
     bull = rings["bull"]["center"]
     triple_prior = rings["triple_outer"]
@@ -239,7 +240,7 @@ def align_blueprint(
         work, bull, triple_prior, dbl_prior, cam, overlay_root=overlay_root,
     )
     if len(angles) < 12:
-        return {"ok": False, "why": f"only {len(angles)} wires"}
+        return {"ok": False, "code": "few_wires", "n_wires": len(angles), "why": f"only {len(angles)} wires"}
 
     jn = detect_double_outer_junctions(work, bull, angles, triple_prior)
     te, de_color, ell_info = _fit_ring_ellipses_from_color(work, bull, triple_prior)
@@ -250,16 +251,19 @@ def align_blueprint(
         de = de_color
         double_source = "color_band"
     if de is None:
-        return {"ok": False, "why": "outer double ellipse failed", "ellipses": ell_info}
+        return {"ok": False, "code": "no_double_ring", "why": "outer double ellipse failed", "ellipses": ell_info}
     te_use = te if te is not None else triple_prior
 
     tri_px, dbl_px = _anchors_from_wires_and_ellipses(bull, angles, te_use, de)
     if len(dbl_px) < 12:
-        return {"ok": False, "why": f"only {len(dbl_px)} anchors", "ellipses": ell_info}
+        return {"ok": False, "code": "few_wires", "n_wires": len(dbl_px),
+                "why": f"only {len(dbl_px)} anchors", "ellipses": ell_info}
 
     H, err = solve_from_detected_wires(bull, tri_px, dbl_px)
     if H is None or err > 1e17:
-        return {"ok": False, "why": "homography solve failed", "ellipses": ell_info}
+        too_few = len(dbl_px) < 20 - MAX_MISSING_WIRES
+        return {"ok": False, "code": "few_wires" if too_few else "solver_failed", "n_wires": len(dbl_px),
+                "why": "homography solve failed", "ellipses": ell_info}
 
     phase_deg = 0.0
     if phase_refine:
@@ -273,7 +277,7 @@ def align_blueprint(
         "H": H,
         "reproj_mm": float(err),
         "phase_deg": float(phase_deg),
-        "n_wires": len(angles),
+        "n_wires": len(dbl_px),            # the wires the solve used, not every one that was found
         "n_anchors": len(dbl_px),
         "bull": bull,
         # Image-space detections kept so calibrate can stamp them into

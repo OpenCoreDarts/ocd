@@ -76,10 +76,10 @@ class DeafMonitor(MonitorBase):
     def fps(self):
         return {0: 18.9, 1: 18.9, 2: 18.9}
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
-    def calibration_frames(self, n=30):
+    def calibration_frames(self, n=30, timeout_s=6.0, period_s=0.01):
         return blank()
 
 

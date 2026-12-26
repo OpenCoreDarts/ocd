@@ -646,48 +646,6 @@ def test_arm_c_head_miss_floor_is_a_tunable(tmp_path):
     assert served == TIP and arb["head_vetoed"] == "miss_low_mass"
 
 
-# --- the three-witness shadow stamp on two-line answers:
-# the served point, the model's dot and the cameras' tip-end mean averaged, each only within a gate of the served
-# point. Stamped, never served: the field reads fixes against breaks off the stamps.
-
-def test_witness_point_averages_the_witnesses_within_the_gate():
-    from trainer.pipeline.geom_arbiter import witness_point
-    served = {"x": 0.0, "y": 100.0}
-    pt, n = witness_point(served, {"x": 3.0, "y": 100.0}, [[0.0, 103.0], [0.0, 97.0]], gate_mm=6.0)
-    assert n == 3 and pt == {"x": pytest.approx(1.0), "y": pytest.approx(100.0)}
-    pt, n = witness_point(served, {"x": 30.0, "y": 100.0}, [[0.0, 103.0], [0.0, 97.0]], gate_mm=6.0)
-    assert n == 2 and pt == {"x": pytest.approx(0.0), "y": pytest.approx(100.0)}   # the dot is out of the gate
-    pt, n = witness_point(served, None, [], gate_mm=6.0)
-    assert n == 1 and pt == served
-
-
-def _est_with_tip_ends(tip, spread, n_lines, tip_ends):
-    from types import SimpleNamespace
-    e = _Est(tip, spread, n_lines)
-    e.cams = [SimpleNamespace(conf=0.8, tip_end_mm=None if t is None else np.asarray(t, float)) for t in tip_ends]
-    e.answered, e.rule = True, ("three" if n_lines == 3 else "two")
-    return e
-
-
-def test_two_line_answer_carries_the_witness_stamp_and_serves_geometry(tmp_path):
-    est = _est_with_tip_ends(GEOM, 0.0, 2, [[0.0, 106.0], [0.0, 100.0], None])
-    a, rows = _mk(tmp_path, est=est, witness_gate_mm=6.0)
-    _force_arm(a, "b")
-    served, arb = _run_head(a, None, tip={"x": 2.0, "y": 103.0})
-    assert arb["estimator"] == "geom" and arb["rule"] == "two"
-    assert served == {"x": 0.0, "y": 103.0}                                # nothing new is served
-    assert arb["witness_n"] == 3 and arb["witness_gate_mm"] == 6.0
-    assert arb["witness_mm"]["x"] == pytest.approx(2.0 / 3.0) and arb["witness_mm"]["y"] == pytest.approx(103.0)
-
-
-def test_three_line_answer_carries_no_witness_stamp(tmp_path):
-    est = _est_with_tip_ends(GEOM, 1.0, 3, [[0.0, 106.0], [0.0, 100.0], [0.0, 103.0]])
-    a, rows = _mk(tmp_path, est=est)
-    _force_arm(a, "b")
-    served, arb = _run_head(a, None)
-    assert arb["rule"] == "three" and "witness_mm" not in arb
-
-
 # --- arm d: the cameras' tip ends as the third source. Where geometry is silent the head (arm c)
 # is served only when at least one camera's tip end lands in its field; otherwise the median of the tip ends,
 # unless that is a MISS for an on-board head.
@@ -1303,7 +1261,8 @@ def test_every_dart_names_the_revision_of_its_reading_and_a_tolerant_answer(tmp_
     _force_arm(a, "b")
     served, arb = _run(a)
     assert arb["vision_rev"] == VISION_REV and arb["tolerant"] is True
-    b, _ = _mk(tmp_path / "off", estimate_fn=est_fn, vision_share=1.0) if (tmp_path / "off").mkdir() is None else (None, None)
+    (tmp_path / "off").mkdir()
+    b, _ = _mk(tmp_path / "off", estimate_fn=est_fn, vision_share=1.0)
     b.on_game_start()
     _force_arm(b, "b")
     assert _run(b)[1]["vision_rev"] == 1             # DT_GEOM_TOLERANT off (the default): revision 1

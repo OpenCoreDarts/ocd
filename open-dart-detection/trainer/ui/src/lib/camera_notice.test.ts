@@ -155,3 +155,12 @@ test('since when names the day once it is not today', () => {
   assert.equal(sinceWhen(ts, ts + 600), '00:28')
   assert.equal(sinceWhen(ts, ts + 2 * 86400), '12 Dec 00:28')
 })
+
+test('a board that runs without cameras says so instead of an error for each picture', () => {
+  const failed = { cal: null, down: 'no picture (error 404)' }
+  const v = camerasPane(null, { 0: failed, 1: failed, 2: failed }, 1030, false)
+  assert.equal(v.status.line, 'This board runs without cameras')
+  assert.equal(v.status.note, 'Enter each dart yourself: tap where it landed on the board.')
+  assert.equal(v.status.tone, 'info')
+  for (const c of [0, 1, 2]) assert.deepEqual([v.cams[c].text, v.cams[c].tone], ['', 'muted'])
+})

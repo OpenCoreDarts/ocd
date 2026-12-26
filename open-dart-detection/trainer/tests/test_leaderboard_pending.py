@@ -15,7 +15,7 @@ class _Central(_Sub):
         super().__init__()
         self.entries = entries
 
-    def get_leaderboard(self, mode, limit=20, tag=None, scope=None):
+    def get_leaderboard(self, mode, limit=20, tag=None, scope=None, since=None):
         return list(self.entries)
 
 

@@ -1,16 +1,20 @@
 """Calibration routes: /board-geometry, /calibrate, drift check and orientation
 confirm/preview/autodetect - mounted by trainer.server.create_app."""
+import contextlib
 import functools
 import json
 import os
 import shutil
+import tempfile
 from typing import Optional
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
 from trainer import admins as adm
+from trainer import calib_attempt as attempt
 from trainer import params
+from trainer.pipeline.calib import enough_wires
 from trainer.schemas import OrientationReq
 
 
@@ -64,7 +68,7 @@ def camera_reject_reason(c: dict) -> dict | None:
     """
     cam = c.get("cam")
     if not c.get("ok"):
-        return {"cam": cam, "code": "solver_failed",
+        return {"cam": cam, "code": c.get("code") or "solver_failed",
                 "text": (c.get("error") or "this camera's solver failed")}
     reproj = c.get("reproj_mm")
     if _num(reproj, 1e9) > params._CAL_MAX_REPROJ_MM:
@@ -73,14 +77,14 @@ def camera_reject_reason(c: dict) -> dict | None:
                          "wrong, not just incomplete"
                          % (reproj, params._CAL_MAX_REPROJ_MM))}
     wires = int(_num(c.get("wires"), 0))
-    if wires < params._CAL_MIN_WIRES:
+    if not enough_wires(wires, c.get("rings_gate"), c.get("wire_colors")):
         return {"cam": cam, "code": "wires",
                 "text": ("reproj %smm is fine, but this camera only saw %d of %d "
-                         "wires. The other cameras cannot fill those in — each "
+                         "wires%s. The other cameras cannot fill those in — each "
                          "camera solves its own view, and missing spokes leave "
                          "the unseen half free to warp. Pull anything crossing "
                          "the spider (dart, cable, bracket) and retry."
-                         % (reproj, wires, params._CAL_MIN_WIRES))}
+                         % (reproj, wires, params._CAL_MIN_WIRES, _unconfirmed(c, wires)))}
     if _num(c.get("interp"), 99) > params._CAL_MAX_INTERP:
         return {"cam": cam, "code": "interp",
                 "text": ("reproj %smm looks fine, but the solver invented %s "
@@ -115,6 +119,15 @@ def camera_reject_reason(c: dict) -> dict | None:
                              "— off the metal, even if reproj looks fine"
                              % (label, colored_same))}
     return None
+
+
+def _unconfirmed(c: dict, wires: int) -> str:
+    """Why the rest of the picture did not make up for the missing wires, for the log and the 422 body."""
+    if wires < params._CAL_MIN_WIRES_CONFIRMED:
+        return ""
+    colors = c.get("wire_colors") or {}
+    return ", and the rest does not confirm it (rings: %s; wire colours: triple %s/20 double %s/20; need %d)" % (
+        _ring_summary(c), colors.get("triple", "?"), colors.get("double", "?"), params._CAL_CONFIRM_FLIPS)
 
 
 def _ring_summary(c: dict) -> str:
@@ -187,8 +200,13 @@ def sync_calibration(ctx, where: str) -> None:
     three cam JSONs to central under that id, so central always holds a calibration before any
     throw stamped with it. Recompute always happens; the post only with a configured central
     (NullCentral is `configured=False`) and a known id. Never raises — best-effort upload."""
+    _recompute_calibration_id(ctx.st, ctx.cal_root, where, ctx.elog)
+    _announce_calibration(ctx, where)
+
+
+def _announce_calibration(ctx, where: str) -> None:
+    """Everything that goes by st.calibration_id, once it is right."""
     st, root = ctx.st, ctx.cal_root
-    _recompute_calibration_id(st, root, where, ctx.elog)
     # a new calibration clears the moved-camera alarms at once (0.11.45), not at the next round
     from trainer import camera_fit
     camera_fit.on_calibration(st.calibration_id)
@@ -209,18 +227,29 @@ def sync_calibration(ctx, where: str) -> None:
         print("[trainer] %s calibration enqueue non-fatal: %s" % (where, e), flush=True)
 
 
-def _reload_geometry(st, wire_composite, elog, where: str) -> bool:
-    """Hot-reload the live homographies after a geometry write, then rebuild the composite on
-    the new geometry (fix B). Returns whether the throw source reloaded."""
-    reloaded = False
-    if hasattr(st.throw_source, "reload"):
-        try:
-            st.throw_source.reload()
-            reloaded = True
-        except Exception as e:
-            elog("error", where=where + "_reload", err=str(e))
-            print("[trainer] %s reload failed: %s" % (where, e), flush=True)
-    wire_composite()
+def _serve_calibration(ctx, where: str) -> bool:
+    """After a calibration write: the live homographies and st.calibration_id change together, no dart is
+    decided in between (it would be scored on one calibration and stamped with the other). Then the model
+    a board without a calibration could not load, the composite (fix B), and central.
+    Returns whether a model scores on the new geometry."""
+    st = ctx.st
+    reloaded = failed = False
+    with st.scoring_lock:
+        if hasattr(st.throw_source, "reload"):
+            try:
+                st.throw_source.reload()
+                reloaded = True
+            except Exception as e:
+                failed = True
+                ctx.elog("error", where=where + "_reload", err=str(e))
+                print("[trainer] %s reload failed: %s" % (where, e), flush=True)
+        _recompute_calibration_id(st, ctx.cal_root, where, ctx.elog)
+        if failed:
+            st.calibration_id = None     # it scores on the old geometry, the files hold the new one: unknown
+    if _cal_files_complete(ctx.cal_root):
+        reloaded = ctx.first_calibration() or reloaded
+    ctx.wire_composite()
+    _announce_calibration(ctx, where)
     return reloaded
 
 
@@ -235,9 +264,8 @@ def _gate_limits() -> dict:
 
 
 def _snapshot_calibration(out_root) -> Optional[str]:
-    """Back up the live calibration before the solve: calibrate_camera_from_image overwrites
-    camN/calibration.json in place, so a poor fit would otherwise silently replace a working
-    calibration. A single rolling .prev backup -> a bad press is always recoverable."""
+    """Copy the live calibration aside before an accepted one replaces it: one rolling .prev, so the step
+    back always exists."""
     if not os.path.isdir(out_root):
         return None
     backup = str(out_root).rstrip("/") + ".prev"
@@ -246,39 +274,83 @@ def _snapshot_calibration(out_root) -> Optional[str]:
     return backup
 
 
-def _solve_cameras(solve, frames, cams, out_root, overlay_root) -> tuple[list, bool]:
-    """Run the per-camera solve (which WRITES camN/calibration.json) and build the per-camera
-    report the gate, the log and the 422 read. Returns (report, every camera solved)."""
+def _failure_report(cam, frame, error, code=None, wires=None) -> dict:
+    """The report of a camera the solver has no answer for: why, and what is plainly wrong with its picture."""
+    rep = {"cam": cam, "ok": False, "error": error}
+    if code:
+        rep["code"] = code
+    if wires is not None:
+        rep["wires"] = wires
+    return _with_hint(rep, frame)
+
+
+def _with_hint(rep, frame) -> dict:
+    hint = attempt.picture_hint(attempt.picture_facts(frame)) if frame is not None else None
+    if hint:
+        rep["hint"] = hint
+    return rep
+
+
+#: The pictures a camera can show, the most telling first: the solved board, else what the camera saw, then what the
+#: solver found in it.
+OVERLAYS = ("stage3_blueprint", "stage0_picture", "stage2_wires", "stage1_rings")
+
+
+def _solve_cameras(solve, frames, cams, work, overlay_root, done) -> list:
+    """Solve every camera into `work` and report on each: what the gate, the log and the 422 read. `done` holds the
+    cameras that passed in an earlier attempt; where a fresh result does not pass, the earlier one takes its place
+    while the picture shows nothing has moved. A camera that passes now is added to it."""
     import cv2
-    report, all_ok = [], True
+    from calibration.io_util import save_overlay
+    report = []
     for cam in cams:
         f = frames.get(cam)
+        shots = os.path.join(overlay_root, "cam%d" % cam)
+        shutil.rmtree(shots, ignore_errors=True)       # never the picture of an earlier attempt
         if f is None:
-            report.append({"cam": cam, "ok": False, "error": "no frames"})
-            all_ok = False
+            report.append(_failure_report(cam, None, "no frames", "no_picture"))
             continue
         img_rgb = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)   # detection expects RGB; frames are BGR
         try:
-            res = solve(img_rgb, cam, out_root=out_root, overlay_root=overlay_root)
-            _ov = os.path.join(overlay_root, "cam%d" % cam, "overlays")
-            report.append({
+            res = solve(img_rgb, cam, out_root=work, overlay_root=overlay_root)
+            rep = {
                 "cam": cam, "ok": True,
-                # stage3 first: the SOLVED board is the headline picture, the other two are
-                # the solver's inputs and only matter when it went wrong.
-                "overlays": [n for n in ("stage3_blueprint", "stage2_wires", "stage1_rings")
-                             if os.path.isfile(os.path.join(_ov, n + ".png"))],
                 "reproj_mm": round(res["reproj_error_mm"], 1),
                 "wires": res["wires"]["n_detected"],
                 "interp": res["wires"].get("n_interpolated", 0),
                 "orientation_resolved": res["orientation"]["resolved"],
                 # held-out placement check — see _camera_acceptable
                 "rings_gate": res.get("rings_gate"),
-                "ring_fit": _ring_fit(f, out_root, cam),
-            })
+                "wire_colors": res.get("wire_colors"),
+                "ring_fit": _ring_fit(f, work, cam),
+            }
         except Exception as e:
-            report.append({"cam": cam, "ok": False, "error": str(e)})
-            all_ok = False
-    return report, all_ok
+            rep = _failure_report(cam, f, str(e), getattr(e, "code", None), getattr(e, "wires", None))
+            save_overlay(cam, "stage0_picture", f, is_bgr=True, root=overlay_root)
+        if _camera_acceptable(rep):
+            fresh = attempt.remember(work, cam, rep, f)
+            if fresh is not None:
+                done[cam] = fresh
+        else:
+            kept = _keep(done.get(cam), cam, f, img_rgb, work, overlay_root)
+            rep = kept if kept is not None else _with_hint(rep, f)
+        rep["overlays"] = [n for n in OVERLAYS if os.path.isfile(os.path.join(shots, "overlays", n + ".png"))]
+        report.append(rep)
+    return report
+
+
+def _keep(earlier, cam, frame, img_rgb, work, overlay_root) -> Optional[dict]:
+    """The earlier result of a camera whose fresh one does not pass, when it still describes this picture."""
+    if earlier is None or not attempt.unmoved(earlier.picture, attempt.grey(frame), earlier.H):
+        return None
+    from calibration.align_blueprint import project_model_overlay
+    from calibration.io_util import save_overlay
+    os.makedirs(os.path.dirname(attempt.cal_path(work, cam)), exist_ok=True)
+    with open(attempt.cal_path(work, cam), "w") as f:
+        f.write(earlier.calibration)
+    shutil.rmtree(os.path.join(overlay_root, "cam%d" % cam), ignore_errors=True)
+    save_overlay(cam, "stage3_blueprint", project_model_overlay(img_rgb, earlier.H), root=overlay_root)
+    return {**earlier.report, "kept": True, "ring_fit": _ring_fit(frame, work, cam)}
 
 
 def _ring_fit(frame, out_root, cam):
@@ -322,32 +394,9 @@ def _log_gate(elog, accept, cams_report, limits) -> None:
                  "accept" if _camera_acceptable(c) else "REJECT"), flush=True)
 
 
-def _roll_back(out_root, backup, cams, elog) -> str:
-    """Undo a rejected solve; returns what was kept, in words, for the 422.
-
-     ONLY roll back to a COMPLETE backup. The snapshot is taken unconditionally, so on a
-    rig whose calibration is already partial the backup is partial too — and restoring it
-    threw away all three fresh results to reinstate the broken state. A rig can get stuck
-    in a loop there: cam2-only, and every retry restored cam2-only, so
-    no amount of recalibrating could escape it. A rejection must never leave the rig worse
-    than it found it; if the backup is not better, keep what we just measured."""
-    if backup and _cal_files_complete(backup, cams):
-        shutil.rmtree(out_root, ignore_errors=True)
-        shutil.copytree(backup, out_root)        # restore the previous calibration
-        return "kept the previous calibration"
-    if backup:
-        print("[trainer] calibration rejected, but the previous one was INCOMPLETE — "
-              "keeping the new files rather than restoring a broken state", flush=True)
-        elog("calibrate_no_rollback", reason="previous calibration incomplete")
-        return ("the previous calibration was incomplete, so the new files were kept on "
-                "disk; they load on the next restart")
-    elog("calibrate_no_rollback", reason="no previous calibration")
-    return ("there was no previous calibration to restore; the new files were kept on "
-            "disk and load on the next restart")
-
-
-def _reject_detail(kept, cams_report, limits) -> dict:
-    """The 422 body the calibrate pane reads. Attaches each failing camera's `why`."""
+def _reject_detail(had_previous, cams_report, limits) -> dict:
+    """The 422 body the calibrate pane reads. Attaches each failing camera's `why`. `had_previous`: the board has a
+    calibration and goes on with it; without one it cannot score yet."""
     bad = [c for c in cams_report if not _camera_acceptable(c)]
     for c in cams_report:
         why = camera_reject_reason(c)
@@ -360,13 +409,25 @@ def _reject_detail(kept, cams_report, limits) -> dict:
                        or "reproj %smm, %s" % (c.get("reproj_mm"), _ring_summary(c)))
         for c in bad)
     return {
-        # Say what actually happened: the message used to claim "kept the previous
-        # calibration" even when there was none, or it was incomplete and not restored.
-        "error": "calibration rejected — %s. %s" % (kept, which),
+        "error": "calibration rejected — %s. %s" % (
+            "kept the previous calibration" if had_previous else "this board has no calibration yet", which),
+        "had_previous": had_previous,
         # NB "max_interpolated" (not the log's "max_interp") — this key is part of the
         # 422 contract the UI reads; renaming it silently breaks the pane.
         "limits": {**limits, "max_interpolated": params._CAL_MAX_INTERP},
         "cams": cams_report}
+
+
+@contextlib.contextmanager
+def writing_calibration(ctx):
+    """One at a time: a second press, an orientation confirmed or a backup restored meanwhile is refused.
+    The short wait is for a model that is just coming in (ctx.maybe_swap_model)."""
+    if not ctx.calibration_lock.acquire(timeout=1.0):
+        raise HTTPException(status_code=409, detail="A calibration is running. Wait until it is done.")
+    try:
+        yield
+    finally:
+        ctx.calibration_lock.release()
 
 
 def mount(app, ctx, pipe):
@@ -375,7 +436,7 @@ def mount(app, ctx, pipe):
     stage = ctx.stage
     calibrate_capture, calibrate_cams = ctx.calibrate_capture, ctx.calibrate_cams
     _calib_cache = ctx.calib_cache
-    _wire_composite = ctx.wire_composite
+    _done_cams: dict[int, attempt.Done] = {}      # cameras that passed in an attempt another camera failed
     _elog = ctx.elog
     _orientation_unconfirmed = pipe.orientation_unconfirmed
     _drift_check_and_store = pipe.drift_check_and_store
@@ -419,19 +480,21 @@ def mount(app, ctx, pipe):
         rgb = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
         vis = f                                  # BGR fallback = the raw frame
         hdr = {"Cache-Control": "no-store", "x-cal-ok": "0",
-               "x-cal-reproj-mm": "", "x-cal-rings": ""}
+               "x-cal-reproj-mm": "", "x-cal-rings": "",
+               "x-cal-why": "", "x-cal-hint": "", "x-cal-wires": ""}
         # overlays to the ramdisk (never the pinned data dir); a live view must not mutate the SD.
         live_ovl = os.path.join(stage, "calib-live")
         try:
             from calibration.align_blueprint import align_blueprint, project_model_overlay
-            from calibration.wire_color_check import check_homography_colors, ring_gate_summary
+            from calibration.wire_color_check import check_homography_colors, ring_gate_summary, wire_color_flips
             bp = align_blueprint(rgb, cam=cam, try_pnp=False, overlay_root=live_ovl)
             if bp.get("ok"):
-                rings = check_homography_colors(bp["work_image"], bp["H"]).get("rings") or {}
+                colors = check_homography_colors(bp["work_image"], bp["H"])
                 cam_report = {
                     "cam": cam, "ok": True, "reproj_mm": round(bp["reproj_mm"], 1),
                     "wires": bp.get("n_wires", 0), "interp": 0,
-                    "rings_gate": ring_gate_summary(rings),
+                    "rings_gate": ring_gate_summary(colors.get("rings") or {}),
+                    "wire_colors": wire_color_flips(colors.get("radial") or {}),
                 }
                 passes = _camera_acceptable(cam_report)
                 vis = cv2.cvtColor(project_model_overlay(bp["work_image"], bp["H"]),
@@ -439,6 +502,13 @@ def mount(app, ctx, pipe):
                 hdr["x-cal-ok"] = "1" if passes else "0"
                 hdr["x-cal-reproj-mm"] = "%.1f" % bp["reproj_mm"]
                 hdr["x-cal-rings"] = _ring_summary(cam_report)
+            else:
+                cam_report = _failure_report(cam, None, str(bp.get("why")), bp.get("code"), bp.get("n_wires"))
+            why = camera_reject_reason(cam_report)
+            if why is not None:
+                hdr["x-cal-why"] = why["code"]
+                hdr["x-cal-hint"] = _with_hint(cam_report, f).get("hint", "")
+            hdr["x-cal-wires"] = str(cam_report.get("wires", ""))
         except Exception as e:                   # the live view must never 500 mid-adjustment
             print("[trainer] calibrate live cam%s solve failed: %s" % (cam, e), flush=True)
         ok, buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
@@ -448,8 +518,8 @@ def mount(app, ctx, pipe):
 
     @app.get("/calibrate/overlay/{cam}/{stage_name}")
     def calibrate_overlay(cam: int, stage_name: str):
-        """The per-camera calibration overlay: what that camera saw, with the detected rings
-        (stage1) or wires (stage2) drawn on.
+        """The per-camera calibration overlay: the solved board (stage3), what that camera saw (stage0), and
+        the rings (stage1) or wires (stage2) found in it.
 
         These have been written on EVERY calibrate — including failures — since autocalibrate
         existed, straight to the ramdisk, and then discarded unseen. A rejected calibration told the
@@ -460,7 +530,7 @@ def mount(app, ctx, pipe):
         Ramdisk-backed and overwritten by the next attempt — this is a diagnostic view of the last
         run, never a stored artefact.
         """
-        if stage_name not in ("stage3_blueprint", "stage1_rings", "stage2_wires"):
+        if stage_name not in OVERLAYS:
             raise HTTPException(status_code=404, detail="unknown overlay")
         p = os.path.join(stage, "calib-overlays", "cam%d" % cam, "overlays", stage_name + ".png")
         if not os.path.isfile(p):
@@ -478,7 +548,7 @@ def mount(app, ctx, pipe):
         isn't empty, so we refuse — re-calibrating against a dart-occluded board would corrupt
         the ring/wire detection."""
         adm.require_admin(request, ctx, "calibrate")
-        with pipe.cameras_busy("calibrating"):
+        with writing_calibration(ctx), pipe.cameras_busy("calibrating"):
             return _calibrate_awake()
 
     def _calibrate_awake():
@@ -486,30 +556,34 @@ def mount(app, ctx, pipe):
         from calibration.autocalibrate import calibrate_camera_from_image
         # never default to the source data/cal or bundled read-only; use writable
         out_root = ctx.cal_root
-        backup = _snapshot_calibration(out_root)
+        had_previous = _cal_files_complete(out_root, calibrate_cams)
         if monitor is not None:
             monitor.suppress(2.0)               # the hand leaving won't fire a throw
         frames = calibrate_capture()            # {cam: BGR uint8 mean}
-        cams_report, all_ok = _solve_cameras(
-            calibrate_camera_from_image, frames, calibrate_cams, out_root,
-            overlay_root=os.path.join(stage, "calib-overlays"))   # debug only: ramdisk, not the SD
+        os.makedirs(stage, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="calib-", dir=stage) as work:
+            cams_report = _solve_cameras(
+                calibrate_camera_from_image, frames, calibrate_cams, work,
+                os.path.join(stage, "calib-overlays"),   # debug only: ramdisk, not the SD
+                _done_cams)
 
-        # quality gate: a poor fit (high reproj / too few wires / any interpolated wire) must NOT
-        # replace a working calibration. reject the WHOLE result + roll back, so one bad press can't
-        # brick the board — and the solver's bad mode can't go live on a rig with no history to
-        # catch it (another board's first calibration has no anchor to disagree with).
-        accept = all_ok and bool(cams_report) and all(_camera_acceptable(c) for c in cams_report)
-        limits = _gate_limits()
-        _log_gate(_elog, accept, cams_report, limits)
-        if not accept:
-            kept = _roll_back(out_root, backup, calibrate_cams, _elog)
-            raise HTTPException(status_code=422, detail=_reject_detail(kept, cams_report, limits))
+            # quality gate: a poor fit (high reproj / too few wires / any interpolated wire) must NOT
+            # replace a working calibration, and must not become a board's first one either: such a board
+            # has no history to disagree with it. One camera that does not pass refuses the whole attempt.
+            accept = bool(cams_report) and all(_camera_acceptable(c) for c in cams_report)
+            limits = _gate_limits()
+            _log_gate(_elog, accept, cams_report, limits)
+            if not accept:
+                raise HTTPException(status_code=422, detail=_reject_detail(had_previous, cams_report, limits))
+            backup = _snapshot_calibration(out_root)
+            attempt.install(work, out_root, calibrate_cams)
+        _done_cams.clear()
 
-        reloaded = _reload_geometry(st, _wire_composite, _elog, "calibration")
-        # Always recompute on every successful calibration write, even with no central
-        # configured; the upload is only for a configured central.
-        sync_calibration(ctx, "calibrate")
-
+        reloaded = _serve_calibration(ctx, "calibration")
+        if st.game is None or st.game.is_over:
+            # The empty board as a camera saw it before it was moved: the next game would find its
+            # empty board "not empty" and wait for a pull. That game takes a new picture.
+            st.empty_anchor = None
         st.drift = None                  # the frame just changed — any prior drift reading is void
         # The solve just overwrote the human-confirmed orientation with an auto-detected one.
         # Until it is re-confirmed the board scores a whole sector off — say so, loudly.
@@ -578,28 +652,8 @@ def mount(app, ctx, pipe):
         and hot-reload. The autodetect only proposes; this human-confirmed value is authoritative and
         is what load_homographies() uses, so it retires the global OFF for this rig."""
         adm.require_admin(request, ctx, "calibrate_orientation")
-        with pipe.cameras_busy("calibrating"):
+        with writing_calibration(ctx), pipe.cameras_busy("calibrating"):
             return _set_orientation_awake(req)
-
-    def _write_calibration_json(path: str, cal: dict) -> None:
-        """Replace one calibration.json atomically, keeping the file's mode."""
-        mode = os.stat(path).st_mode & 0o777
-        folder = os.path.dirname(path)
-        tmp = os.path.join(folder, ".calibration.json.%d.tmp" % os.getpid())
-        fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
-        try:
-            with os.fdopen(fd, "w") as f:
-                json.dump(cal, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.chmod(tmp, mode)
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
 
     def _set_orientation_awake(req: OrientationReq):
         # Same guard as /calibrate and /calibrate/drift: this is a geometry change.
@@ -626,11 +680,9 @@ def mount(app, ctx, pipe):
         for cam, k, p, cal in pending:
             cal["orientation"] = {**(cal.get("orientation") or {}),
                                   "k": k, "source": "confirmed", "resolved": True}
-            _write_calibration_json(p, cal)
+            os.replace(attempt.write_beside(p, json.dumps(cal, indent=2)), p)
             applied[cam] = k
-        reloaded = _reload_geometry(st, _wire_composite, _elog, "orientation")
-        sync_calibration(ctx, "orientation")      # an orientation change is a geometry change too
-
+        reloaded = _serve_calibration(ctx, "orientation")      # a geometry change too
         return {"ok": True, "applied": applied, "reloaded": reloaded,
                 "calibration_id": st.calibration_id,
                 "orientation_confirmed": not _orientation_unconfirmed()}

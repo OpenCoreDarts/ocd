@@ -759,6 +759,7 @@ def _quiet_tick(pipe: DecideHost) -> PollResult:
     except Exception as e:  # noqa: BLE001 — a reference look must never cost a tick
         pipe.ctx.elog("error", where="round_ref_look", err=str(e)[:200])
     _takeout_recheck(pipe)
+    pull_window_shadow.read_second(pipe)
     try:
         idle_ref.tick(pipe)
     except Exception as e:  # noqa: BLE001 — an idle refresh must never cost a tick
@@ -1626,6 +1627,8 @@ def _on_throw(pipe: DecideHost, tick: _Tick, r: _Reading) -> PollResult:
             # put on the card by Detect now or by hand was placed by a person, not by motion
             st.held[out["held_idx"]]["motion_held_ts"] = time.time()
         _multi_dart_held(pipe, tick, md, inc, out)
+        if out.get("event"):
+            pull_window_shadow.detection_scored(pipe, ev, None if npos else served)
         if throw_bounce:  # AUTO_BOUNCE off: hint only
             out["bounce_candidate"] = True
             out["auto_bounce"] = False
@@ -1644,6 +1647,7 @@ def _on_throw(pipe: DecideHost, tick: _Tick, r: _Reading) -> PollResult:
         return {"event": False, "motion": monitor.motion, "disputed": st.disputed,
                 "anchor_suspect": st.anchor_suspect}
     _multi_dart_recorded(pipe, tick, md, inc)
+    pull_window_shadow.detection_scored(pipe, ev, None if npos else served)
     return {"event": True, "contact_mm": None if npos else served, **res}
 
 

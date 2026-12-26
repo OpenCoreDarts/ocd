@@ -47,16 +47,11 @@ def test_overlay_actually_draws_the_model(tmp_path):
     assert ink.sum() > 2000, f"only {int(ink.sum())} ink pixels — the model was not drawn"
 
 
-def test_route_serves_and_lists_the_new_overlay():
-    import trainer.routes.calibrate as calmod
-    src = open(calmod.__file__.replace(".pyc", ".py")).read()
-    assert '"stage3_blueprint"' in src, "the route must whitelist the blueprint overlay"
-    i = src.index('"overlays": [n for n in (')
-    listed = src[i:i + 160]
-    assert "stage3_blueprint" in listed, "the blueprint overlay must be offered to the pane"
-    assert listed.index("stage3_blueprint") < listed.index("stage2_wires"), (
-        "the solved view is the headline picture — it must come before the intermediates"
-    )
+def test_the_solved_view_is_the_headline_picture():
+    """The route serves and lists these, in this order: the intermediates come after the solved board."""
+    from trainer.routes.calibrate import OVERLAYS
+    assert OVERLAYS[0] == "stage3_blueprint"
+    assert {"stage1_rings", "stage2_wires"} < set(OVERLAYS)
 
 def _require_board(path):
     if not pathlib.Path(path).is_file():

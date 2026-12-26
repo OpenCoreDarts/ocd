@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from trainer.pipeline.origin import origin_facts
 from trainer.server import create_app
+from trainer.tests.conftest import StubMonitor
 from trainer.tests.test_bounce import Model, RecordingSubmitter, _frames
 
 
@@ -66,6 +67,19 @@ def test_every_review_path_stamps_its_origin(tmp_path):
     assert [m["corrected"] for m in _darts(sub)] == [False, False, False]
     # and nothing changed the score: S20 + BULL + MISS
     assert cl.get("/status").json()["state"]["score"] == 70
+
+
+def test_a_dart_added_while_the_cameras_are_out_is_still_one_the_detection_missed(tmp_path):
+    """Only a board without detection has nothing that could have missed it."""
+    sub = RecordingSubmitter()
+    app = create_app(str(tmp_path), capture_fn=dict, ts_fn=lambda: "1", throw_source=Model(),
+                     monitor=StubMonitor(), batch_review=True, submitter=sub, telemetry_start=False)
+    cl = TestClient(app)
+    cl.post("/game/new", json={"mode": "count_up", "config": {"rounds": 3}})
+    assert cl.post("/review/add", json={"contact_mm": {"x": 0.0, "y": 0.0}}).status_code == 200
+    _flush(cl)
+    rows = app.state.ctx.stats.throws(app.state.ctx.st.run_id)
+    assert [r["context"]["dart_origin"] for r in rows] == ["added_by_player"]
 
 
 def test_a_detected_dart_the_player_bounced_is_stamped(tmp_path):

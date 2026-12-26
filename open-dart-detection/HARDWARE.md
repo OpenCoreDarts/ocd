@@ -12,14 +12,17 @@ setups below are the ones this project can help with (see [`SUPPORT.md`](SUPPORT
 
 Older Raspberry Pi models, 32-bit images and other distributions are not supported.
 
-The installer ([`install.sh`](install.sh), also `curl -sSL https://ocdarts.com/ocd/install.sh | sudo bash`) detects the OS and
-architecture and installs the matching Debian packages, including the scoring model.
-The manual APT line is `deb [arch=arm64 signed-by=/usr/share/keyrings/ocdarts.gpg] https://ocdarts.com/apt bookworm main` (use `trixie` or `noble`, and `amd64` on a PC).
-Signing-key fingerprint of `https://ocdarts.com/apt/gpg.key`:
-`49E8 C5B6 9E66 A954 5B66  2DB6 6EA1 6D4F 8E30 2BCE`. Fetch to a temp file (`KEY_TMP=$(mktemp)`), then `gpg --show-keys --with-colons "$KEY_TMP"`: exactly one `pub` record, and that fingerprint.
+The installer ([`install.sh`](install.sh)) detects the system and architecture and installs the matching Debian
+packages, including the scoring model:
 
-OCD can share
-a board with Autodarts: it pauses Autodarts while it uses the cameras and hands them back when it stops.
+```bash
+curl -sSL https://ocdarts.com/ocd/install.sh | sudo bash
+```
+
+Adding the package source by hand, with the check of the signing key: [`INSTALL.md`](INSTALL.md).
+
+OCD can share a board with Autodarts. It pauses Autodarts while it uses the cameras and hands them back when it
+stops.
 
 ## Cameras
 
@@ -30,8 +33,9 @@ a board with Autodarts: it pauses Autodarts while it uses the cameras and hands 
 - **Plug each camera straight into the computer**, one USB port each: that is how every tested board is
   built.
 - **Check the delivered frame rate, not the advertised one.** The board's `/status` shows the fps each
-  camera really delivers; all three should read about 30. A camera stuck near 15 usually recovers with
-  a restart of `ocd-core` — see [`docs/PERFORMANCE_PI.md`](docs/PERFORMANCE_PI.md).
+  camera really delivers; all three should read about 30.
+- A camera stuck near 15 usually recovers with a restart of `ocd-core`: see
+  [`docs/PERFORMANCE_PI.md`](docs/PERFORMANCE_PI.md).
 - Name the cameras by their USB path (`/dev/v4l/by-path/…`), not `/dev/videoN`: the numbers can change
   between boots. [`docs/PERFORMANCE_PI.md`](docs/PERFORMANCE_PI.md) shows how.
 
@@ -42,18 +46,29 @@ a board with Autodarts: it pauses Autodarts while it uses the cameras and hands 
 - **No breathing, pulsing or chasing light effects** while you play. Use a solid colour; animated
   effects cause false takeouts.
 - After moving a camera or the light, calibrate again from the setup screen.
-- Optional: `sudo apt install ocd-wled` drives a WLED ring (a local WLED-compatible
-  service or any WLED device) from the board's events. See [`ocd-wled/README.md`](ocd-wled/README.md).
+
+Optional: `ocd-wled` drives a WLED ring from the board's events. That is a local WLED-compatible service or any
+WLED device; see [`ocd-wled/README.md`](ocd-wled/README.md).
+
+```bash
+sudo apt install ocd-wled
+```
 
 ## The scoreboard: tablet, phone or browser
 
-- **Any browser** on the same network: open `http://<board-ip>:8788`. A wall tablet, a phone or a
-  laptop all work, and several can be open at once.
-- **OCD Board** (Android, `android/` in this repository) is a small wrapper for a wall tablet: it finds
-  the board on the network, keeps the screen on and opens the scoreboard full screen. It adds no
-  features the browser lacks. Official signed releases check
-  `https://ocdarts.com/app/ocd-board-version.json` on launch for app updates; builds from source
-  leave the update URL blank and make no external network calls.
+**Any browser** on the same network works: a wall tablet, a phone or a laptop, and several at once.
+
+```
+http://<board-ip>:8788
+```
+
+**OCD Board** (Android, `android/` in this repository) is a small wrapper for a wall tablet. It adds no features
+the browser lacks:
+
+- it finds the board on the network
+- it keeps the screen on and opens the scoreboard full screen
+- official signed releases check `https://ocdarts.com/app/ocd-board-version.json` on launch for app updates
+- builds from source leave that address blank and make no external network calls
 
 ## Optional: an AI accelerator
 

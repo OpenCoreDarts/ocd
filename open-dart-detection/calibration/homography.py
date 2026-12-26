@@ -91,8 +91,11 @@ def solve_known_correspondence(bull_px, triple_px, double_px,
     return (H, reproj_error_mm(H, img, model))
 
 
-def solve_from_detected_wires(bull_px, triple_px, double_px, max_miss: int = 4):
+#: The solve accepts this many wires missing; with fewer than 16 of the 20 it has no answer.
+MAX_MISSING_WIRES = 4
 
+
+def solve_from_detected_wires(bull_px, triple_px, double_px, max_miss: int = MAX_MISSING_WIRES):
     """Solve pixel→board-mm H from N ≤ 20 *measured* wire rays — no invented points.
 
     triple_px / double_px are N×2 image points on the triple- and double-outer rings,

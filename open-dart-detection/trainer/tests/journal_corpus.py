@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 import random
+from typing import Any
 
 from trainer.games.base import Throw
 from trainer.games.registry import make_game
@@ -56,7 +57,7 @@ def journal_digest(cfg: dict, players: list[str], events: list[dict]) -> str:
     g_ref = replay_match(cfg, players, events)
 
     leg_starter = int(cfg.get("leg_starter", 0) or 0)
-    g = make_game("match501", {
+    g: Any = make_game("match501", {
         "players": list(players),
         "legs_to_win": int(cfg["legs_to_win"]),
         "start": int(cfg.get("start", 501)),
@@ -125,7 +126,7 @@ def synth_journal(seed: int) -> tuple[dict, list[str], list[dict]]:
         "double_out": True,
         "leg_starter": leg_starter,
     }
-    g = make_game("match501", {
+    g: Any = make_game("match501", {
         "players": list(players),
         "legs_to_win": legs_to_win,
         "start": 501,

@@ -8,20 +8,10 @@ a deadlock that a board with no calibration hits too.
 The old code's comment said it would "fall back to the bundled (read-only) calibration". The deb
 ships no such thing — nfpm packages calibration/ (the python module), not data/calibration — so the
 fallback pointed at a missing file.
+
+test_first_calibration_goes_live.py runs that start and the calibration after it.
 """
 import os
-
-
-def _main_src():
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return open(os.path.join(here, "__main__.py")).read()
-
-
-def test_missing_calibration_degrades_to_manual_instead_of_crashing():
-    src = _main_src()
-    assert "have_model = False" in src, \
-        "a missing calibration must disable the model, not crash building its geometry"
-    assert "NO USABLE CALIBRATION" in src, "and it must say so loudly in the log"
 
 
 def test_partial_calibration_counts_as_missing(tmp_path):

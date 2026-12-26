@@ -1,7 +1,13 @@
 """Lifted preview / hold / shadow-reconcile / commit_held."""
 from types import SimpleNamespace
+from typing import Any
 
 from calibration.board_geometry import score_parts
+
+
+def _host(**kw) -> Any:
+    """The slice of the pipeline that the stage under test reads."""
+    return SimpleNamespace(**kw)
 
 
 def test_module_is_importable():
@@ -46,7 +52,7 @@ def test_preview_replans_from_the_preview_game_not_the_live_one():
     def game_view():
         return {"held": [{"score": "S20"}], "plan": ["LIVE-PLAN"]}
 
-    host = SimpleNamespace(st=st, game_view=game_view, visit_plan=visit_plan,
+    host: Any = SimpleNamespace(st=st, game_view=game_view, visit_plan=visit_plan,
                            frozen_visit_cap=lambda: 3)
     out = preview(host, score_parts)
     assert plan_seen["game"] is not g          # deepcopy
@@ -69,7 +75,7 @@ def test_preview_recomputes_plan_kind_when_a_miss_turns_checkout_into_setup():
         held=[{"confirmed": {"x": 0.0, "y": 50.0}, "proposed": {"x": 0.0, "y": 50.0},
                "source": "model"}],
     )
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st,
         game_view=lambda: {"plan": ["T20", "T20", "BULL"], "plan_kind": "checkout"},
         visit_plan=lambda game, left: game.plan(left),
@@ -103,7 +109,7 @@ def test_preview_records_the_bust_index():
     def parts(x, y):
         return next(seq)
 
-    out = preview(SimpleNamespace(st=st, game_view=lambda: {}, visit_plan=lambda g, n: [],
+    out = preview(_host(st=st, game_view=lambda: {}, visit_plan=lambda g, n: [],
                                   frozen_visit_cap=lambda: 3), parts)
     assert out["preview_busted"] is True
     assert out["preview_bust_idx"] == 1
@@ -116,7 +122,7 @@ def test_hold_appends_and_keeps_proposed_when_no_position():
     published = []
     proposed = {"x": 1.0, "y": 2.0}
     # A fake HoldHost: the slice of Pipeline hold() reads.
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st,
         ctx=SimpleNamespace(touch=lambda: None, elog=lambda *a, **k: None),
         preview=lambda: {"held_hits": [None], "preview_busted": False,
@@ -172,7 +178,7 @@ def test_commit_held_clears_held_and_stamps_visit_uncertain():
     st.game = SimpleNamespace(is_over=False, name="x01")
     batch = {"depth": 0, "handover": False}
     # A fake HoldHost: the slice of Pipeline commit_held() reads.
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st, commit_batch=batch,
         ctx=SimpleNamespace(touch=lambda: None, capture_fn=lambda: {}, tournaments=None),
         commit=_commit,

@@ -48,20 +48,31 @@ Start a game on the board first. Then open this address in a browser:
 `http://BOARD:8788/events`
 
 Throw a dart. The page is a live stream. Each dart arrives as a block of text.
+
 A line `: hb` about every 15 seconds means the connection is still up. That
-line is not a dart. Leave the tab only while you are using it: the board
-accepts 8 listeners in total, addresses other than loopback together may hold
-at most 6, one such address may hold at most 3, and a forgotten tab holds one.
+line is not a dart.
+
+Leave the tab only while you are using it: the board accepts 8 listeners in
+total, addresses other than loopback together may hold at most 6, one such
+address may hold at most 3, and a forgotten tab holds one.
 
 Or save one of the scripts below and run it. Both print one line per committed
-dart. `segment` in the printout is the stream field `sector`. The board does
-not send a visit total, so the script adds the face values itself: `S` is the
-number, `D` is twice, `T` is three times, `25` is 25, `BULL` is 50, `MISS` is
-0. It starts that sum again when `throw_in_visit` is 1. `visit_band` prints
-`absent` when the field is missing (this dart did not close the visit, or the
-board does not send it), and `null` when the board says there is no band.
+dart. `segment` in the printout is the stream field `sector`.
 
-Python. Save as `listen.py`. Run `python3 listen.py http://BOARD:8788`.
+The board does not send a visit total, so the script adds the face values
+itself: `S` is the number, `D` is twice, `T` is three times, `25` is 25,
+`BULL` is 50, `MISS` is 0. It starts that sum again when `throw_in_visit` is
+1.
+
+`visit_band` prints `absent` when the field is missing (this dart did not
+close the visit, or the board does not send it), and `null` when the board
+says there is no band.
+
+Python. Save this as `listen.py`, then run it:
+
+```bash
+python3 listen.py http://BOARD:8788
+```
 
 ```python
 import json, sys, urllib.request
@@ -218,15 +229,20 @@ data: {"id": N, "v": 1, "type": "throw", "ts": 0, "data": {}}
 ```
 
 `v` stays 1. New fields may appear; ignore a type or a field you do not know.
+
 The first connection is live only: you do not get history. Send the header
 `Last-Event-ID` with the last id you applied to resume. The board keeps the
-last 256 events for that. If that id is not one this run can resume from, you
-get one `bus_reset` and no `id:` line. `data.reason` is `restart` when the id
-has no hyphen or the part before the last hyphen is not this run, and
-`stale_id` when the number after it cannot be read or is outside the last 256.
-A listener past the cap gets HTTP 503 and `{"detail": "subscriber cap reached"}`.
-The board allows 8 listeners in total. Addresses other than loopback together
-may hold at most 6, and one such address may hold at most 3.
+last 256 events for that.
+
+If that id is not one this run can resume from, you get one `bus_reset` and no
+`id:` line. `data.reason` is `restart` when the id has no hyphen or the part
+before the last hyphen is not this run, and `stale_id` when the number after
+it cannot be read or is outside the last 256.
+
+A listener past the cap gets HTTP 503 and `{"detail": "subscriber cap
+reached"}`. The board allows 8 listeners in total. Addresses other than
+loopback together may hold at most 6, and one such address may hold at most 3.
+
 More than 60 seconds of silence means the connection is dead: reconnect.
 
 `GET /events/recent` returns `{"epoch", "events"}`. `GET /status` is a safe
@@ -251,22 +267,29 @@ A dart typed in after the fact can have a `throw` and no `dart_landed`.
 | `visit_edited` | the player changed the darts on the card | `action`, `held`. Replace your copy of this visit with `held` |
 | `motion_start`, `impact` | something moved, or an impact settled | cosmetic. No player. Do not score from these |
 
-`score` is a string such as `T20`, `D16`, `S5`, `25`, `BULL`, or `MISS`.
-`sector` is the segment number, 1 to 20, or null when the board has no
-position (a bounce). `ring` is `single`, `double`, `triple`, `bull`, `25`, or
-`miss`. `throw_in_visit` starts at 1 and can be higher than 3. `outcome` is
-`bounce`, `miss`, `bust`, `hit_target`, or `scored`. `player` is who threw,
-before the dart counted. `player_color` is `#rrggbb` on play events.
+- `score` is a string such as `T20`, `D16`, `S5`, `25`, `BULL`, or `MISS`.
+- `sector` is the segment number, 1 to 20, or null when the board has no
+  position (a bounce).
+- `ring` is `single`, `double`, `triple`, `bull`, `25`, or `miss`.
+- `throw_in_visit` starts at 1 and can be higher than 3.
+- `outcome` is `bounce`, `miss`, `bust`, `hit_target`, or `scored`.
+- `player` is who threw, before the dart counted.
+- `player_color` is `#rrggbb` on play events.
 
-`visit_band` is `180` for exactly 180, `140` for 140 to 179, and `100` for
-100 to 139, and only on a complete three-dart visit in a points game. A bust
-is null. A checkout is null even if the darts add to 180. Marks, target, and
-lives games (cricket and the like) send null on the closing dart, so three
-triple 20s there are not a 180. A missing `visit_band` means this event did
-not close the visit, or the board is old enough that it does not send the
-field. `null` means this board says there is no band. `visit_edited` always
-includes the field, including `null` for a short visit or a clear. Celebrate a bust, a leg, or a game from `bust`,
-`leg_complete`, or `game_over`, not also from the `throw`.
+`visit_band` is `180` for exactly 180, `140` for 140 to 179, and `100` for 100
+to 139, and only on a complete three-dart visit in a points game.
+
+A bust is null. A checkout is null even if the darts add to 180. Marks,
+target, and lives games (cricket and the like) send null on the closing dart,
+so three triple 20s there are not a 180.
+
+A missing `visit_band` means this event did not close the visit, or the board
+is old enough that it does not send the field. `null` means this board says
+there is no band. `visit_edited` always includes the field, including `null`
+for a short visit or a clear.
+
+Celebrate a bust, a leg, or a game from `bust`, `leg_complete`, or
+`game_over`, not also from the `throw`.
 
 The vocabulary is longer than this table (`call`, `visit_full`, and the
 party-game moments). The full list is [EVENTS_API.md](EVENTS_API.md).
@@ -317,29 +340,42 @@ Not yours, and not stable:
 - `/calibrate`, `/camera`, `/identity`, `/roster`, `/settings`, `/models`,
   `/tournament`, `/stats`, `/debug`, `/feedback`, `/undo`
 
-Any device that can reach port 8788 can call the play routes above. On a board with no PIN it can
-also call `POST /identity/backup` and `POST /identity/backup/show` while the board still holds the
-12 words, and `POST /identity/archive/key` for as long as that player's key file exists. Those
-calls return the words and the archive key. `approver`, where a route asks for one, is an npub
-compared as a string. A refusal that the caller is not a resident includes the resident list. A
-board PIN applies only after one is set. It is 4 to 6 digits. Five wrong tries wait one minute,
-escalating to 5, 15, and 60 minutes on repeated failed batches, persisted across restarts in
-`admins.fails.json` (a right PIN clears the count). Setting a board PIN closes
-`POST /identity/backup` and `POST /identity/archive/key`: they then need a live admin token.
-`POST /identity/backup/show` still answers a live one-time display token from the ask; a token
-minted before the PIN was set is refused. The concern is a casual tap from a device already on
-the home network.
+Any device that can reach port 8788 can call the play routes above.
+
+On a board with no PIN it can also call `POST /identity/backup` and `POST
+/identity/backup/show` while the board still holds the 12 words, and `POST
+/identity/archive/key` for as long as that player's key file exists. Those
+calls return the words and the archive key.
+
+`approver`, where a route asks for one, is an npub compared as a string. A
+refusal that the caller is not a resident includes the resident list.
+
+A board PIN applies only after one is set. It is 4 to 6 digits. Five wrong
+tries wait one minute, escalating to 5, 15, and 60 minutes on repeated failed
+batches, persisted across restarts in `admins.fails.json` (a right PIN clears
+the count).
+
+Setting a board PIN closes `POST /identity/backup` and `POST
+/identity/archive/key`: they then need a live admin token. `POST
+/identity/backup/show` still answers a live one-time display token from the
+ask; a token minted before the PIN was set is refused.
+
+The concern is a casual tap from a device already on the home network.
 
 The full route tiers are [BOARD_API.md](BOARD_API.md). The link rules are
 [CONTROL_API.md](CONTROL_API.md).
 
 ## Your first add-on
 
-An add-on on the board is a Python package. The board calls
-`register(app, ctx, pipe)` from the entry-point group `ocd_core.plugins`.
-Return `False` to stay off. Any other return means loaded. If `register`
-raises, the board logs one line and still starts. `register` must return
-without waiting on the network. Do not import trainer internals. The board does not check imports, and trainer.pipeline is off limits.
+An add-on on the board is a Python package. The board calls `register(app,
+ctx, pipe)` from the entry-point group `ocd_core.plugins`. Return `False` to
+stay off. Any other return means loaded.
+
+If `register` raises, the board logs one line and still starts. `register`
+must return without waiting on the network.
+
+Do not import trainer internals. The board does not check imports, and
+trainer.pipeline is off limits.
 
 The sound add-on, `open-dart-detection/ocd-sfx`, is the worked example.
 
@@ -416,22 +452,25 @@ connection spends one of the eight listener slots.
 })();
 ```
 
-The envelope is the same object as on the stream: `type`, `ts`, `id`, `v`, `data`.
-`onEvent` returns a function that unsubscribes. The page passes events on only
-when at least one add-on is registered. Turning the checkbox off fires
-`ocd:ext-toggle` with `{id, enabled}` and does not remove the script, so the
-script stops itself. Turning it back on does not run the script a second time.
+The envelope is the same object as on the stream: `type`, `ts`, `id`, `v`,
+`data`. `onEvent` returns a function that unsubscribes.
+
+The page passes events on only when at least one add-on is registered. Turning
+the checkbox off fires `ocd:ext-toggle` with `{id, enabled}` and does not
+remove the script, so the script stops itself. Turning it back on does not run
+the script a second time.
+
 If `__OCD_EXT__` is missing, do nothing. An app on another computer is the one
 that opens `http://BOARD:8788/events` itself.
 
 ### Try it before you package it
 
-The service can import a package directory placed at
-`/opt/ocd-core/plugins`. Put yours there, then add one line to
-`/etc/ocd-core/config.env`. This list is for an add-on that is not already
-installed as a package. An installed package is found from its entry point.
-Leave the line off once the package is installed, or the board will register
-it twice.
+The service can import a package directory placed at `/opt/ocd-core/plugins`.
+Put yours there, then add one line to `/etc/ocd-core/config.env`.
+
+This list is for an add-on that is not already installed as a package. An
+installed package is found from its entry point. Leave the line off once the
+package is installed, or the board will register it twice.
 
 The sound add-on, while you are trying an unpackaged copy:
 
@@ -448,12 +487,18 @@ DT_PLUGINS=mine=my_addon:register
 The form is `name=module:function`, or `module:function` (the function then
 defaults to `register`). Several specs are separated by commas.
 
-When no game is running, `sudo systemctl try-restart ocd-core`. Do not
-restart over a live game. Turn one add-on off without removing it by setting
-`DT_PLUGIN_SFX=0` (or `DT_PLUGIN_MINE=0`). The name is the entry-point name,
-uppercased. A dash becomes an underscore, and only the part before the first
-dot is used. `0`, `false`, `off`,
-and `no` all mean off.
+Then restart the board software. Not over a live game:
+
+```bash
+sudo systemctl try-restart ocd-core
+```
+
+Turn one add-on off without removing it by setting `DT_PLUGIN_SFX=0` (or
+`DT_PLUGIN_MINE=0`).
+
+The name is the entry-point name, uppercased. A dash becomes an underscore,
+and only the part before the first dot is used. `0`, `false`, `off`, and `no`
+all mean off.
 
 ### Package it
 
@@ -465,9 +510,14 @@ mine = my_addon:register
 ```
 
 `ocd-sfx` is that package, built from `open-dart-detection/ocd-sfx/packaging`.
-`apt install ocd-sfx` puts it on a board that already has `ocd-core`.
-The board scores the same without it. Players turn it on
-under Settings → Add-ons.
+This puts it on a board that already has `ocd-core`:
+
+```bash
+sudo apt install ocd-sfx
+```
+
+The board scores the same without it. Players turn it on under
+Settings → Add-ons.
 
 ## Build it with an AI assistant
 

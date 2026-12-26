@@ -3,6 +3,8 @@
 The fixture rows encode the cascade with inputs RECOMPUTED against a true empty
 anchor (the poisoned ref-relative numbers in the events log are what the bug produced,
 not valid gate inputs)."""
+from typing import Any
+
 from trainer.gate import (THROW, TAKEOUT, IGNORE, DISPUTED, DEFER,
                           aggregate, classify)
 
@@ -13,7 +15,7 @@ ET, TT, RATIO = 30, 35, 0.7
 
 def _c(**kw):
     """classify() with the session defaults; every test overrides only what it means."""
-    args = dict(inc=0, empty_change=10 ** 9, content_before=0, content_after=0,
+    args: dict[str, Any] = dict(inc=0, empty_change=10 ** 9, content_before=0, content_after=0,
                 fps={0: 30.0, 1: 30.0, 2: 30.0}, throw_in_visit=0, visit_full=False,
                 floor=None, empty_thresh=ET, throw_thresh=TT, pull_ratio=RATIO)
     # NOTE: cam keys are INTs — live fps()/board_change_per_cam key by camera index; string keys

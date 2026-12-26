@@ -18,6 +18,8 @@ import { recordDrag, recordTrace } from '../perf'
 export type PanHooks = {
   /** Tap dispatcher: place / correct / re-enter the crosshair. App logic.*/
   place: (ev: any) => void
+  /** Finger down on the board: a manual pan or tap. Optional.*/
+  onUserBoardTouch?: () => void
 }
 
 let _hk: PanHooks | null = null
@@ -232,6 +234,7 @@ export function initBoardInput(): void {
 
   bd.svg.addEventListener('pointerdown',ev=>{
     ev.preventDefault();
+    if(_hk && _hk.onUserBoardTouch) _hk.onUserBoardTouch();
     bd._drag={x0:ev.clientX,y0:ev.clientY,lastX:ev.clientX,lastY:ev.clientY,
            vb:bd._vb.slice(),rect:bd.svg.getBoundingClientRect(),   // cached ONCE: CSS box can't change mid-drag
            pendAtDown:(bd.XH ? {x:bd.XH.pending.x, y:bd.XH.pending.y} : null),

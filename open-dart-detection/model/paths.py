@@ -67,6 +67,12 @@ def calibration_dir(root=None) -> str:
     return _data(root, "calibration")
 
 
+def claims_path(root=None) -> str:
+    """The append-only ledger of measurement verdicts: one file per checkout, wherever a script is
+    started from."""
+    return _data(root, "claims.jsonl")
+
+
 def central_export_dir(root=None) -> str:
     """Local mirror of the central dataset export (dataset.sqlite + blobs)."""
     return _data(root, "central-export")

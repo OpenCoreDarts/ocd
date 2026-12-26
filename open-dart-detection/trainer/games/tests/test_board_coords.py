@@ -10,7 +10,9 @@ import ast
 import math
 from pathlib import Path
 
+import calibration.board_geometry as bg
 import calibration.board_model as bm
+import pytest
 from trainer.games.base import Throw
 from trainer.games import board_coords as bc
 
@@ -117,3 +119,99 @@ def test_bed_center_matches_angle_formula():
             x, y = bc.bed_center_mm(f"{prefix}{n}")
             assert abs(x - r * math.cos(ang)) < 1e-9
             assert abs(y - r * math.sin(ang)) < 1e-9
+
+
+_RING_RADII = (
+    bm.INNER_BULL_MM,
+    bm.OUTER_BULL_MM,
+    bm.TRIPLE_INNER_MM,
+    bm.TRIPLE_OUTER_MM,
+    bm.DOUBLE_INNER_MM,
+    bm.DOUBLE_OUTER_MM,
+)
+
+
+def _xy(radius: float, angle_deg: float) -> tuple[float, float]:
+    ang = math.radians(angle_deg)
+    return (radius * math.cos(ang), radius * math.sin(ang))
+
+
+def _score_grid() -> list[tuple[float, float]]:
+    """Origin, ring radii ±0.01, sector centres, wire angles ±0.001°, ±180°, outside."""
+    pts: list[tuple[float, float]] = [(0.0, 0.0)]
+    radii: list[float] = []
+    for r in _RING_RADII:
+        radii.extend((r - 0.01, r, r + 0.01))
+    radii.extend((3.0, 11.0, 50.0, 103.0, 134.5, 166.0, 180.0, 200.0))
+    for i in range(20):
+        centre = 90.0 - i * 18.0
+        for r in radii:
+            pts.append(_xy(r, centre))
+            pts.append(_xy(r, centre + 180.0))
+        wire = 81.0 - i * 18.0
+        for delta in (-0.001, 0.0, 0.001):
+            for r in radii:
+                pts.append(_xy(r, wire + delta))
+                pts.append(_xy(r, wire + delta + 180.0))
+    pts.extend(((0.0, 200.0), (200.0, 0.0), (-180.0, 40.0), (0.0, -190.0)))
+    return pts
+
+
+def test_sector_at_matches_board_model_on_the_grid():
+    for x, y in _score_grid():
+        assert bc.sector_at(x, y) == bm.sector_at(x, y), (x, y)
+
+
+def test_score_at_matches_board_model_on_the_grid():
+    for x, y in _score_grid():
+        assert bc.score_at(x, y) == bm.score_at(x, y), (x, y)
+
+
+def test_score_parts_at_matches_board_geometry_on_the_grid():
+    for x, y in _score_grid():
+        assert bc.score_parts_at(x, y) == bg.score_parts(x, y), (x, y)
+
+
+def test_aim_mm_bull_and_outer_bull_are_the_origin():
+    assert bc.aim_mm("BULL") == (0.0, 0.0)
+    assert bc.aim_mm("25") == (0.0, 0.0)
+
+
+def test_bed_center_mm_still_rejects_outer_bull():
+    with pytest.raises(ValueError):
+        bc.bed_center_mm("25")
+
+
+def test_aim_mm_delegates_scoring_beds_to_bed_center():
+    for label in ("T20", "D16", "S9", "S1"):
+        assert bc.aim_mm(label) == bc.bed_center_mm(label)
+
+
+def test_min_wire_dist_near_zero_on_ring_and_radial_wires():
+    # Triple-inner ring on the 20 centre line.
+    assert bc.min_wire_dist_mm(0.0, bm.TRIPLE_INNER_MM) == pytest.approx(0.0, abs=1e-9)
+    # Radial wire between 20 and 1, outside the outer bull.
+    x, y = _xy(103.0, 81.0)
+    assert bc.min_wire_dist_mm(x, y) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_min_wire_dist_clear_of_wires_at_t20_centre():
+    x, y = bc.bed_center_mm("T20")
+    assert abs(x - 0.0) < 1e-9 and abs(y - 103.0) < 1e-9
+    assert bc.min_wire_dist_mm(x, y) > 0.5
+
+
+def test_min_wire_dist_ignores_radial_wires_inside_outer_bull():
+    # On the 20/1 wire but inside the outer bull: only ring distance counts.
+    x, y = _xy(10.0, 81.0)
+    nearest_ring = min(abs(10.0 - r) for r in _RING_RADII)
+    assert bc.min_wire_dist_mm(x, y) == pytest.approx(nearest_ring, abs=1e-9)
+    assert bc.min_wire_dist_mm(x, y) > 0.5
+
+
+def test_a_miss_beside_the_board_is_as_far_as_the_nearest_wire_end():
+    """The sector wires end at the outer double ring: past it, a miss in line with one is not on it."""
+    for off in (5.0, 30.0, 55.0):
+        r = bm.DOUBLE_OUTER_MM + off
+        a = math.radians(81.0)
+        assert bc.min_wire_dist_mm(r * math.cos(a), r * math.sin(a)) == pytest.approx(off, abs=1e-6)

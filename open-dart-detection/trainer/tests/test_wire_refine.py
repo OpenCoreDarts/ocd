@@ -182,7 +182,8 @@ def test_the_arbiter_draws_arm_d_for_every_game(tmp_path, arm_share):
     from trainer.pipeline.geom_arbiter import GeomArbiter
     a = GeomArbiter(str(tmp_path), enabled=True, geometry_fn=lambda: None, elog=lambda *a, **k: None,
                     head_share=0.0, tip_share=arm_share, seed="rig-x")
-    assert {a.on_game_start()["arm"] for _ in range(40)} == {"d"}
+    drawn = [a.on_game_start() for _ in range(40)]
+    assert {d and d["arm"] for d in drawn} == {"d"}
 
 
 # --- through the real pipeline: the stamp reaches the decision log, the commit and the label --------

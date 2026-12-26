@@ -19,7 +19,7 @@ type FakeEl = {
   hidden: boolean; src: string | null; text: string; onclick: (() => void) | null
   onload: (() => void) | null
   classList: { add(...c: string[]): void; remove(...c: string[]): void; contains(c: string): boolean }
-  removeAttribute(n: string): void; textContent: string
+  removeAttribute(n: string): void; textContent: string; innerHTML: string
 }
 
 /** node --test has no DOM: the cover (#dart-crops), its one image and its caption. */
@@ -30,18 +30,21 @@ function withDom<T>(fn: (dom: { el: (id: string) => FakeEl; made: string[]; revo
   const mk = (): FakeEl => {
     const cls = new Set<string>(['hidden'])
     const e: any = {
-      src: null, onclick: null, onload: null, textContent: '',
+      src: null, onclick: null, onload: null, textContent: '', innerHTML: '',
       classList: {
         add: (...c: string[]) => { c.forEach(x => cls.add(x)) }, remove: (...c: string[]) => { c.forEach(x => cls.delete(x)) },
         contains: (c: string) => cls.has(c),
       },
       removeAttribute(n: string) { if (n === 'src') e.src = null },
     }
-    Object.defineProperty(e, 'hidden', { get: () => cls.has('hidden') })
+    Object.defineProperty(e, 'hidden', {
+      get: () => cls.has('hidden'),
+      set: (v: boolean) => { if (v) cls.add('hidden'); else cls.delete('hidden') },
+    })
     Object.defineProperty(e, 'text', { get: () => e.textContent })
     return e
   }
-  const ids = ['dart-crops', 'dart-crop-img', 'dart-crop-cap', 'dart-crop-switch', 'dart-view-photo', 'dart-view-board',
+  const ids = ['dart-crops', 'dart-crop-img', 'dart-crop-svg', 'dart-crop-cap', 'dart-crop-switch', 'dart-view-photo', 'dart-view-board',
     'dart-prev', 'dart-next', 'dart-crop-hint', 'dart-pills', 'dart-crop-review', 'dart-crop-review-bar',
     'dart-crop-review-close', 'bull-screen']
   for (const id of ids) els.set(id, mk())
@@ -689,5 +692,94 @@ test('a high finish keeps dart 3 for 1 s, then asks for the thrower camera', () 
     flushHighFinishHoldForTest()
     assert.deepEqual(cuts, [1])
     onHighFinishCam(null)
+  })
+})
+
+// Pictures a visit without a camera brings along: the hosted build hands them in.
+const PICS = {
+  covers: (o: any) => !!o && o.no_camera === true,
+  svg: (o: any, pos: number) => `<svg data-pos="${pos}" data-darts="${o.open_visit.darts.length}"/>`,
+}
+const noCam = (...darts: unknown[]) => ({ ...opp(...darts), no_camera: true })
+const svgOf = (el: (id: string) => FakeEl) => String(el('dart-crop-svg').innerHTML)
+
+test('a visit without a camera shows the picture it brings along', () => {
+  withDom(({ el }) => {
+    initCropStrip('board-me', { visitPictures: PICS })
+    syncCropStrip(noCam(D('T20')))
+    assert.equal(el('dart-crops').hidden, false)
+    assert.equal(svgOf(el), '<svg data-pos="0" data-darts="1"/>')
+    assert.equal(el('dart-crop-img').src, null)
+    assert.equal(el('dart-crop-svg').hidden, false)
+  })
+})
+
+test('its three pictures and the whole board work like photos: 1 · 2 · 3 · All, tap to the board, clear on the pull', () => {
+  withDom(({ el }) => {
+    initCropStrip('board-me', { visitPictures: PICS })
+    syncCropStrip(noCam(D('T20', 1), D('T20', 2), D('S5', 3)), { checkout: false })
+    assert.equal(el('dart-crops').hidden, false)
+    assert.deepEqual([0, 1, 2, 3].map(k => pillText(el, k)), ['1', '2', '3', 'All'])
+    assert.equal(pillOn(el, 2), true, 'opens on dart 3')
+    assert.match(svgOf(el), /data-pos="2"/)
+    flushVisitViewerHoldForTest()
+    assert.equal(pillOn(el, 3), true, 'after 1 s: All')
+    assert.match(svgOf(el), /data-pos="3"/)
+    el('dart-crops').onclick!()
+    assert.equal(el('dart-crops').hidden, true, 'a tap shows the board')
+    el('dart-view-photo').onclick!()
+    assert.equal(el('dart-crops').hidden, false)
+    syncCropStrip(idle(true))
+    assert.equal(el('dart-crops').hidden, true, 'the pull clears the cover')
+  })
+})
+
+test('the same drawn picture is written once, however often the page polls', () => {
+  withDom(({ el }) => {
+    initCropStrip('board-me', { visitPictures: PICS })
+    // A browser gives innerHTML back rewritten (`<a/>` becomes `<a></a>`), so comparing with
+    // it never matches: count the writes instead.
+    let writes = 0, html = ''
+    Object.defineProperty(el('dart-crop-svg'), 'innerHTML', {
+      get: () => html.replace('/>', '></svg>'), set: (v: string) => { html = v; if (v) writes++ },
+    })
+    for (let i = 0; i < 5; i++) syncCropStrip(noCam(D('T20')))
+    assert.equal(writes, 1)
+    syncCropStrip(noCam(D('T20'), D('T19')))
+    assert.equal(writes, 2, 'a new dart draws again')
+    syncCropStrip(idle(true))
+    syncCropStrip(noCam(D('T20')))
+    assert.equal(writes, 3, 'and so does the next visit')
+  })
+})
+
+test('an opponent with a camera and no photo yet shows no cover', () => {
+  withDom(({ el }) => {
+    initCropStrip('board-me', { visitPictures: PICS })
+    syncCropStrip(opp(D('T20')))
+    assert.equal(el('dart-crops').hidden, true)
+    assert.equal(svgOf(el), '')
+  })
+})
+
+test('the board\'s own page has no such pictures and shows no cover', () => {
+  withDom(({ el }) => {
+    syncCropStrip(noCam(D('T20')))
+    assert.equal(el('dart-crops').hidden, true, 'strip never started')
+    resetCropStripForTest()
+    initCropStrip('board-me')
+    syncCropStrip(noCam(D('T20')))
+    assert.equal(el('dart-crops').hidden, true, 'started without pictures handed in')
+    assert.equal(svgOf(el), '')
+  })
+})
+
+test('a real photo always wins over a drawn picture', () => {
+  withDom(({ el }) => {
+    initCropStrip('board-me', { visitPictures: PICS })
+    syncCropStrip(noCam(D('T20')))
+    offerCrop(crop(0), BYTES)
+    assert.equal(el('dart-crop-img').src, 'blob:0')
+    assert.equal(el('dart-crop-svg').hidden, true)
   })
 })

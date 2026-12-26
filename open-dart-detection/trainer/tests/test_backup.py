@@ -14,6 +14,12 @@ from trainer.roster import Roster
 from trainer.stats.store import StatsStore
 
 
+def _read(tar, member) -> bytes:
+    f = tar.extractfile(member)
+    assert f is not None, "%s is not a file" % member
+    return f.read()
+
+
 def _throw(stats, run_id, score="T20"):
     stats.add_throw(run_id, 0, 0, 1.0, score, 20, "triple", 0.0, 0.0, None,
                     "manual", False, False, {})
@@ -510,7 +516,7 @@ def test_a_malformed_highscores_or_groups_file_refuses_the_whole_import(tmp_path
         info = backup.export_archive(str(out), str(dest))
         bad = dest / "trainer-backup-20990101-000000.tar"
         with tarfile.open(dest / info["name"], "r:") as src:
-            members = [(m.name, src.extractfile(m).read()) for m in src.getmembers()]
+            members = [(m.name, _read(src, m)) for m in src.getmembers()]
         _tar(bad, members + [(name, body)])
         store.new_game("B", "501", {}, "bea", "rig", 2.0)
         with pytest.raises(BackupError):
@@ -829,7 +835,7 @@ def test_a_damaged_key_refuses_the_whole_import(tmp_path, member, body, why):
         store.new_game("A", "501", {}, "ada", "seat-n2", 1.0)
         info = backup.export_archive(str(out), str(dest))
         with tarfile.open(dest / info["name"]) as tar:
-            db = tar.extractfile("stats.db").read()
+            db = _read(tar, "stats.db")
         bad = dest / "trainer-backup-20200101-000000-keys.tar"
         _tar(bad, [("stats.db", db), (member, body),
                    ("manifest.json", json.dumps({"rig_id": "seat-n2", "keys": "plain"}))])
@@ -1285,3 +1291,16 @@ def test_a_manifest_without_a_trigger_stays_daily(tmp_path):
         assert not old.exists()
     finally:
         store.close()
+
+
+def test_a_backup_is_not_restored_into_a_running_calibration(tmp_path, mk_app):
+    dest = tmp_path / "backups"
+    dest.mkdir()
+    app = mk_app()
+    client = TestClient(app)
+    assert client.post("/backup", json={"dir": str(dest), "daily": False}).status_code == 200
+    name = client.post("/backup/export").json()["name"]
+    with app.state.ctx.calibration_lock:
+        r = client.post("/backup/import", json={"name": name})
+    assert r.status_code == 409 and "calibration is running" in r.json()["detail"]
+    assert client.post("/backup/import", json={"name": name}).status_code == 200

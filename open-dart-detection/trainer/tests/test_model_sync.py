@@ -26,6 +26,10 @@ class FakeResp:
     def json(self):
         return self._payload
 
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(str(self.status_code))
+
 
 def _httpx(monkeypatch, fake_get):
     """_check() does `import httpx` inside the function, so patch the MODULE, not an attribute."""
@@ -202,13 +206,9 @@ def registry(tmp_path, monkeypatch):
         if url.endswith("/v1/models/latest"):
             return FakeResp(payload={"version": "20260719.1619", "stable": True, "sha256": _SHA})
         if url.endswith("/v1/models/20260724.swapuni-s7"):
-            r = FakeResp(payload={"version": "20260724.swapuni-s7", "stable": False, "sha256": _SHA})
-            r.raise_for_status = lambda: None
-            return r
+            return FakeResp(payload={"version": "20260724.swapuni-s7", "stable": False, "sha256": _SHA})
         if url.endswith("/v1/models/nope"):
-            r = FakeResp(payload={})
-            r.raise_for_status = lambda: (_ for _ in ()).throw(RuntimeError("404"))
-            return r
+            return FakeResp(payload={}, status_code=404)
         return FakeResp(content=b"ONNXBYTES")
 
     _httpx(monkeypatch, fake_get)
@@ -441,3 +441,27 @@ def test_a_fault_that_is_not_the_models_blames_no_model(tmp_path):
 def test_a_model_that_loads_is_the_one_that_serves(tmp_path):
     good, bad = _packaged(tmp_path)
     assert ms.load_model(lambda path: "SRC", bad, good) == ("SRC", bad)
+
+
+def test_a_stop_between_the_model_and_its_version_leaves_no_wrong_version(sync, monkeypatch):
+    """The new file with the old version beside it would stamp every throw wrong. Without one, the next
+    check fetches it again."""
+    model, _ = sync
+    s = ms.ModelSync("http://central", "tok", str(model), on_ready=lambda *a: None,
+                     make_source=lambda p: "SRC", interval_s=999)
+    model.parent.mkdir()
+    model.write_bytes(b"older")
+    s.version_path.write_text("20260101-1")
+    real = ms.os.replace
+
+    def then_the_power_goes(a, b):
+        real(a, b)
+        if str(b) == str(model):
+            raise KeyboardInterrupt
+    monkeypatch.setattr(ms.os, "replace", then_the_power_goes)
+    with pytest.raises(KeyboardInterrupt):
+        s._check()
+    assert model.read_bytes() == _ONNX and s.current_version() == "unknown"
+    monkeypatch.setattr(ms.os, "replace", real)
+    s._check()
+    assert s.current_version() == "20260714.1828"

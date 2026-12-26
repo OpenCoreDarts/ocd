@@ -184,6 +184,7 @@ async function startRelayThenBoot(): Promise<void> {
     connect: relayProvider.connect,
     matchId: matchId(),
     connId: relayProvider.connIdFromStorage(localStorage),
+    visitPictures: relayProvider.visitPictures,
     onTick: () => kickPoll(),
     onRecovered: () => { if (!hubEnded) hideRelayError() },
     onSeated: (slot) => { mySlot = slot },

@@ -1,5 +1,6 @@
 """Lifted visit-lifecycle helpers."""
 from types import SimpleNamespace
+from typing import Any
 
 
 def test_module_is_importable():
@@ -45,7 +46,7 @@ def test_begin_visit_does_not_advertise_a_new_rev_while_the_old_visit_is_counted
         seen.append(st.throw_in_visit)
 
     # A fake VisitHost: the slice of Pipeline begin_visit reads.
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st,
         ctx=SimpleNamespace(touch=touch, capture_fn=lambda: {}, monitor=None,
                             elog=lambda *_a, **_k: None, tournaments=None, match_port=None),

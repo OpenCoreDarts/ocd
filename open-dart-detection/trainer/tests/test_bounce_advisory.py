@@ -118,7 +118,7 @@ class _Mon(MonitorBase):
         return ev
     def pop_flight(self): return None
     def fps(self): return {0: 30.0, 1: 30.0, 2: 30.0}
-    def suppress(self, s): pass
+    def suppress(self, seconds): pass
     def snapshot(self): return _blank()
     def signals(self, emitted): return {}
     def states(self): return []

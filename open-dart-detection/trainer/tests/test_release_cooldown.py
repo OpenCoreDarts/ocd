@@ -5,6 +5,7 @@ an ignore (inc=0, peak 207) minted last_trigger; dart 3 (peak 683, +0.24 s)
 died inside that window. Detect now found S20.
 """
 from __future__ import annotations
+from typing import Any
 
 from trainer.monitor_port import MonitorBase
 
@@ -153,7 +154,7 @@ class _Sub(NullCentral):
 
 class _Model:
     source = "model"
-    _DEFAULT = object()
+    _DEFAULT: Any = object()
 
     def __init__(self, contact=_DEFAULT):
         self.contact = {"x": 0.0, "y": 50.0} if contact is self._DEFAULT else contact
@@ -193,7 +194,7 @@ class _SpyMon(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s): pass
+    def suppress(self, seconds): pass
     def reset_peak(self): pass
     def reset_states(self): pass
     def pop_flight(self): return None

@@ -4,7 +4,7 @@ Local batch-review `held` wins (those are correctable). When that's empty the
 hub journal's standing visit is the computer / opponent throws — same three
 fields, display-only.
 */
-import type { HeldDart, OpenVisit } from './types.ts'
+import type { HeldDart, OpenVisit, SavedDart } from './types.ts'
 
 /** What a slot shows: a held dart, or a display-only dart synthesised from the hub's
  *  open visit (score only is guaranteed).*/
@@ -72,6 +72,16 @@ export function withCountedPrefix(v: SlotView, held: SlotDart[]): SlotDart[] {
   if (countedLead(held)) return held
   const pre = countedPrefix(v)
   return pre.length && held.length ? [...pre, ...held] : held
+}
+
+/** The darts already saved in this visit, on a board that counts each one at once. They carry
+ *  `counted` like every dart a slot only shows; `saved` keeps the word off the slot, where it
+ *  would stand on all three.*/
+export function savedForSlots(v: { saved?: SavedDart[] } | null | undefined): SlotDart[] {
+  return ((v && v.saved) || []).map((d) => ({
+    ...d, source: d.source || 'manual', proposed_mm: d.confirmed_mm, confidence: 1,
+    counted: true, saved: true,
+  }))
 }
 
 /** Darts standing in THIS visit as the board counts them (THROW n / visit full).*/

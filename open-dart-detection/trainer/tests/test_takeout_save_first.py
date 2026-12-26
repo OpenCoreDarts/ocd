@@ -26,8 +26,8 @@ class _RecordingSub(NullCentral):
     def __init__(self):
         self.throws = []            # (meta, throw_dir)
 
-    def submit_throw(self, meta, td):
-        self.throws.append((dict(meta), str(td)))
+    def submit_throw(self, meta, throw_dir):
+        self.throws.append((dict(meta), str(throw_dir)))
 
     def post_highscore(self, *a, **k): pass
     def post_elo(self, *a, **k): pass

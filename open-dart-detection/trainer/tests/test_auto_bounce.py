@@ -1,4 +1,6 @@
 """Auto bounce-out: armed 0.7.17."""
+from typing import Any
+
 from trainer.monitor_port import MonitorBase
 import trainer.params as params
 
@@ -49,7 +51,7 @@ def test_celebrate_revert_does_not_auto_bounce(tmp_path, monkeypatch):
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0, 1: 30.0, 2: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
         def reset_peak(self): pass
         def reset_states(self): pass
@@ -110,7 +112,7 @@ def _bouncing_board(tmp_path, monkeypatch):
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0, 1: 30.0, 2: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
         def reset_peak(self): pass
         def reset_states(self): pass
@@ -164,7 +166,7 @@ def test_a_bounce_keeps_the_board_it_read_and_the_next_dart_diffs_against_it():
     after_bounce = {0: "board after the bounce, dart 1 still in"}
     st = SimpleNamespace(held=[{"frames": after_dart1}], takeout_snapshot=None,
                          pending_out_of_turn=[], visit_frames=[], ref_frames={0: "empty"})
-    pipe = SimpleNamespace(st=st, ctx=SimpleNamespace(touch=lambda: None, elog=lambda *a, **k: None),
+    pipe: Any = SimpleNamespace(st=st, ctx=SimpleNamespace(touch=lambda: None, elog=lambda *a, **k: None),
                            pub=lambda *a, **k: None, frozen_visit_cap=lambda: 3, game_view=lambda: {})
     _hold_auto_bounce(pipe, 400, {}, "bounce", frames=after_bounce)
     assert st.held[-1]["frames"] is after_bounce and st.held[-1]["bounce"] is True

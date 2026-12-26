@@ -132,7 +132,7 @@ def test_the_uploader_sends_a_burst_cameras_picture_and_never_drops_a_camera(tmp
     files = {name: (data, mime) for _f, (name, data, mime) in _read_throw_files(str(tmp_path))}
     assert sorted(files) == ["cam0.median", "cam1.median", "cam2.median"]
     sent = cv2.imdecode(np.frombuffer(files["cam0.median"][0], np.uint8), cv2.IMREAD_COLOR)
-    assert np.array_equal(sent, _median(js)) and files["cam0.median"][1] == "image/png"
+    assert sent is not None and np.array_equal(sent, _median(js)) and files["cam0.median"][1] == "image/png"
     assert files["cam2.median"][1] == "image/webp"
 
 

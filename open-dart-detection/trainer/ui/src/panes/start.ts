@@ -35,6 +35,7 @@ import { noteClock, paintClockLine } from '../lib/clock_line'
 import { homeModel, type RecentResponse } from '../lib/home_model'
 import { activeSession, endSession, homeSessionView, loadSession, nextBlock, saveSession, sessionOffered, startSession, touch } from '../lib/practice_session'
 import { renderHome } from './home'
+import { setCalibratedHook } from './calibrate'
 import { forgetTournamentMatch, resumeTournamentMatch } from './tournaments'
 import { getView, hideHomes, onViewShown, showHome, type OcdView } from '../app/views'
 import { refreshPlay } from './play'
@@ -382,7 +383,9 @@ export async function boot(){
   const g=await req<{ modes?: string[] }>('/games');
   const modes=(g && Array.isArray(g.modes) && g.modes.length) ? g.modes : ['count_up'];
   st.GAMES_LIST=modes;
-  _calibrated=!!(bootStatus && bootStatus.calibration && bootStatus.calibration.id);
+  // A board started to be played by tapping needs no calibration.
+  _calibrated=!!(bootStatus && ((bootStatus.calibration && bootStatus.calibration.id) || bootStatus.auto===false));
+  setCalibratedHook(()=>{ _calibrated=true; if($('start').style.display!=='none') paintHome(); });
   // Only while the home is on screen: startGame refreshes the chip too, and a /home/recent at
   // the moment a game starts is wasted work on the Pi — showStartPicker refreshes on the way back.
   setPlayerChangeHook(()=>{ if($('start').style.display!=='none') void refreshHome() });

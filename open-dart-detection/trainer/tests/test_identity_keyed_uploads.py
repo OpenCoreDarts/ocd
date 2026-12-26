@@ -8,6 +8,7 @@ import pytest
 from trainer.central_client import NullCentral, Submitter
 from trainer.identity import AVAILABLE, central_key, generate, save
 from trainer.outbox import Outbox
+from trainer.tests._http import refused
 
 pytestmark = pytest.mark.skipif(not AVAILABLE, reason="crypto libraries not installed")
 
@@ -20,9 +21,7 @@ class _Client:
 
     def _maybe_fail(self, what):
         if what in self.fail:
-            e = RuntimeError("central refused")
-            e.response = type("R", (), {"status_code": self.fail[what]})()
-            raise e
+            raise refused(self.fail[what])
 
     def get_identity_challenge(self):
         return "ab" * 32
@@ -215,6 +214,7 @@ def test_the_context_tells_the_uploader_who_holds_a_key(tmp_path):
     s = Submitter(_Client(), Outbox(str(tmp_path)), auto_flush=False)
     c, _, _ = _board(tmp_path, s)
     npub = c.post("/identity/new", json={"player": "Ann"}).json()["npub"]
+    assert s.identity_of is not None
     assert s.identity_of("ann") == npub and s.identity_of(" ANN ") == npub
     assert s.identity_of("Guest") == ""
 

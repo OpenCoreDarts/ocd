@@ -124,18 +124,30 @@ def test_a_plugin_match_without_its_own_board_shows_none(mk_client):
     assert cl.get("/status").json()["chalk"] is not None
 
 
+class _ChalkPort(_Port):
+    """A match plugin that keeps a chalk board of its own."""
+    board: dict | None = None
+
+    def __init__(self, live=True):
+        super().__init__(live)
+        self.asked = []
+
+    def chalk(self, run_id):
+        self.asked.append(run_id)
+        return self.board
+
+
 def test_a_plugin_answers_for_its_own_run_and_leaves_the_rest_local(mk_client):
     cl = mk_client(batch_review=True)
     _solo_with_a_visit(cl)
     board = {"leg": 1, "cols": [{"name": "A", "start": 501, "n": 0, "rows": []},
                                 {"name": "B", "start": 501, "n": 1, "rows": [[60, 441, 0]]}]}
-    port = _Port(live=True)
-    asked = []
-    port.chalk = lambda run_id: (asked.append(run_id), board)[1]
+    port = _ChalkPort(live=True)
+    port.board = board
     cl.app.state.ctx.match_port = port
     assert cl.get("/status").json()["chalk"] == board
-    assert asked and asked[-1] == cl.app.state.ctx.st.run_id
-    port.chalk = lambda run_id: {}               # mine, nothing to show
+    assert port.asked and port.asked[-1] == cl.app.state.ctx.st.run_id
+    port.board = {}                              # mine, nothing to show
     assert cl.get("/status").json()["chalk"] is None
-    port.chalk = lambda run_id: None             # not my run
+    port.board = None                            # not my run
     assert [r[:3] for r in cl.get("/status").json()["chalk"]["cols"][0]["rows"]] == [[60, 441, 0]]

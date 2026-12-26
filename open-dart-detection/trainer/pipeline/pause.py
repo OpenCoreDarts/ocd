@@ -130,6 +130,7 @@ def pause(pipe) -> str | None:
     st.takeout_recheck = None
     st.recheck_dart = None
     st.pull_window_shadow = None
+    st.pull_window_second = None
     st.idle_ref = None
     st.light_jump = None
     st.pause_ref = None

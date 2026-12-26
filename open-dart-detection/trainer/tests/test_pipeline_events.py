@@ -4,12 +4,19 @@ These tests import the shipped module and drive the real functions with
 live session/game objects — they do not re-implement the payload or
 hard-code a frozen expected dict.
 """
+from typing import Any
+
 from trainer.monitor_port import MonitorBase
 from types import SimpleNamespace
 
 import pytest
 
 from trainer.colors import PALETTE, resolve as resolve_color
+
+
+def _host(**kw) -> Any:
+    """The slice of the pipeline that the stage under test reads."""
+    return SimpleNamespace(**kw)
 
 
 def test_pipeline_events_module_is_importable():
@@ -49,7 +56,7 @@ def test_pub_turn_fires_only_on_player_change():
         events.append((ev, data))
 
     st = SimpleNamespace(game=None, player="Ann", pull_started_ts=None)
-    host = SimpleNamespace(st=st, last_turn={"player": None}, pub=pub)
+    host: Any = SimpleNamespace(st=st, last_turn={"player": None}, pub=pub)
     pub_turn(host)
     pub_turn(host)
     assert [e[0] for e in events] == ["turn"]
@@ -64,7 +71,7 @@ def test_pub_turn_announce_false_only_baselines():
     events = []
     st = SimpleNamespace(game=None, player="Ann", pull_started_ts=None)
     last = {"player": None}
-    pub_turn(SimpleNamespace(st=st, last_turn=last, pub=lambda ev, **d: events.append(ev)),
+    pub_turn(_host(st=st, last_turn=last, pub=lambda ev, **d: events.append(ev)),
              announce=False)
     assert events == []
     assert last["player"] == "Ann"
@@ -76,7 +83,7 @@ def test_pub_turn_force_reannounces_same_player():
     events = []
     st = SimpleNamespace(game=None, player="Ann", pull_started_ts=None)
     last = {"player": "Ann"}
-    pub_turn(SimpleNamespace(st=st, last_turn=last, pub=lambda ev, **d: events.append(ev)),
+    pub_turn(_host(st=st, last_turn=last, pub=lambda ev, **d: events.append(ev)),
              force=True)
     assert events == ["turn"]
 
@@ -93,7 +100,7 @@ def test_pub_turn_prefers_display_current_over_current_player():
         is_over = False
 
     st = SimpleNamespace(game=Game(), player="fallback", pull_started_ts=None)
-    pub_turn(SimpleNamespace(st=st, last_turn={"player": None},
+    pub_turn(_host(st=st, last_turn={"player": None},
                              pub=lambda ev, **d: events.append(d["player"])))
     assert events == ["second"]
 
@@ -220,7 +227,7 @@ def test_game_view_exposes_run_id_plan_and_held_from_its_inputs():
         batch_review=True, submitter=Sub(), out_dir="/tmp", monitor=Mon(), has_auto=True,
     )
     # The Pipeline is the host in production; game_view reads only this slice of it.
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st, ctx=ctx, visit_plan=visit_plan, frozen_visit_cap=visit_cap,
         speculation_stats={"runs": 3}, takeout_stats={"n": 1},
         orientation_unconfirmed=lambda: [2],

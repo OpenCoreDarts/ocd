@@ -2049,6 +2049,7 @@ function initBoardInput() {
 	}
 	bd.svg.addEventListener("pointerdown", (ev) => {
 		ev.preventDefault();
+		if (_hk$1 && _hk$1.onUserBoardTouch) _hk$1.onUserBoardTouch();
 		bd._drag = {
 			x0: ev.clientX,
 			y0: ev.clientY,
@@ -4604,6 +4605,19 @@ function withCountedPrefix(v, held) {
 	const pre = countedPrefix(v);
 	return pre.length && held.length ? [...pre, ...held] : held;
 }
+                                                                                              
+                                                                                             
+                              
+function savedForSlots(v) {
+	return (v && v.saved || []).map((d) => ({
+		...d,
+		source: d.source || "manual",
+		proposed_mm: d.confirmed_mm,
+		confidence: 1,
+		counted: true,
+		saved: true
+	}));
+}
                                                                                    
 function visitDartCount(v) {
 	return (v && v.held || []).length + countedPrefix(v).length;
@@ -4976,7 +4990,7 @@ function throwerColor(v, hub) {
 	const s = seat$1(stateOf(v).display_current, seatCount(v, hub));
 	if (s === null) return "";
 	const c = colors[s];
-	return typeof c === "string" && SEAT_HEX.test(c) ? c : "";
+	return typeof c === "string" && SEAT_HEX$1.test(c) ? c : "";
 }
                                                                                  
 function withHandover(o, who, detail) {
@@ -4987,7 +5001,7 @@ function withHandover(o, who, detail) {
                                                                                
 function applyTurnColor(cell, t) {
 	if (!cell) return;
-	const hex = t.color && SEAT_HEX.test(t.color) ? t.color : "";
+	const hex = t.color && SEAT_HEX$1.test(t.color) ? t.color : "";
 	if ((cell.getAttribute ? cell.getAttribute("data-turn-color") || "" : "") === hex) return;
 	if (hex) cell.setAttribute("data-turn-color", hex);
 	else cell.removeAttribute("data-turn-color");
@@ -5558,7 +5572,7 @@ function bullAwaitsMyPull(v) {
 	const bull = b;
 	return bull.mine_in === true && bull.mine_pulled !== true;
 }
-var NONE$1, SEAT_HEX, hubFacts, lastHubUrl;
+var NONE$1, SEAT_HEX$1, hubFacts, lastHubUrl;
 var init_turn_view = __esmMin((() => {
 	init_visit_slots();
 	init_bull_screen$1();
@@ -5569,7 +5583,7 @@ var init_turn_view = __esmMin((() => {
 		lock: false,
 		msg: null
 	};
-	SEAT_HEX = /^#[0-9a-fA-F]{6}$/;
+	SEAT_HEX$1 = /^#[0-9a-fA-F]{6}$/;
 	hubFacts = null;
 	lastHubUrl = "";
 }));
@@ -5821,6 +5835,165 @@ var init_online = __esmMin((() => {
 		const root = typeof document !== "undefined" ? document.getElementById("match-ui-root") : null;
 		if (root) paintYourWay(root);
 	});
+}));
+            
+                                      
+function finiteMm(d) {
+	if (!d) return null;
+	const mm = d.confirmed_mm;
+	const x = mm && typeof mm.x === "number" ? mm.x : d.x;
+	const y = mm && typeof mm.y === "number" ? mm.y : d.y;
+	if (typeof x !== "number" || typeof y !== "number") return null;
+	if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+	return {
+		x,
+		y
+	};
+}
+                                                                                                             
+                                    
+function minWireDistMm(x, y, geom) {
+	const r = Math.hypot(x, y);
+	const rings = [
+		geom.inner_bull_mm,
+		geom.outer_bull_mm,
+		geom.triple_inner_mm,
+		geom.triple_outer_mm,
+		geom.double_inner_mm,
+		geom.double_outer_mm
+	];
+	let dist = Math.min(...rings.map((wire) => Math.abs(r - wire)));
+	if (r > geom.outer_bull_mm && r <= geom.double_outer_mm) for (let i = 0; i < 20; i++) {
+		const ang = (81 - 18 * i) * Math.PI / 180;
+		dist = Math.min(dist, Math.abs(x * Math.sin(ang) - y * Math.cos(ang)));
+	}
+	return dist;
+}
+                                                              
+function isDramaticOpponentDart(dart, geom) {
+	if (!dart) return false;
+	const ring = dart.ring;
+	if (ring === "double" || ring === "triple" || ring === "bull") return true;
+	const mm = finiteMm(dart);
+	if (!mm || !geom) return false;
+	return minWireDistMm(mm.x, mm.y, geom) <= 3;
+}
+                                                                                        
+function oppSeatColor(colors, seat, fallback) {
+	if (!Array.isArray(colors)) return fallback;
+	const i = typeof seat === "number" ? seat : Number(seat);
+	if (!Number.isInteger(i) || i < 0 || i >= colors.length) return fallback;
+	const c = colors[i];
+	return typeof c === "string" && SEAT_HEX.test(c) ? c : fallback;
+}
+function createOppArrivals(opts = {}) {
+	const now = opts.now ?? (() => Date.now());
+	const rippleMs = opts.rippleMs ?? 400;
+	let key = "";
+	let seen = [];
+	let last = null;
+	const reset = () => {
+		key = "";
+		seen = [];
+		last = null;
+	};
+	return {
+		reset,
+		                                                                            
+		note(visitKey, darts) {
+			const list = darts || [];
+			if (!visitKey || !list.length) {
+				reset();
+				return null;
+			}
+			if (visitKey !== key) {
+				key = visitKey;
+				seen = [];
+				last = null;
+			}
+			if (list.length < seen.length) seen = seen.slice(0, list.length);
+			let arrived = null;
+			for (let i = 0; i < list.length; i++) {
+				const mm = finiteMm(list[i]);
+				if (!mm) continue;
+				if (seen[i]) continue;
+				seen[i] = true;
+				arrived = {
+					index: i,
+					x: mm.x,
+					y: mm.y
+				};
+			}
+			if (arrived) last = {
+				...arrived,
+				t0: now()
+			};
+			return arrived;
+		},
+		                                                                                              
+		ripple() {
+			if (!last) return null;
+			const ageMs = now() - last.t0;
+			if (ageMs >= rippleMs) {
+				last = null;
+				return null;
+			}
+			return {
+				index: last.index,
+				x: last.x,
+				y: last.y,
+				ageMs
+			};
+		}
+	};
+}
+function createOppZoom(sched, holdMs = OPP_ZOOM_HOLD_MS) {
+	let timer = null;
+	let holding = false;
+	let userTouched = false;
+	const clearHold = () => {
+		if (timer != null) {
+			sched.clearTimeout(timer);
+			timer = null;
+		}
+		holding = false;
+	};
+	return {
+		holding: () => holding,
+		                                                                                                 
+		cancel() {
+			userTouched = true;
+			clearHold();
+		},
+		                                                                                 
+		reset() {
+			const was = holding;
+			userTouched = false;
+			clearHold();
+			if (was) sched.zoomReset();
+		},
+		onArrival(arrival, dramatic, guards) {
+			if (!arrival) return;
+			const was = holding;
+			if (was) clearHold();
+			if (userTouched || guards.localVisit || guards.crosshair || guards.coverVisible || !dramatic) {
+				if (was) sched.zoomReset();
+				return;
+			}
+			sched.zoomToDart(arrival.x, arrival.y);
+			holding = true;
+			timer = sched.setTimeout(() => {
+				timer = null;
+				holding = false;
+				sched.zoomReset();
+			}, holdMs);
+		}
+	};
+}
+var OPP_ZOOM_HOLD_MS, SEAT_HEX;
+var init_opp_pin_fx = __esmMin((() => {
+	OPP_ZOOM_HOLD_MS = 1200;
+	SEAT_HEX = /^#[0-9a-fA-F]{6}$/;
 }));
             
                                
@@ -6282,7 +6455,49 @@ function closePreviousVisit() {
 }
 function liveViewerOpen() {
 	const tiles = strip ? strip.tiles() : null;
-	return !!tiles && tiles.length >= 3 && tiles.every((x) => x.score !== null) && !!warpUrl && warpAfter >= 3;
+	if (!tiles || tiles.length < 3 || !tiles.every((x) => x.score !== null)) return false;
+	if (drawnVisit()) return true;
+	return !!warpUrl && warpAfter >= 3;
+}
+                                                                    
+function drawnVisit() {
+	return !!visitPictures && visitPictures.covers(lastOnline);
+}
+                                                                                               
+                                      
+function drawnFor(at, tiles) {
+	const t = at < tiles.length ? tiles[at] : null;
+	if (!visitPictures || !lastOnline || t && t.url) return "";
+	return visitPictures.svg(lastOnline, at);
+}
+function showDrawn(svg) {
+	if (typeof document === "undefined") return;
+	const img = document.getElementById("dart-crop-img");
+	const box = document.getElementById("dart-crop-svg");
+	if (img) {
+		img.hidden = true;
+		img.onload = null;
+		img.removeAttribute("src");
+		shown$3 = null;
+	}
+	if (box) {
+		box.hidden = false;
+		if (drawnShown !== svg) {
+			drawnShown = svg;
+			box.innerHTML = svg;
+		}
+	}
+}
+function showPhotoEl() {
+	if (typeof document === "undefined") return;
+	const img = document.getElementById("dart-crop-img");
+	const box = document.getElementById("dart-crop-svg");
+	if (img) img.hidden = false;
+	if (box) {
+		box.hidden = true;
+		if (drawnShown) box.innerHTML = "";
+	}
+	drawnShown = "";
 }
 function bullOpen() {
 	if (typeof document === "undefined") return false;
@@ -6369,7 +6584,9 @@ function paintCover() {
 	});
 	const i = tiles ? tiles.length - 1 : -1;
 	const last = i >= 0 ? tiles[i] : null;
-	const photo = !!tiles && tiles.length >= 3 && tiles.every((x) => x.score !== null) && !!warpUrl && warpAfter >= 3 ? { url: warpUrl } : null;
+	const full = !!tiles && tiles.length >= 3 && tiles.every((x) => x.score !== null);
+	const drawnFull = full && drawnVisit();
+	const photo = full && !!warpUrl && warpAfter >= 3 || drawnFull ? { url: warpUrl || `drawn:${lastOnline?.open_visit?.seat ?? ""}` } : null;
 	showSwitch(!!photo);
 	if (photo) {
 		if (posFor !== photo.url) {
@@ -6391,14 +6608,27 @@ function paintCover() {
 		} else finishHold.cancel();
 		if (view$2 === "photo") {
 			const t = pos < 3 ? tiles[pos] : null;
-			const url = pos < 3 ? t && t.url || null : photo.url;
-			if (img && shown$3 !== url) {
-				shown$3 = url;
-				img.onload = null;
-				if (url) img.src = url;
-				else img.removeAttribute("src");
+			const url = pos < 3 ? t && t.url || null : warpUrl || null;
+			if (url) {
+				showPhotoEl();
+				if (img && shown$3 !== url) {
+					shown$3 = url;
+					img.onload = null;
+					img.src = url;
+				}
+				if (cap) cap.textContent = "";
+			} else if (drawnVisit()) {
+				showDrawn(drawnFor(pos, tiles));
+				if (cap) cap.textContent = "";
+			} else {
+				showPhotoEl();
+				if (img && shown$3 !== url) {
+					shown$3 = url;
+					img.onload = null;
+					img.removeAttribute("src");
+				}
+				if (cap) cap.textContent = pos < 3 && !url ? "No picture for this dart" : "";
 			}
-			if (cap) cap.textContent = pos < 3 && !url ? "No picture for this dart" : "";
 			showViewer();
 			setHint("");
 			if (cover) {
@@ -6433,20 +6663,30 @@ function paintCover() {
 	view$2 = "photo";
 	setHint("Opponent's last dart · tap to see the board");
 	const url = last ? last.url : null;
-	if (img && shown$3 !== url) {
-		shown$3 = url;
-		if (url) {
+	if (url) {
+		showPhotoEl();
+		if (img && shown$3 !== url) {
+			shown$3 = url;
 			img.onload = () => {
 				painted(i, url);
 			};
 			img.src = url;
-		} else {
+		}
+		if (cap) cap.textContent = last && last.score !== null ? tileLabel(last) : "";
+	} else if (drawnVisit() && last && tiles) {
+		showDrawn(drawnFor(i, tiles));
+		if (cap) cap.textContent = "";
+	} else {
+		showPhotoEl();
+		if (img && shown$3 !== url) {
+			shown$3 = url;
 			img.onload = null;
 			img.removeAttribute("src");
 		}
+		if (cap) cap.textContent = "";
 	}
-	if (cap) cap.textContent = url && last && last.score !== null ? tileLabel(last) : "";
-	const on = !!url && url !== dismissed$1;
+	const drawnKey = drawnVisit() && last && tiles ? `drawn:${i}:${tiles.length}` : null;
+	const on = !!url && url !== dismissed$1 || !!drawnKey && drawnKey !== dismissed$1;
 	if (cover) {
 		if (on) {
 			cover.classList.remove("hidden");
@@ -6456,7 +6696,7 @@ function paintCover() {
 			cover.classList.remove("flex");
 		}
 		cover.onclick = on ? () => {
-			dismissed$1 = url;
+			dismissed$1 = url || drawnKey;
 			paint$6();
 		} : null;
 	}
@@ -6618,7 +6858,7 @@ function armHighFinishHold() {
 		if (highFinishCam) highFinishCam(throwerSeatHint);
 	});
 }
-var SPANS_KEPT, strip, now$2, perf, lastOnline, shown$3, dismissed$1, warpUrl, warpAfter, view$2, pos, posFor, atDoubleHint, checkoutHint, userPinned, visitTotalHint, opponentAvgHint, throwerSeatHint, finishHoldDone, defaultSched$1, hold$1, finishHold, prevWarp, lastLiveTiles, reviewing, reviewPos, myDartCount, highFinishCam, metas, captionAt, tickSpan, tickAt, awaitingScore, spans, painted_;
+var SPANS_KEPT, strip, now$2, perf, visitPictures, lastOnline, shown$3, dismissed$1, warpUrl, warpAfter, view$2, pos, posFor, atDoubleHint, checkoutHint, userPinned, visitTotalHint, opponentAvgHint, throwerSeatHint, finishHoldDone, defaultSched$1, hold$1, finishHold, prevWarp, lastLiveTiles, reviewing, reviewPos, myDartCount, highFinishCam, metas, captionAt, tickSpan, tickAt, awaitingScore, spans, painted_, drawnShown;
 var init_dart_crop_strip = __esmMin((() => {
 	init_dart_crops();
 	init_opp_cam$1();
@@ -6626,6 +6866,7 @@ var init_dart_crop_strip = __esmMin((() => {
 	strip = null;
 	now$2 = () => performance.now();
 	perf = false;
+	visitPictures = null;
 	shown$3 = null;
 	dismissed$1 = null;
 	warpUrl = null;
@@ -6661,6 +6902,7 @@ var init_dart_crop_strip = __esmMin((() => {
 	awaitingScore =                 new Map();
 	spans = [];
 	painted_ = null;
+	drawnShown = "";
 }));
             
                                 
@@ -7248,6 +7490,55 @@ var init_bounce_choice = __esmMin((() => {
 }));
             
                           
+function oppZoomHolding() {
+	return oppZoom.holding();
+}
+function cancelOppZoom() {
+	oppZoom.cancel();
+}
+function oppVisitKey(v) {
+	const o = v && v.online;
+	const ov = o && o.open_visit;
+	const state = v && v.state;
+	const leg = v && v.chalk && v.chalk.leg != null ? v.chalk.leg : state && state.leg != null ? state.leg : "";
+	return `${o && o.match_id || ""}:${ov && ov.seat != null ? ov.seat : ""}:${leg}`;
+}
+function boardCoverVisible() {
+	if (typeof document === "undefined") return false;
+	const crops = document.getElementById("dart-crops");
+	if (crops && !crops.classList.contains("hidden")) return true;
+	const cam = document.getElementById("opp-cam");
+	return !!(cam && !cam.classList.contains("hidden") && !cam.classList.contains("opp-warm"));
+}
+function oppPinFill() {
+	const v = st.VIEW;
+	const o = v && v.online;
+	const seat = o && o.open_visit ? o.open_visit.seat : null;
+	return oppSeatColor(o && o.player_colors, seat, themeColor("board-dart"));
+}
+                                                                                     
+function syncOppPinFx(held) {
+	const v = st.VIEW;
+	if (visitIsLocal(v)) {
+		oppZoom.reset();
+		lastOppArrival = null;
+		return;
+	}
+	if (!held || !held.length) {
+		oppZoom.reset();
+		lastOppArrival = null;
+		return;
+	}
+	if (boardCoverVisible() && oppZoom.holding()) oppZoom.reset();
+	const arrived = lastOppArrival;
+	lastOppArrival = null;
+	if (!arrived) return;
+	oppZoom.onArrival(arrived, isDramaticOpponentDart(held[arrived.index], st.G), {
+		localVisit: false,
+		crosshair: !!bd.XH,
+		coverVisible: boardCoverVisible()
+	});
+}
 function renderPreviousDarts() {
 	const g = $("prev-darts");
 	g.innerHTML = "";
@@ -7286,6 +7577,8 @@ function setCurrentDart(x, y) {
 }
 function clearDarts() {
 	if (bd.XH) cancelCrosshairEdit("clear");
+	oppArrivals.reset();
+	oppZoom.reset();
 	st.VISIT_DARTS = [];
 	$("prev-darts").innerHTML = "";
 	$("marker").style.display = "none";
@@ -7315,10 +7608,12 @@ function visitLine(held) {
 	return visitText(held.reduce((a, h) => a + segmentPoints(h.score), 0));
 }
 function selectDart(held, i) {
+	if (!st.BATCH) return;
 	if (bd._zoomOutT) {
 		clearTimeout(bd._zoomOutT);
 		bd._zoomOutT = null;
 	}
+	if (!visitIsLocal(st.VIEW)) cancelOppZoom();
 	const full = held, lead = countedLead(held);
 	if (i < lead) {
 		const h = held[i];
@@ -7438,7 +7733,7 @@ function renderSlots(held, plan, planKind = st.PLAN_KIND) {
 		const lowconf = h && h.source === "model" && !h.bounce && typeof h.confidence === "number" && h.confidence < st.LOWCONF;
 		let main = h ? fmtScore(h) : suggest ? fmtScore(suggest) : "–";
 		if (!h && !suggest && !bust && !dead && st.EMPTY_NOTE) main = st.EMPTY_NOTE.toUpperCase();
-		let note = bust ? "💥 BUST" : dead ? "dead" : lowconf ? "⚠" : counted ? "counted" : "";
+		let note = bust ? "💥 BUST" : dead ? "dead" : lowconf ? "⚠" : counted && !h.saved ? "counted" : "";
 		let noteCls = bust ? "text-danger-text" : lowconf ? "text-warn-text font-bold" : "text-accent-text/70";
 		if (isXhair() && st.CORR.confirm === "button" && on && bd.XH && bd.XH.idx === li && isPendingDirty(bd.XH)) {
 			main = "Confirm";
@@ -7569,6 +7864,26 @@ function renderHeld(held) {
 	g.innerHTML = "";
 	$("marker").style.display = "none";
 	const lead = countedLead(held);
+	const local = visitIsLocal(st.VIEW);
+	const oppFill = local ? null : oppPinFill();
+	if (local) {
+		oppArrivals.reset();
+		lastOppArrival = null;
+		oppVisitSeen = "";
+	} else if (!held.length) {
+		oppArrivals.reset();
+		lastOppArrival = null;
+		oppVisitSeen = "";
+		oppZoom.reset();
+	} else {
+		const key = oppVisitKey(st.VIEW);
+		if (key !== oppVisitSeen) {
+			oppVisitSeen = key;
+			oppZoom.reset();
+		}
+		const arrived = oppArrivals.note(key, held);
+		if (arrived) lastOppArrival = arrived;
+	}
 	held.forEach((h, i) => {
 		if (!h.confirmed_mm) return;
 		const x = h.confirmed_mm.x, y = h.confirmed_mm.y, on = i >= lead && i - lead === st.SEL;
@@ -7576,7 +7891,7 @@ function renderHeld(held) {
 		c.setAttribute("cx", String(x));
 		c.setAttribute("cy", String(-y));
 		c.setAttribute("r", on ? "2.2" : "1.6");
-		c.setAttribute("fill", on ? themeColor("board-dart-hot") : themeColor("board-dart"));
+		c.setAttribute("fill", on ? themeColor("board-dart-hot") : oppFill || themeColor("board-dart"));
 		c.setAttribute("stroke", "#fff");
 		c.setAttribute("stroke-width", "0.5");
 		c.style.cursor = "pointer";
@@ -7599,6 +7914,21 @@ function renderHeld(held) {
 		t.textContent = i + 1 + "·" + fmtScore(h);
 		g.appendChild(t);
 	});
+	if (!local) {
+		const rip = oppArrivals.ripple();
+		if (rip) {
+			const ring = document.createElementNS(NS, "circle");
+			ring.setAttribute("class", "opp-pin-ripple");
+			ring.setAttribute("cx", String(rip.x));
+			ring.setAttribute("cy", String(-rip.y));
+			ring.setAttribute("r", "2.2");
+			ring.setAttribute("fill", "none");
+			ring.setAttribute("stroke", oppFill || themeColor("board-dart"));
+			ring.setAttribute("stroke-width", "1.2");
+			if (rip.ageMs > 0) ring.style.animationDelay = -rip.ageMs + "ms";
+			g.appendChild(ring);
+		}
+	}
 }
 function renderReviewHint(held) {
 	const pend = isXhair() && bd.XH ? pendingMsgLine() : null;
@@ -7632,7 +7962,7 @@ function renderReviewHint(held) {
 	}
 	$("msg").textContent = said ?? (cuTxt || st.STATUS_LINE);
 }
-var CHOICE_KEYS, ROW_KEYS, _slotSig, SLOT_FS_MAX, SLOT_FS_MIN, SLOT_FIT_AT, _sizeEpoch, _watched, _lastFit, BOUNCE_LINE_HOLD_MS;
+var oppArrivals, oppZoom, lastOppArrival, oppVisitSeen, CHOICE_KEYS, ROW_KEYS, _slotSig, SLOT_FS_MAX, SLOT_FS_MIN, SLOT_FIT_AT, _sizeEpoch, _watched, _lastFit, BOUNCE_LINE_HOLD_MS;
 var init_visit = __esmMin((() => {
 	init_dom();
 	init_state();
@@ -7642,12 +7972,24 @@ var init_visit = __esmMin((() => {
 	init_prefs();
 	init_matchview();
 	init_visit_slots();
+	init_opp_pin_fx();
 	init_double_hit();
 	init_online_turn();
 	init_turn_view();
 	init_labels();
 	init_icons();
 	init_bounce_choice();
+	oppArrivals = createOppArrivals({ now: () => performance.now() });
+	oppZoom = createOppZoom({
+		zoomToDart,
+		zoomReset,
+		setTimeout: (fn, ms) => setTimeout(fn, ms),
+		clearTimeout: (id) => {
+			clearTimeout(id);
+		}
+	});
+	lastOppArrival = null;
+	oppVisitSeen = "";
 	CHOICE_KEYS = [
 		"bounce-hit",
 		"bounce-missed",
@@ -8105,7 +8447,87 @@ function calibPhase(rejected, orientationConfirmed) {
 	if (rejected) return "rejected";
 	return orientationConfirmed === true ? "done" : "confirm";
 }
-var init_calib_result = __esmMin((() => {}));
+                                                                                                                   
+                                                                                        
+function cameraTrouble(r, needed) {
+	const code = r.code || "";
+	let t = TROUBLE[code] || OTHER;
+	if (code === "wires" || code === "few_wires" || code === "interp") {
+		const n = r.wires === void 0 || r.wires === "" || code === "interp" ? NaN : Number(r.wires);
+		t = {
+			what: Number.isFinite(n) ? "only " + n + " of the 20 wires found" + (needed ? ", " + needed + " are needed" : "") : "too few wires found",
+			todo: WIRES
+		};
+	} else if (code.startsWith("ring_") || code === "no_ring_report") t = TROUBLE.rings;
+	const hint = code === "no_picture" ? "" : HINT[r.hint || ""];
+	return hint ? {
+		what: t.what,
+		todo: hint
+	} : t;
+}
+                                     
+function attemptLine(labels, cams) {
+	const left = cams.filter((c) => c.why || !c.ok);
+	const done = cams.length - left.length;
+	if (!done) return "No camera is done yet.";
+	return done + " of " + cams.length + " cameras " + (done === 1 ? "is" : "are") + " done. Still to do: " + left.map((c) => camLabel(labels, c.cam)).join(", ") + ".";
+}
+                                                                                                                  
+               
+function liveLine(name, r, retry = false) {
+	if (r.ok) return {
+		text: name + " fits ✓" + (retry ? " Close this and press Try again." : ""),
+		ok: true
+	};
+	if (!r.why && r.reproj) return {
+		text: name + ": " + r.reproj + " mm · " + (r.rings || ""),
+		ok: false
+	};
+	const t = cameraTrouble({
+		code: r.why || "no_board",
+		hint: r.hint || void 0,
+		wires: r.wires || void 0
+	});
+	return {
+		text: name + ": " + t.what + ". " + t.todo,
+		ok: false
+	};
+}
+var TROUBLE, OTHER, WIRES, HINT;
+var init_calib_result = __esmMin((() => {
+	TROUBLE = {
+		no_picture: {
+			what: "no picture",
+			todo: "Check this camera's cable at both ends, then try again."
+		},
+		no_board: {
+			what: "board not found",
+			todo: "Point it so the whole board is in the picture, from edge to edge, and switch the board light on."
+		},
+		no_double_ring: {
+			what: "outer ring not found",
+			todo: "The double ring has to be in the picture all the way round, and evenly lit."
+		},
+		reproj: {
+			what: "does not fit the board",
+			todo: "What it found does not look like a dartboard. Check that the whole board is in the picture, sharp and evenly lit."
+		},
+		rings: {
+			what: "the rings lie beside the wires",
+			todo: "Check that the camera sits tight and its picture is sharp, then try again."
+		}
+	};
+	OTHER = {
+		what: "could not be calibrated",
+		todo: "Check that the whole board is in the picture, sharp and evenly lit, then try again."
+	};
+	WIRES = "Turn the lens until the wires look sharp, light the board evenly and take away what hides a wire. The other cameras cannot fill them in.";
+	HINT = {
+		dark: "The picture is too dark: switch the board light on, or make it brighter.",
+		bright: "The picture is washed out: turn the light down, or keep lamps and windows from shining into the camera.",
+		blurred: "The picture is blurred: turn the lens until the wires look sharp."
+	};
+}));
             
                                   
                                                                                  
@@ -8212,14 +8634,32 @@ function joinNames(n) {
 	return n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n[n.length - 1] : n[0];
 }
                                                                                          
-                                                                                                 
-function camerasPane(cf, feeds, now) {
+                                                                                               
+                                                                                              
+function camerasPane(cf, feeds, now, watching = true) {
 	const labels = camLabelsFrom({ calibration: { camera_fit: cf || null } });
 	const CAMS = [
 		0,
 		1,
 		2
 	];
+	if (!watching) {
+		const none = {};
+		for (const c of CAMS) none[c] = {
+			name: camLabel(labels, c),
+			text: "",
+			tone: "muted"
+		};
+		return {
+			cams: none,
+			status: {
+				tone: "info",
+				label: "No cameras",
+				line: "This board runs without cameras",
+				note: "Enter each dart yourself: tap where it landed on the board."
+			}
+		};
+	}
 	const known = !!(cf && cf.calibration_id && cf.cams);
 	const info = (c) => known && cf ? cf.cams[String(c)] || null : null;
 	const noCal = !known && CAMS.every((c) => feeds[c] && feeds[c].cal === "none");
@@ -8885,10 +9325,13 @@ function shownEl(el) {
                                                                                              
                                                                               
 function homeBarShown() {
+	return homeOpen() && !SCREENS.some((s) => shownEl($(s.pane)));
+}
+                                                                                   
+function homeOpen() {
 	if (isHostedSession()) return false;
 	const v = getView();
-	if (!(v === "play" ? rootVisible("play-root") : v === "tournaments" ? rootVisible("tournaments-root") && shownEl($("t-screen-list")) : shownEl($("start")))) return false;
-	return !SCREENS.some((s) => shownEl($(s.pane)));
+	return v === "play" ? rootVisible("play-root") : v === "tournaments" ? rootVisible("tournaments-root") && shownEl($("t-screen-list")) : shownEl($("start"));
 }
 function updateHomeBar() {
 	const bar = $("home-bar");
@@ -9428,9 +9871,6 @@ function _renderView(v) {
 	}
 	hooksOrThrow().tournamentView(v);
 }
-                                                                                        
-                                                                                        
-                                                                            
 function syncVisit(v) {
 	if (st.BATCH) {
 		const hd = visitForSlots(v);
@@ -9459,6 +9899,7 @@ function syncVisit(v) {
 		}
 		if (!localVisit) clearSelection();
 		renderHeld(hd);
+		syncOppPinFx(hd);
 		renderSlots(hd, st.PLAN);
 		noteDartsOnScreen(localVisit ? hd.length - lead : 0, localVisit ? 0 : hd.length, v.rev ?? null, localVisit && hd.length ? hd[hd.length - 1].source ?? null : null);
 		setVisitTotal(visitLine(hd));
@@ -9475,6 +9916,15 @@ function syncVisit(v) {
 			if (bd.XH && bd.XH.idx === "auto" && v.rev !== bd.XH.revAtStart) cancelCrosshairEdit("auto-rev");
 			st.REV = v.rev;
 		}
+		const own = savedForSlots(v);
+		const theirs = own.length ? [] : visitForSlots(v);
+		if (theirs.length || _theirsDrawn) {
+			renderHeld(theirs);
+			syncOppPinFx(theirs);
+			setVisitTotal(visitLine(theirs));
+			_theirsDrawn = theirs.length > 0;
+		}
+		renderSlots(own.length ? own : theirs, st.PLAN);
 		if ($("save").textContent.startsWith("✓")) $("save").textContent = "Save throw";
 	}
 }
@@ -9493,7 +9943,7 @@ function statusWarning(v) {
 	const camLine = cameraStandbyLine(v);
 	if (v.central_rejected) warn = "<span class=\"text-danger-text font-bold\">🚫 central is REJECTING this rig — your throws stay on this board and are NOT uploaded. " + esc$5(v.central_rejected) + "</span>";
 	else if (v.stats_unsaved) warn = "<span class=\"text-danger-text font-bold\">💾 stats are NOT being saved on this board — restart the trainer to repair it. " + esc$5(v.stats_unsaved) + "</span>";
-	else if (!cal.id) warn = "<span onclick=\"calibrate()\" class=\"text-danger-text font-bold underline cursor-pointer\">🎯 calibrate the board first — no dart detection until you do</span>";
+	else if (!cal.id && v.auto !== false) warn = "<span onclick=\"calibrate()\" class=\"text-danger-text font-bold underline cursor-pointer\">🎯 calibrate the board first — no dart detection until you do</span>";
 	else if (cal.orientation_confirmed === false) warn = "<span onclick=\"openOrient()\" class=\"text-danger-text font-bold underline cursor-pointer\">🧭 confirm orientation — scoring is a sector off!</span>";
 	else if (!v.has_model) warn = "<span class=\"text-warn-text font-semibold\">🤖 No model yet — tap each dart yourself</span>";
 	else if (camLine && v.camera_state !== "asleep") warn = "<span" + (camLine.wake ? " onclick=\"wakeCameras()\"" : "") + " class=\"" + (camLine.tone === "danger" ? "text-danger-text font-bold underline cursor-pointer" : "text-warn-text font-semibold") + "\">" + esc$5(camLine.text) + "</span>";
@@ -10003,7 +10453,7 @@ function legToast(txt) {
 		t.style.display = "none";
 	}, 5e3);
 }
-var bullKeyTimer, hooks$2, success, successTimer, VISIT_LOOKS, SAVE_LOOKS;
+var bullKeyTimer, hooks$2, success, successTimer, _theirsDrawn, VISIT_LOOKS, SAVE_LOOKS;
 var init_render = __esmMin((() => {
 	init_board_prompts();
 	init_skip_player();
@@ -10045,6 +10495,7 @@ var init_render = __esmMin((() => {
 	bullKeyTimer = null;
 	hooks$2 = null;
 	success = successMoment();
+	_theirsDrawn = false;
 	VISIT_LOOKS = {
 		clear: [
 			"bg-transparent",
@@ -10114,7 +10565,7 @@ function reloadIfStale(v) {
 	if (isRelay()) return;
 	if (!v || v === "dev") return;
 	if (st.BACKEND_VER === null) st.BACKEND_VER = v;
-	if (v === "26.12.6") {
+	if (v === "26.12.8") {
 		hideStaleBanner();
 		return;
 	}
@@ -10771,7 +11222,7 @@ async function pollOnce() {
 			}
 			if (s.bounce_candidate) flagBounce(s);
 			renderView(fullView(s));
-			if (!bd.XH) zoomReset();
+			if (!bd.XH && !oppZoomHolding()) zoomReset();
 			renderReviewHint(visitForSlots(s));
 		}
 		return;
@@ -16960,7 +17411,7 @@ function openSettingsBody() {
 	syncGuestLockUi();
 	const vi = $("ver-info");
 	const _jsErrs = jsErrs();
-	if (vi) vi.textContent = "fe 26.12.6 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
+	if (vi) vi.textContent = "fe 26.12.8 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
 	showScreen$1("settings-pane");
 	loadGroups();
 	loadModels();
@@ -20405,6 +20856,11 @@ function renderHome(v, on, desc = {}) {
 	resume?.classList.toggle("hidden", v.quick.kind !== "resume");
 	again?.classList.toggle("hidden", v.quick.kind !== "again");
 	first?.classList.toggle("hidden", v.quick.kind !== "first-run");
+	const uncalibrated = v.calibrate === "needed";
+	el$1("firstrun-calib")?.classList.toggle("hidden", !uncalibrated);
+	el$1("show-guide")?.classList.toggle("home-step-2", uncalibrated);
+	const sub = el$1("home-firstrun-sub");
+	if (sub) sub.textContent = uncalibrated ? "Two steps before your first game." : "Train the machine that trains you.";
 	if (v.quick.kind === "again") {
 		const q = v.quick;
 		el$1("home-again-title").textContent = q.title;
@@ -20446,13 +20902,837 @@ function renderHome(v, on, desc = {}) {
 		}
 		box.replaceChildren(...out);
 	}
-	el$1("calib-start")?.classList.toggle("needed", v.calibrate === "needed");
+	el$1("calib-start")?.classList.toggle("needed", uncalibrated);
 }
 var el$1;
 var init_home = __esmMin((() => {
 	init_home_model();
 	init_mode_tips();
 	el$1 = (id) => document.getElementById(id);
+}));
+            
+                              
+function url(cam) {
+	return (RAW[cam] ? "/camera/" + cam + ".jpg" : "/camera/" + cam + "/overlay.jpg") + "?t=" + Date.now();
+}
+function refreshDriftButtonVisibility() {
+	const anySaved = CAMS.some((c) => calSaved[c]);
+	$("cam-drift").classList.toggle("hidden", !anySaved);
+	const verify = $("cam-verify");
+	if (verify) verify.classList.toggle("hidden", !anySaved);
+}
+                                                                                                   
+function camName(c) {
+	return camLabel(camLabelsFrom(st.VIEW), c);
+}
+function setFeed(cam, f) {
+	FEED[cam] = {
+		...f,
+		raw: !!RAW[cam]
+	};
+	paintFit();
+}
+function tick$1(cam, g) {
+	if (g !== gen) return;
+	const img = $("cam-feed-" + cam);
+	boardFetch(url(cam), { cache: "no-store" }).then(async (r) => {
+		if (g !== gen) return;
+		if (!r.ok) {
+			setFeed(cam, {
+				cal: FEED[cam].cal,
+				down: r.status === 503 ? "no picture — camera down?" : "no picture (error " + r.status + ")"
+			});
+			setTimeout(() => tick$1(cam, g), 1500);
+			return;
+		}
+		const xcal = r.headers.get("x-cal");
+		calSaved[cam] = xcal === "saved";
+		refreshDriftButtonVisibility();
+		setFeed(cam, {
+			cal: RAW[cam] ? FEED[cam].cal : xcal === "saved" ? "saved" : xcal === "none" ? "none" : null,
+			down: null
+		});
+		const u = URL.createObjectURL(await r.blob());
+		img.onload = img.onerror = () => {
+			URL.revokeObjectURL(u);
+			if (g === gen) setTimeout(() => tick$1(cam, g), 1e3);
+		};
+		img.src = u;
+	}).catch(() => {
+		if (g === gen) setTimeout(() => tick$1(cam, g), 1500);
+	});
+}
+                                                                        
+function chipClass(deg, warn) {
+	const a = Math.abs(deg);
+	return "px-2 py-0.5 rounded-theme " + (a >= warn ? "bg-danger-soft text-danger-text" : a >= 1 ? "bg-warn-soft text-warn-text" : "bg-ok-soft text-ok-text");
+}
+                                                                       
+function revealInCamScroll(el) {
+	const sc = document.getElementById("cam-scroll");
+	requestAnimationFrame(() => {
+		if (!sc) {
+			el.scrollIntoView({
+				behavior: "smooth",
+				block: "nearest"
+			});
+			return;
+		}
+		const scRect = sc.getBoundingClientRect();
+		const top = el.getBoundingClientRect().top - scRect.top + sc.scrollTop - 12;
+		sc.scrollTo({
+			top: Math.max(0, top),
+			behavior: "smooth"
+		});
+	});
+}
+                                                                                               
+                                                                         
+function revealNearest(el) {
+	const sc = document.getElementById("cam-scroll");
+	requestAnimationFrame(() => {
+		if (!sc) return;
+		const s = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
+		if (r.top >= s.top && r.bottom <= s.bottom) return;
+		const by = r.height > s.height || r.top < s.top ? r.top - s.top - 12 : r.bottom - s.bottom + 12;
+		sc.scrollTo({
+			top: Math.max(0, sc.scrollTop + by),
+			behavior: "smooth"
+		});
+	});
+}
+function mm(n) {
+	if (n == null || n === "") return "—";
+	const v = Number(n);
+	return Number.isFinite(v) ? v.toFixed(2) + " mm" : String(n);
+}
+function verdictTone(v) {
+	if (v === "ok") return "text-ok-text";
+	if (v === "warn") return "text-warn-text";
+	return "text-danger-text";
+}
+function verdictSoft(v) {
+	if (v === "ok") return "bg-ok-soft text-ok-text";
+	if (v === "warn") return "bg-warn-soft text-warn-text";
+	return "bg-danger-soft text-danger-text";
+}
+async function checkDrift() {
+	const out = $("cam-drift-out");
+	out.className = "flex gap-1 flex-wrap text-sm rounded-theme bg-surface-2 p-3";
+	out.textContent = "checking… (board must be empty)";
+	revealInCamScroll(out);
+	const drift = await boardJson("/calibrate/drift", { method: "POST" });
+	if (!drift.status) {
+		lastDrift = {
+			ok: false,
+			reason: "network"
+		};
+		out.textContent = "could not reach the board — try again";
+		return;
+	}
+	if (isAtBoard(drift)) {
+		lastDrift = {
+			ok: false,
+			reason: "at_board"
+		};
+		out.textContent = AT_BOARD;
+		return;
+	}
+	const d = drift.body;
+	lastDrift = d;
+	if (!drift.ok || !d || !d.ok) {
+		out.textContent = d && (d.detail || d.reason) || "drift check failed";
+		return;
+	}
+	const warn = typeof d.warn_deg === "number" ? d.warn_deg : 2.5;
+	out.innerHTML = "";
+	for (const cam of CAMS) {
+		const deg = (d.per_cam_deg || {})[String(cam)];
+		if (deg === void 0) continue;
+		const s = document.createElement("span");
+		s.className = chipClass(deg, warn);
+		s.textContent = camName(cam) + " " + (deg > 0 ? "+" : "") + Number(deg).toFixed(2) + "°";
+		out.appendChild(s);
+	}
+	if (d.needs_recalibration) {
+		const s = document.createElement("span");
+		s.className = "w-full text-warn-text text-sm";
+		s.textContent = "⚠ past the " + warn + "° warn line — tap 🎯 Recalibrate";
+		out.appendChild(s);
+	}
+	revealInCamScroll(out);
+}
+                                                                                        
+async function checkVerify() {
+	const out = $("cam-verify-out");
+	if (!out) return;
+	out.classList.remove("hidden");
+	out.className = "w-full rounded-theme bg-surface-2 p-4 text-left text-ink";
+	out.innerHTML = "<div class=\"text-sm text-ink-muted\">verifying landmarks… (board must be empty)</div>";
+	revealInCamScroll(out);
+	const verify = await boardJson("/calibrate/verify", { method: "POST" });
+	const d = verify.body;
+	if (!verify.status) {
+		lastVerify = {
+			ok: false,
+			reason: "network"
+		};
+		out.innerHTML = "<div class=\"text-sm text-warn-text\">could not reach the board — try again</div>";
+		revealInCamScroll(out);
+		return;
+	}
+	if (isAtBoard(verify)) {
+		lastVerify = {
+			ok: false,
+			reason: "at_board"
+		};
+		out.innerHTML = "<div class=\"text-sm text-warn-text\">" + escapeHtml(AT_BOARD) + "</div>";
+		revealInCamScroll(out);
+		return;
+	}
+	if (!verify.ok) {
+		lastVerify = d || {
+			ok: false,
+			status: verify.status
+		};
+		const msg = d && (d.detail || d.reason) || "verify failed (" + verify.status + ")";
+		out.innerHTML = "<div class=\"text-sm text-warn-text\">" + escapeHtml(String(msg)) + "</div>";
+		revealInCamScroll(out);
+		return;
+	}
+	lastVerify = d;
+	const v = String(d && d.verdict || "fail");
+	const parts = [];
+	parts.push("<div class=\"flex items-center justify-between gap-2 mb-3\"><div class=\"text-base font-bold " + verdictTone(v) + "\">📍 Landmarks: " + escapeHtml(v.toUpperCase()) + "</div><span class=\"px-2 py-0.5 rounded-theme text-xs font-bold " + verdictSoft(v) + "\">" + escapeHtml(v) + "</span></div>");
+	const per = d && d.per_cam || {};
+	parts.push("<div class=\"flex flex-col gap-2\">");
+	for (const cam of CAMS) {
+		const sc = per[String(cam)];
+		if (!sc) continue;
+		if (sc.why) {
+			parts.push("<div class=\"rounded-theme bg-surface-1 px-3 py-2\"><div class=\"font-semibold text-sm\">" + escapeHtml(camName(cam)) + "</div><div class=\"text-sm text-warn-text mt-0.5\">" + escapeHtml(String(sc.why)) + "</div></div>");
+			continue;
+		}
+		const cv = String(sc.verdict || "");
+		const bull = sc.bull && sc.bull.err_mm != null ? mm(sc.bull.err_mm) : "—";
+		const med = sc.double && sc.double.median_abs_r_err_mm != null ? mm(sc.double.median_abs_r_err_mm) : "—";
+		const nok = sc.double ? sc.double.n_ok + " / " + sc.double.n : "—";
+		parts.push("<div class=\"rounded-theme bg-surface-1 px-3 py-2\"><div class=\"flex items-center justify-between gap-2\"><div class=\"font-semibold text-sm\">" + escapeHtml(camName(cam)) + "</div>" + (cv ? "<span class=\"px-2 py-0.5 rounded-theme text-xs font-bold " + verdictSoft(cv) + "\">" + escapeHtml(cv) + "</span>" : "") + "</div><div class=\"mt-1.5 grid grid-cols-3 gap-2 text-center text-xs\"><div><div class=\"text-ink-muted\">bull</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(bull) + "</div></div><div><div class=\"text-ink-muted\">D-wires</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(String(nok)) + "</div></div><div><div class=\"text-ink-muted\">|r| med</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(med) + "</div></div></div></div>");
+	}
+	parts.push("</div>");
+	const x = d && d.cross_cam;
+	if (x && x.n_landmarks) {
+		const xok = !!x.ok;
+		parts.push("<div class=\"mt-3 pt-3 border-t border-surface-3 text-sm\"><div class=\"font-semibold " + (xok ? "text-ok-text" : "text-warn-text") + "\">Cross-cam: " + escapeHtml(x.n_ok) + " / " + escapeHtml(x.n_landmarks) + " named landmarks agree</div><div class=\"text-xs text-ink-muted mt-0.5\">pairwise ≤ 8 mm on the same board point</div></div>");
+	}
+	out.innerHTML = parts.join("");
+	revealInCamScroll(out);
+}
+                                                                    
+function camerasFeedbackSnap() {
+	return {
+		pane: "cameras",
+		feeds: CAMS.map((c) => ({
+			cam: c,
+			raw: !!RAW[c],
+			cal_saved: !!calSaved[c]
+		})),
+		drift: lastDrift,
+		verify: lastVerify
+	};
+}
+   
+                                                                              
+                                                                                 
+                                                 
+                                                                        
+  
+function tokenFace(token, fallback) {
+	try {
+		return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || fallback;
+	} catch {
+		return fallback;
+	}
+}
+async function readyBoardFonts() {
+	if (!document.fonts) return;
+	const body = tokenFace("--font-body", "ui-sans-serif, system-ui, sans-serif");
+	const load = Promise.all([document.fonts.load("400 16px " + body), document.fonts.load("700 16px " + body)]);
+	await Promise.race([load, new Promise((resolve) => setTimeout(resolve, 800))]);
+}
+async function captureCamerasEvidence() {
+	try {
+		await readyBoardFonts();
+		const W = 900;
+		const labelH = 34;
+		const gap = 12;
+		const pad = 14;
+		const lineH = 20;
+		const rows = [];
+		for (const c of CAMS) {
+			const img = document.getElementById("cam-feed-" + c);
+			if (!img || !img.naturalWidth || !img.naturalHeight) continue;
+			const h = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+			const mode = RAW[c] ? "raw" : "overlay";
+			const cal = calSaved[c] ? "cal:saved" : "cal:?";
+			rows.push({
+				label: camName(c) + "  ·  cam" + c + "  ·  " + mode + "  ·  " + cal,
+				img,
+				h
+			});
+		}
+		if (!rows.length) return null;
+		const lines = ["📷 Cameras — evidence pack"];
+		if (lastDrift && lastDrift.ok && lastDrift.per_cam_deg) {
+			const bits = CAMS.map((c) => {
+				const deg = lastDrift.per_cam_deg[String(c)];
+				if (deg === void 0) return null;
+				return "cam" + c + " " + (deg > 0 ? "+" : "") + Number(deg).toFixed(2) + "°";
+			}).filter(Boolean);
+			lines.push("Drift: " + bits.join("  "));
+			if (lastDrift.needs_recalibration) lines.push("⚠ past warn line — recalibrate");
+		} else if (lastDrift && !lastDrift.ok) lines.push("Drift: " + (lastDrift.reason || "failed"));
+		else lines.push("Drift: (not run this visit)");
+		if (lastVerify && lastVerify.verdict) {
+			lines.push("Landmarks: " + String(lastVerify.verdict).toUpperCase() + (lastVerify.summary ? " — " + String(lastVerify.summary).slice(0, 160) : ""));
+			const per = lastVerify.per_cam || {};
+			for (const c of CAMS) {
+				const sc = per[String(c)];
+				if (!sc) continue;
+				if (sc.why) {
+					lines.push("  cam" + c + ": " + sc.why);
+					continue;
+				}
+				const bull = sc.bull && sc.bull.err_mm != null ? sc.bull.err_mm + "mm" : "?";
+				const med = sc.double && sc.double.median_abs_r_err_mm != null ? sc.double.median_abs_r_err_mm + "mm" : "?";
+				const nok = sc.double ? sc.double.n_ok + "/" + sc.double.n : "?";
+				lines.push("  cam" + c + " " + (sc.verdict || "") + "  bull " + bull + "  D-wires " + nok + "  |r| " + med);
+			}
+			const x = lastVerify.cross_cam;
+			if (x && x.n_landmarks) lines.push("Cross-cam: " + x.n_ok + "/" + x.n_landmarks + " agree (≤8mm)");
+		} else lines.push("Landmarks: (not run this visit)");
+		const textH = pad + lines.length * lineH + pad;
+		const contentH = textH + rows.reduce((s, r) => s + labelH + r.h + gap, 0) + pad;
+		const maxH = 3200;
+		const scale = contentH > maxH ? maxH / contentH : 1;
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.round(W * scale);
+		canvas.height = Math.round(contentH * scale);
+		const cx = canvas.getContext("2d");
+		if (!cx) return null;
+		cx.scale(scale, scale);
+		cx.fillStyle = themeColor("app") || "#000";
+		cx.fillRect(0, 0, W, contentH);
+		const body = tokenFace("--font-body", "ui-sans-serif, system-ui, sans-serif");
+		cx.fillStyle = themeColor("ink") || "#fff";
+		cx.font = "600 15px " + body;
+		let y = 28;
+		for (let i = 0; i < lines.length; i++) {
+			cx.fillStyle = i === 0 ? themeColor("ok-text") || "#fff" : themeColor("ink") || "#fff";
+			cx.font = i === 0 ? "700 16px " + body : "500 13px ui-monospace, ui-sans-serif, monospace";
+			cx.fillText(lines[i].slice(0, 110), pad, y);
+			y += lineH;
+		}
+		y = textH;
+		for (const row of rows) {
+			cx.fillStyle = "rgba(0,0,0,0.55)";
+			cx.fillRect(0, y, W, labelH);
+			cx.fillStyle = themeColor("ink") || "#fff";
+			cx.font = "700 14px " + body;
+			cx.fillText(row.label, pad, y + 22);
+			y += labelH;
+			try {
+				cx.drawImage(row.img, 0, y, W, row.h);
+			} catch {
+				cx.fillStyle = themeColor("surface-2") || "#000";
+				cx.fillRect(0, y, W, row.h);
+				cx.fillStyle = themeColor("danger-text") || themeColor("warn-text") || "#fff";
+				cx.fillText("(frame unavailable)", pad, y + 24);
+			}
+			y += row.h + gap;
+		}
+		return canvas.toDataURL("image/png").split(",")[1];
+	} catch {
+		return null;
+	}
+}
+                                                                                                  
+function hasCameras() {
+	return !st.VIEW || st.VIEW.auto !== false;
+}
+                                                                                            
+                                                                                                  
+                                  
+function paintFit(focus) {
+	const v = camerasPane(st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit, FEED, Date.now() / 1e3, hasCameras());
+	const key = JSON.stringify([v, FEED]);
+	if (key !== lastPaint) {
+		lastPaint = key;
+		$("cam-feeds").classList.toggle("hidden", !hasCameras());
+		$("cam-actions").classList.toggle("hidden", !hasCameras());
+		const box = $("cam-status");
+		box.dataset.tone = v.status.tone === "info" ? "" : v.status.tone;
+		$("cam-status-label").textContent = v.status.label;
+		$("cam-status-line").textContent = v.status.line;
+		const note = $("cam-status-note");
+		note.textContent = v.status.note || "";
+		note.classList.toggle("hidden", !v.status.note);
+		const steps = $("cam-status-steps");
+		steps.innerHTML = (v.status.steps || []).map((t) => "<li>" + esc$5(t) + "</li>").join("");
+		steps.classList.toggle("hidden", !(v.status.steps && v.status.steps.length));
+		for (const c of CAMS) {
+			const cam = v.cams[c];
+			$("cam-label-" + c).textContent = cam.name;
+			$("cam-feed-" + c).alt = cam.name;
+			const line = $("cam-fit-" + c);
+			line.innerHTML = cam.text ? cam.text.split(" · ").map((t) => "<span>" + esc$5(t) + "</span>").join("") : "";
+			line.className = "cam-state " + TONE[cam.tone];
+			$("cam-row-" + c).dataset.tone = cam.tone;
+			$("cam-toggle-" + c).classList.toggle("hidden", FEED[c].cal !== "saved" && !RAW[c]);
+		}
+	}
+	if (focus !== void 0 && focus !== null) {
+		const row = document.getElementById("cam-row-" + focus);
+		if (row) revealNearest(row);
+	}
+}
+function openCameras(focus) {
+	showScreen$1("cameras-pane");
+	for (const c of CAMS) FEED[c] = {
+		cal: null,
+		raw: !!RAW[c]
+	};
+	lastPaint = "";
+	paintFit(typeof focus === "number" ? focus : void 0);
+	$("cam-drift-out").textContent = "";
+	$("cam-drift-out").className = "flex gap-1 flex-wrap text-sm empty:hidden";
+	const vo = $("cam-verify-out");
+	if (vo) {
+		vo.innerHTML = "";
+		vo.className = "hidden w-full";
+	}
+	const sc = $("cam-scroll");
+	if (sc) sc.scrollTop = 0;
+	gen += 1;
+	const g = gen;
+	for (const c of CAMS) {
+		calSaved[c] = false;
+		if (hasCameras()) tick$1(c, g);
+	}
+}
+function closeCameras() {
+	gen += 1;
+	hideScreen("cameras-pane");
+}
+function init$11() {
+	window.openCameras = (focus) => {
+		openCamerasGated(openCameras, focus);
+	};
+	window.hideSevereCameraLine = (key) => {
+		hideSevereForGame(key, st.VIEW && st.VIEW.run_id || "");
+		const d = document.getElementById("drift");
+		if (d) {
+			d.innerHTML = "";
+			d.dataset.html = "";
+		}
+	};
+	window.dismissCameraNotice = (key) => {
+		dismissCameraNotice(key);
+		const d = document.getElementById("drift");
+		if (d) {
+			d.innerHTML = "";
+			d.dataset.html = "";
+		}
+	};
+	window.wakeCameras = () => {
+		boardFetch("/cameras/wake", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: "{}"
+		}).catch(() => void 0);
+	};
+	window.dismissDatasetHint = () => {
+		dismissDatasetHint();
+		const d = document.getElementById("drift");
+		if (d) {
+			d.innerHTML = "";
+			d.dataset.html = "";
+		}
+	};
+	$("cameras-close").onclick = closeCameras;
+	$("calib").onclick = () => {
+		requestUnlock("calib", () => openCameras());
+	};
+	$("cam-drift").onclick = checkDrift;
+	const verifyBtn = $("cam-verify");
+	if (verifyBtn) verifyBtn.onclick = () => {
+		checkVerify();
+	};
+	$("cam-recal").onclick = () => {
+		recalibrateGated(() => {
+			closeCameras();
+			calibrate();
+		});
+	};
+	for (const c of CAMS) $("cam-toggle-" + c).onclick = () => {
+		RAW[c] = !RAW[c];
+		FEED[c] = {
+			...FEED[c],
+			raw: RAW[c]
+		};
+		$("cam-toggle-" + c).textContent = RAW[c] ? "Show rings" : "Hide rings";
+	};
+}
+var CAMS, gen, RAW, calSaved, FEED, lastDrift, lastVerify, lastPaint, escapeHtml, TONE;
+var init_cameras = __esmMin((() => {
+	init_dom();
+	init_panes();
+	init_theme();
+	init_transport();
+	init_api();
+	init_admin_session();
+	init_calibrate();
+	init_state();
+	init_camera_notice();
+	init_calib_result();
+	init_camera_notice_store();
+	init_guest_lock();
+	init_guest_lock_gates();
+	CAMS = [
+		0,
+		1,
+		2
+	];
+	gen = 0;
+	RAW = {
+		0: false,
+		1: false,
+		2: false
+	};
+	calSaved = {
+		0: false,
+		1: false,
+		2: false
+	};
+	FEED = {
+		0: { cal: null },
+		1: { cal: null },
+		2: { cal: null }
+	};
+	lastDrift = null;
+	lastVerify = null;
+	lastPaint = "";
+	escapeHtml = esc$5;
+	TONE = {
+		ok: "is-ok",
+		warn: "is-warn",
+		severe: "is-severe",
+		muted: ""
+	};
+}));
+            
+                                
+function hideCalib() {
+	hideScreen("calib-pane");
+}
+                                                                             
+                                                                               
+                                                                          
+async function hasLiveCalibration() {
+	if (st.LAST_VIEW && st.LAST_VIEW.calibration && st.LAST_VIEW.calibration.id) return true;
+	const out = await boardJson("/status");
+	const d = out.ok ? out.body : null;
+	return !!(d && d.calibration && d.calibration.id);
+}
+                                                                              
+                                                               
+async function calibStartClick() {
+	if (await hasLiveCalibration()) {
+		openCameras();
+		return;
+	}
+	await calibrate();
+}
+function setCalibratedHook(h) {
+	calibratedHook = h;
+}
+                                                                                                                    
+async function boardCalibView() {
+	try {
+		const out = await boardJson("/status");
+		const v = out.ok ? out.body : null;
+		const c = v && v.calibration;
+		return {
+			labels: camLabelsFrom(v),
+			confirmed: c ? c.orientation_confirmed === true : null,
+			calibrated: !!(c && c.id)
+		};
+	} catch {
+		return {
+			labels: {},
+			confirmed: null,
+			calibrated: false
+		};
+	}
+}
+async function calibrate() {
+	showScreen$1("calib-pane");
+	RESULT = null;
+	$("calib-close").classList.add("hidden");
+	$("calib-fb").classList.add("hidden");
+	$("calib-actions").innerHTML = "";
+	$("calib-body").innerHTML = "<div class=\"cal-status\"><p class=\"cal-status-line\">Capturing the empty board and calibrating…</p><p class=\"cal-status-note\">Make sure the board is empty: no darts, no hands.</p></div>";
+	const out = await boardJson("/calibrate", { method: "POST" });
+	const d = out.body;
+	if (!out.status) {
+		calibMessage("Network or camera error. Try again.");
+		return;
+	}
+	st.LAST_CALIB = {
+		status: out.status,
+		cams: d && (d.cams || d.detail && d.detail.cams) || null,
+		error: d && d.detail && d.detail.error || null
+	};
+	if (isAtBoard(out)) {
+		calibMessage(AT_BOARD);
+		return;
+	}
+	if (out.status === 409) {
+		calibMessage(String(d && d.detail || "Board not empty: pull the darts first."));
+		return;
+	}
+	const rejected = out.status === 422;
+	if (!out.ok && !rejected) {
+		calibMessage("Server error " + out.status + ".");
+		return;
+	}
+	const info = rejected ? d.detail || {} : d, cams = info.cams || [];
+	const board = await boardCalibView();
+	RESULT = {
+		rejected,
+		info,
+		cams,
+		labels: board.labels,
+		hadPrevious: typeof info.had_previous === "boolean" ? info.had_previous : board.calibrated,
+		confirmed: !rejected && info.orientation_confirmed === true
+	};
+	renderCalibResult();
+	if (!rejected && calibratedHook) calibratedHook();
+	if (!rejected && info.fit_clean && !RESULT.confirmed) {
+		const worst = Math.min(...cams.map((c) => c.ring_fit));
+		hideCalib();
+		window.openOrient("✓ Calibrated, the fit looks good (rings on the board: " + Math.round(worst * 100) + " % in the worst camera)");
+	}
+}
+                                                                                          
+function calibMessage(text) {
+	$("calib-body").innerHTML = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-line\">" + esc$5(text) + "</p></div>";
+	$("calib-actions").innerHTML = "";
+	$("calib-close").classList.remove("hidden");
+	$("calib-fb").classList.remove("hidden");
+}
+                                                                                             
+                                                                              
+async function showCalibResult() {
+	showScreen$1("calib-pane");
+	if (!RESULT) return;
+	const board = await boardCalibView();
+	if (board.confirmed === true) RESULT.confirmed = true;
+	if (Object.keys(board.labels).length) RESULT.labels = board.labels;
+	renderCalibResult();
+}
+                                                                                        
+function noteOrientationSaved(confirmed) {
+	if (!RESULT || RESULT.rejected) return;
+	RESULT.confirmed = confirmed;
+	renderCalibResult();
+}
+                                                                                     
+                                                                       
+function renderCalibResult() {
+	if (!RESULT) return;
+	const { rejected, info, cams, labels } = RESULT;
+	const phase = calibPhase(rejected, RESULT.confirmed);
+	let s;
+	if (phase === "rejected") {
+		const { hadPrevious } = RESULT;
+		const steps = "Follow the steps below, then press Try again." + (cams.some((c) => c.ok && !c.why) && typeof info.had_previous === "boolean" ? " A camera that is done stays done while nothing moves." : "");
+		s = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-label\">" + (hadPrevious ? "Not saved" : "Not calibrated yet") + "</p><p class=\"cal-status-line\">" + esc$5(attemptLine(labels, cams)).replace(/Camera (\d)/g, "Camera&nbsp;$1") + "</p><p class=\"cal-status-note\">" + steps + "</p>" + (hadPrevious ? "<p class=\"cal-status-note\">The board keeps its previous calibration. If nothing was moved, it is still good.</p><p class=\"cal-status-note\"><b class=\"text-danger-text\">Did you move the board or a camera?</b> Then the previous one no longer fits and <b class=\"text-danger-text\">scores will be wrong</b>: don't play on until a calibration succeeds.</p>" : "") + "</div>";
+	} else if (phase === "confirm") s = "<div class=\"cal-status\" data-tone=\"danger\"><p class=\"cal-status-label\">One step left</p><p class=\"cal-status-line\">✓ Calibrated — the new geometry is live</p><p class=\"cal-status-note\">Calibrating reset the board orientation to autodetect. Confirm it now — until you do, every score is a whole sector off.</p></div>";
+	else s = "<div class=\"cal-status\" data-tone=\"ok\"><p class=\"cal-status-label\">Ready</p><p class=\"cal-status-line\">✓ Calibrated and orientation confirmed</p><p class=\"cal-status-note\">Scores are live. <button type=\"button\" id=\"calib-orient-again\" onclick=\"hideCalib();openOrient()\" class=\"cal-link\">Confirm orientation again</button></p></div>";
+	s += "<div class=\"cal-cams\">";
+	for (const c of cams) {
+		const name = camLabel(labels, c.cam);
+		if (rejected) {
+			s += attemptRow(c, name, info.limits && info.limits.min_wires);
+			continue;
+		}
+		const orient = phase === "confirm" && !c.orientation_resolved ? " · ⚠ orient" : "";
+		s += "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">" + esc$5(c.reproj_mm + " mm · " + c.wires + " wires" + (c.interp ? " · ⚠ " + c.interp + " guessed" : "") + orient) + "</span></div>";
+	}
+	s += "</div>";
+	const withShots = cams.filter((c) => (c.overlays || []).length);
+	if (withShots.length) {
+		let dots = false;
+		s += "<div class=\"cal-shots\"><p class=\"cal-shots-head\">What each camera saw · tap for a live view</p><div class=\"cal-shots-grid\">";
+		for (const c of withShots) {
+			const ovs = c.overlays || [];
+			const stage = [
+				"stage3_blueprint",
+				"stage0_picture",
+				"stage2_wires"
+			].find((n) => ovs.includes(n)) || ovs[0];
+			if (stage === "stage2_wires") dots = true;
+			const url = "/calibrate/overlay/" + c.cam + "/" + stage;
+			s += "<figure class=\"m-0\"><img data-ovl=\"" + esc$5(url) + "\" alt=\"" + esc$5(camLabel(labels, c.cam)) + "\" onclick=\"liveCalibCam(" + Number(c.cam) + ")\" class=\"w-full aspect-square object-cover rounded-theme bg-black border " + (c.ok && !c.why ? "border-ok-active" : "border-warn") + "\"/><figcaption class=\"cal-shot-cap\">" + esc$5(camLabel(labels, c.cam)) + "</figcaption></figure>";
+		}
+		s += "</div>" + (dots ? "<p class=\"cal-shots-note\"><span style=\"color:#f0f\">●</span> wire found &nbsp; <span style=\"color:#0ff\">●</span> <b>guessed</b> (it could not see that wire) &nbsp; <span style=\"color:#ff0\">—</span> the ray it measured along. The dots should sit on the wire ends, at the outer edge of the double ring.</p>" : "<p class=\"cal-shots-note\">Drawn rings and wires should lie on the metal.</p>") + "</div>";
+	}
+	$("calib-body").innerHTML = s;
+	paintCalibOverlays($("calib-body"));
+	let a;
+	if (phase === "confirm") a = "<button type=\"button\" id=\"calib-orient\" onclick=\"hideCalib();openOrient()\" class=\"su-start pg-calib\">🧭 Confirm orientation →</button>";
+	else if (phase === "done") a = "<button type=\"button\" id=\"calib-done\" onclick=\"hideCalib()\" class=\"su-start\">Done</button>";
+	else a = "<button type=\"button\" id=\"calib-retry\" onclick=\"calibrate()\" class=\"su-start pg-calib\">🔄 Try again</button>";
+	$("calib-actions").innerHTML = a;
+	$("calib-close").classList.remove("hidden");
+	$("calib-fb").classList.remove("hidden");
+}
+                                                                                                                   
+                                                 
+function attemptRow(c, name, needed) {
+	if (c.ok && !c.why) return "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">✓ " + (c.kept ? "done in an earlier try, not moved since" : "done") + "</span></div>";
+	const code = c.why ? c.why.code : "";
+	const t = cameraTrouble({
+		code,
+		hint: c.hint,
+		wires: c.wires
+	}, code === "wires" || code === "few_wires" ? needed : void 0);
+	return "<div class=\"cal-cam cal-cam-bad\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-warn-text\">✗ " + esc$5(t.what) + "</span><p class=\"cal-cam-todo\">" + esc$5(t.todo) + "</p>" + (code === "no_picture" ? "" : "<button type=\"button\" class=\"cal-link\" aria-label=\"" + esc$5("Live view of " + name) + "\" onclick=\"liveCalibCam(" + Number(c.cam) + ")\">Live view</button>") + "</div>";
+}
+                                                                 
+ 
+                                                                         
+                                                                                
+                                                                         
+                                                   
+async function paintCalibOverlays(root) {
+	const imgs = Array.from(root.querySelectorAll("img[data-ovl]"));
+	await Promise.all(imgs.map(async (img) => {
+		const p = img.getAttribute("data-ovl");
+		if (!p) return;
+		try {
+			const r = await boardFetch(p + "?t=" + Date.now(), { cache: "no-store" });
+			if (!r.ok) return;
+			const url = URL.createObjectURL(await r.blob());
+			img.onload = () => URL.revokeObjectURL(url);
+			img.src = url;
+		} catch {}
+	}));
+}
+                                                                                               
+                                                                                             
+                                                                                                  
+                                                                    
+function zoomCalibShot(src) {
+	const old = document.getElementById("calib-zoom");
+	if (old) old.remove();
+	const d = document.createElement("div");
+	d.id = "calib-zoom";
+	d.className = "fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-2";
+	d.innerHTML = "<img src=\"" + esc$5(src) + "\" class=\"max-w-full max-h-full object-contain rounded-theme\"/><div class=\"absolute bottom-4 text-ink-muted text-sm\">tap anywhere to close</div>";
+	d.onclick = () => d.remove();
+	document.body.appendChild(d);
+}
+                                                                                          
+                                                                                                   
+                                                                                                            
+                                                                                              
+                                                                                     
+                                                                                         
+function liveCalibCam(cam) {
+	const name = camLabel(RESULT ? RESULT.labels : null, cam);
+	const old = document.getElementById("calib-live");
+	if (old) old.remove();
+	const d = document.createElement("div");
+	d.id = "calib-live";
+	d.className = "fixed inset-0 z-[80] bg-black/95 flex flex-col items-center justify-center p-2";
+	d.innerHTML = "<div id=\"calib-live-badge\" class=\"mb-2 px-3 py-1 rounded-theme text-sm font-bold bg-surface-2 text-ink\">" + esc$5(name) + " — live…</div><img id=\"calib-live-img\" class=\"max-w-full max-h-[80vh] object-contain rounded-theme\"/><div class=\"absolute bottom-4 text-ink-muted text-sm\">Move or focus " + esc$5(name) + " until the drawn rings lie on the metal. Tap outside the picture to close.</div>";
+	document.body.appendChild(d);
+	let alive = true;
+	const img = d.querySelector("#calib-live-img");
+	const badge = d.querySelector("#calib-live-badge");
+	const say = (line) => {
+		badge.textContent = line.text;
+		badge.className = "mb-2 px-3 py-1 rounded-theme text-sm font-bold max-w-2xl text-center " + (line.ok ? "bg-ok text-ok-contrast" : "bg-warn text-warn-contrast");
+	};
+	const tick = async () => {
+		if (!alive) return;
+		try {
+			const r = await boardFetch("/calibrate/live/" + cam + ".jpg?t=" + Date.now(), { cache: "no-store" });
+			if (r.status === 503) say(liveLine(name, {
+				ok: false,
+				why: "no_picture"
+			}));
+			if (r.ok) {
+				const h = (k) => r.headers.get("x-cal-" + k);
+				say(liveLine(name, {
+					ok: h("ok") === "1",
+					why: h("why"),
+					hint: h("hint"),
+					wires: h("wires"),
+					reproj: h("reproj-mm"),
+					rings: h("rings")
+				}, !!RESULT && RESULT.rejected));
+				const blob = await r.blob();
+				const url = URL.createObjectURL(blob);
+				img.onload = () => {
+					URL.revokeObjectURL(url);
+					if (alive) setTimeout(tick, 150);
+				};
+				img.src = url;
+				return;
+			}
+		} catch {}
+		if (alive) setTimeout(tick, 700);
+	};
+	tick();
+	d.onclick = (e) => {
+		if (e.target === d) {
+			alive = false;
+			d.remove();
+		}
+	};
+}
+function init$10() {
+	window.calibrate = async () => {
+		requestUnlock("calib", () => {
+			calibrate();
+		});
+	};
+	window.hideCalib = hideCalib;
+	window.zoomCalibShot = zoomCalibShot;
+	window.liveCalibCam = liveCalibCam;
+	$("calib-close").onclick = hideCalib;
+	$("calib-start").onclick = $("firstrun-calib").onclick = () => {
+		requestUnlock("calib", () => {
+			calibStartClick();
+		});
+	};
+}
+var RESULT, calibratedHook;
+var init_calibrate = __esmMin((() => {
+	init_dom();
+	init_panes();
+	init_state();
+	init_cameras();
+	init_transport();
+	init_api();
+	init_admin_session();
+	init_guest_lock();
+	init_calib_result();
+	RESULT = null;
+	calibratedHook = null;
 }));
             
                              
@@ -21381,7 +22661,7 @@ async function cancelTournament() {
 	setMsg$1("tournament deleted");
 	await loadList();
 }
-function init$11() {
+function init$9() {
 	registerView("tournaments", {
 		depth: navDepth,
 		back: () => navBack(true),
@@ -22154,7 +23434,7 @@ function playBack() {
 function onEnterPlay() {
 	refreshPlay();
 }
-function init$10() {
+function init$8() {
 	registerView("play", {
 		depth: playDepth,
 		back: playBack,
@@ -22308,7 +23588,7 @@ var start_exports =                 __exportAll({
 	canRepeatLastGame: () => canRepeatLastGame,
 	canStartFromHere: () => canStartFromHere,
 	confirmAbandonIfPlaying: () => confirmAbandonIfPlaying,
-	init: () => init$9,
+	init: () => init$7,
 	refreshHome: () => refreshHome,
 	refreshResumable: () => refreshResumable,
 	renderStartMsg: () => renderStartMsg,
@@ -22671,7 +23951,11 @@ async function boot() {
 	loadColors();
 	const g = await req("/games");
 	st.GAMES_LIST = g && Array.isArray(g.modes) && g.modes.length ? g.modes : ["count_up"];
-	_calibrated = !!(bootStatus && bootStatus.calibration && bootStatus.calibration.id);
+	_calibrated = !!(bootStatus && (bootStatus.calibration && bootStatus.calibration.id || bootStatus.auto === false));
+	setCalibratedHook(() => {
+		_calibrated = true;
+		if ($("start").style.display !== "none") paintHome();
+	});
 	setPlayerChangeHook(() => {
 		if ($("start").style.display !== "none") refreshHome();
 	});
@@ -22693,7 +23977,7 @@ async function boot() {
 		paintClockLine();
 	}
 }
-function init$9() {
+function init$7() {
 	setInterval(() => {
 		peekBoardVersion();
 	}, 3e3);
@@ -22759,6 +24043,7 @@ var init_start = __esmMin((() => {
 	init_home_model();
 	init_practice_session();
 	init_home();
+	init_calibrate();
 	init_tournaments();
 	init_views();
 	init_play();
@@ -23533,7 +24818,7 @@ function showStatsAt(player, modeKey, section) {
 	openPlayerStatsAt(modeKey, section);
 	return showStats();
 }
-function init$8() {
+function init$6() {
 	$("show-stats").onclick = () => {
 		STATS_PLAYER = null;
 		OPEN_ON = $("name")?.value || "";
@@ -23544,777 +24829,6 @@ function init$8() {
 		if (!$("stats-pane")) return;
 		resetPlayerStats();
 		hideScreen("stats-pane");
-	};
-}
-            
-                                
-init_dom();
-init_panes();
-init_state();
-init_transport();
-init_api();
-init_admin_session();
-init_guest_lock();
-init_calib_result();
-function hideCalib() {
-	hideScreen("calib-pane");
-}
-                                                                             
-                                                                               
-                                                                          
-async function hasLiveCalibration() {
-	if (st.LAST_VIEW && st.LAST_VIEW.calibration && st.LAST_VIEW.calibration.id) return true;
-	const out = await boardJson("/status");
-	const d = out.ok ? out.body : null;
-	return !!(d && d.calibration && d.calibration.id);
-}
-                                                                              
-                                                               
-async function calibStartClick() {
-	if (await hasLiveCalibration()) {
-		openCameras();
-		return;
-	}
-	await calibrate();
-}
-var RESULT = null;
-                                                                                         
-async function boardCalibView() {
-	try {
-		const out = await boardJson("/status");
-		const v = out.ok ? out.body : null;
-		const c = v && v.calibration;
-		return {
-			labels: camLabelsFrom(v),
-			confirmed: c ? c.orientation_confirmed === true : null
-		};
-	} catch {
-		return {
-			labels: {},
-			confirmed: null
-		};
-	}
-}
-async function calibrate() {
-	showScreen$1("calib-pane");
-	RESULT = null;
-	$("calib-close").classList.add("hidden");
-	$("calib-fb").classList.add("hidden");
-	$("calib-actions").innerHTML = "";
-	$("calib-body").innerHTML = "<div class=\"cal-status\"><p class=\"cal-status-line\">Capturing the empty board and calibrating…</p><p class=\"cal-status-note\">Make sure the board is empty: no darts, no hands.</p></div>";
-	const out = await boardJson("/calibrate", { method: "POST" });
-	const d = out.body;
-	if (!out.status) {
-		calibMessage("Network or camera error. Try again.");
-		return;
-	}
-	st.LAST_CALIB = {
-		status: out.status,
-		cams: d && (d.cams || d.detail && d.detail.cams) || null,
-		error: d && d.detail && d.detail.error || null
-	};
-	if (isAtBoard(out)) {
-		calibMessage(AT_BOARD);
-		return;
-	}
-	if (out.status === 409) {
-		calibMessage(String(d && d.detail || "Board not empty: pull the darts first."));
-		return;
-	}
-	const rejected = out.status === 422;
-	if (!out.ok && !rejected) {
-		calibMessage("Server error " + out.status + ".");
-		return;
-	}
-	const info = rejected ? d.detail || {} : d, cams = info.cams || [];
-	RESULT = {
-		rejected,
-		info,
-		cams,
-		labels: (await boardCalibView()).labels,
-		confirmed: !rejected && info.orientation_confirmed === true
-	};
-	renderCalibResult();
-	if (!rejected && info.fit_clean && !RESULT.confirmed) {
-		const worst = Math.min(...cams.map((c) => c.ring_fit));
-		hideCalib();
-		window.openOrient("✓ Calibrated, the fit looks good (rings on the board: " + Math.round(worst * 100) + " % in the worst camera)");
-	}
-}
-                                                                                          
-function calibMessage(text) {
-	$("calib-body").innerHTML = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-line\">" + esc$5(text) + "</p></div>";
-	$("calib-actions").innerHTML = "";
-	$("calib-close").classList.remove("hidden");
-	$("calib-fb").classList.remove("hidden");
-}
-                                                                                             
-                                                                              
-async function showCalibResult() {
-	showScreen$1("calib-pane");
-	if (!RESULT) return;
-	const board = await boardCalibView();
-	if (board.confirmed === true) RESULT.confirmed = true;
-	if (Object.keys(board.labels).length) RESULT.labels = board.labels;
-	renderCalibResult();
-}
-                                                                                        
-function noteOrientationSaved(confirmed) {
-	if (!RESULT || RESULT.rejected) return;
-	RESULT.confirmed = confirmed;
-	renderCalibResult();
-}
-                                                                                     
-                                                                       
-function renderCalibResult() {
-	if (!RESULT) return;
-	const { rejected, info, cams, labels } = RESULT;
-	const phase = calibPhase(rejected, RESULT.confirmed);
-	let s;
-	if (phase === "rejected") {
-		const lim = info.limits && info.limits.max_reproj_mm || 12;
-		const whys = (cams || []).map((c) => c.why && c.why.text).filter(Boolean);
-		s = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-label\">Not calibrated</p><p class=\"cal-status-line\">⚠ rejected — still using your PREVIOUS calibration</p>" + (whys.length ? "<ul class=\"cal-status-note text-left list-disc pl-4\">" + whys.map((t) => "<li>" + esc$5(t) + "</li>").join("") + "</ul>" : "<p class=\"cal-status-note\">The new fit was too poor (need reproj ≤ " + esc$5(lim) + " mm and all 20 wires seen).</p>") + "<p class=\"cal-status-note\"><b class=\"text-danger-text\">Did you move the board or a camera?</b> Then the kept calibration no longer describes your setup and <b class=\"text-danger-text\">scores will be wrong until a calibration succeeds.</b> Keep trying until it passes — don't play on. If you changed nothing, your old calibration is still good: check the board is empty and evenly lit and that nothing crosses a wire, then retry.</p></div>";
-	} else if (phase === "confirm") s = "<div class=\"cal-status\" data-tone=\"danger\"><p class=\"cal-status-label\">One step left</p><p class=\"cal-status-line\">✓ Calibrated — the new geometry is live</p><p class=\"cal-status-note\">Calibrating reset the board orientation to autodetect. Confirm it now — until you do, every score is a whole sector off.</p></div>";
-	else s = "<div class=\"cal-status\" data-tone=\"ok\"><p class=\"cal-status-label\">Ready</p><p class=\"cal-status-line\">✓ Calibrated and orientation confirmed</p><p class=\"cal-status-note\">Scores are live. <button type=\"button\" id=\"calib-orient-again\" onclick=\"hideCalib();openOrient()\" class=\"cal-link\">Confirm orientation again</button></p></div>";
-	s += "<div class=\"cal-cams\">";
-	for (const c of cams) {
-		const tone = !c.ok ? "text-danger-text" : rejected ? "text-warn-text" : "text-ok-text";
-		const orient = phase === "confirm" && !c.orientation_resolved ? " · ⚠ orient" : "";
-		s += "<div class=\"cal-cam\"><span>" + esc$5(camLabel(labels, c.cam)) + "</span><span class=\"cal-cam-num " + tone + "\">" + (c.why ? esc$5(c.why.code) + " · " : "") + esc$5(c.ok ? c.reproj_mm + " mm · " + c.wires + " wires" + (c.interp ? " · ⚠ " + c.interp + " guessed" : "") + orient : "✗ " + (c.error || "failed")) + "</span></div>";
-	}
-	s += "</div>";
-	const withShots = cams.filter((c) => (c.overlays || []).length);
-	if (withShots.length) {
-		s += "<div class=\"cal-shots\"><p class=\"cal-shots-head\">What each camera saw · tap for a live view</p><div class=\"cal-shots-grid\">";
-		for (const c of withShots) {
-			const ovs = c.overlays || [];
-			const stage = ovs.indexOf("stage3_blueprint") >= 0 ? "stage3_blueprint" : ovs.indexOf("stage2_wires") >= 0 ? "stage2_wires" : ovs[0];
-			const url = "/calibrate/overlay/" + c.cam + "/" + stage;
-			s += "<figure class=\"m-0\"><img data-ovl=\"" + esc$5(url) + "\" alt=\"" + esc$5(camLabel(labels, c.cam)) + "\" onclick=\"liveCalibCam(" + Number(c.cam) + ")\" class=\"w-full aspect-square object-cover rounded-theme bg-black border " + (c.ok && !rejected ? "border-ok-active" : "border-warn") + "\"/><figcaption class=\"cal-shot-cap\">" + esc$5(camLabel(labels, c.cam)) + "</figcaption></figure>";
-		}
-		s += "</div><p class=\"cal-shots-note\"><span style=\"color:#f0f\">●</span> wire found &nbsp; <span style=\"color:#0ff\">●</span> <b>guessed</b> (it could not see that wire) &nbsp; <span style=\"color:#ff0\">—</span> the ray it measured along. The dots should sit on the wire ends, at the outer edge of the double ring." + (rejected ? " A rejected camera? Tap it for a live view: move or focus it until the wireframe sits on the metal and turns green, then calibrate again." : "") + "</p></div>";
-	}
-	$("calib-body").innerHTML = s;
-	paintCalibOverlays($("calib-body"));
-	let a;
-	if (phase === "confirm") a = "<button type=\"button\" id=\"calib-orient\" onclick=\"hideCalib();openOrient()\" class=\"su-start pg-calib\">🧭 Confirm orientation →</button>";
-	else if (phase === "done") a = "<button type=\"button\" id=\"calib-done\" onclick=\"hideCalib()\" class=\"su-start\">Done</button>";
-	else a = "<button type=\"button\" id=\"calib-retry\" onclick=\"calibrate()\" class=\"su-start pg-calib\">🔄 Try again</button>";
-	$("calib-actions").innerHTML = a;
-	$("calib-close").classList.remove("hidden");
-	$("calib-fb").classList.remove("hidden");
-}
-                                                                 
- 
-                                                                         
-                                                                                
-                                                                         
-                                                   
-async function paintCalibOverlays(root) {
-	const imgs = Array.from(root.querySelectorAll("img[data-ovl]"));
-	await Promise.all(imgs.map(async (img) => {
-		const p = img.getAttribute("data-ovl");
-		if (!p) return;
-		try {
-			const r = await boardFetch(p + "?t=" + Date.now(), { cache: "no-store" });
-			if (!r.ok) return;
-			const url = URL.createObjectURL(await r.blob());
-			img.onload = () => URL.revokeObjectURL(url);
-			img.src = url;
-		} catch {}
-	}));
-}
-                                                                                               
-                                                                                             
-                                                                                                  
-                                                                    
-function zoomCalibShot(src) {
-	const old = document.getElementById("calib-zoom");
-	if (old) old.remove();
-	const d = document.createElement("div");
-	d.id = "calib-zoom";
-	d.className = "fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-2";
-	d.innerHTML = "<img src=\"" + esc$5(src) + "\" class=\"max-w-full max-h-full object-contain rounded-theme\"/><div class=\"absolute bottom-4 text-ink-muted text-sm\">tap anywhere to close</div>";
-	d.onclick = () => d.remove();
-	document.body.appendChild(d);
-}
-                                                                                          
-                                                                                                   
-                                                                                                  
-                                                                                              
-                                                                                     
-                                                                                         
-function liveCalibCam(cam) {
-	const name = camLabel(RESULT ? RESULT.labels : null, cam);
-	const old = document.getElementById("calib-live");
-	if (old) old.remove();
-	const d = document.createElement("div");
-	d.id = "calib-live";
-	d.className = "fixed inset-0 z-[80] bg-black/95 flex flex-col items-center justify-center p-2";
-	d.innerHTML = "<div id=\"calib-live-badge\" class=\"mb-2 px-3 py-1 rounded-theme text-sm font-bold bg-surface-2 text-ink\">" + esc$5(name) + " — live…</div><img id=\"calib-live-img\" class=\"max-w-full max-h-[80vh] object-contain rounded-theme\"/><div class=\"absolute bottom-4 text-ink-muted text-sm\">move / focus " + esc$5(name) + " until the wireframe sits on the metal · tap outside to close</div>";
-	document.body.appendChild(d);
-	let alive = true;
-	const img = d.querySelector("#calib-live-img");
-	const badge = d.querySelector("#calib-live-badge");
-	const tick = async () => {
-		if (!alive) return;
-		try {
-			const r = await boardFetch("/calibrate/live/" + cam + ".jpg?t=" + Date.now(), { cache: "no-store" });
-			if (r.ok) {
-				const ok = r.headers.get("x-cal-ok") === "1";
-				const reproj = r.headers.get("x-cal-reproj-mm") || "";
-				const rings = r.headers.get("x-cal-rings") || "";
-				badge.textContent = name + (reproj ? " — " + reproj + " mm · " + rings : " — no lock (check framing / light)");
-				badge.className = "mb-2 px-3 py-1 rounded-theme text-sm font-bold " + (ok ? "bg-ok text-ok-contrast" : "bg-warn text-warn-contrast");
-				const blob = await r.blob();
-				const url = URL.createObjectURL(blob);
-				img.onload = () => {
-					URL.revokeObjectURL(url);
-					if (alive) setTimeout(tick, 150);
-				};
-				img.src = url;
-				return;
-			}
-		} catch {}
-		if (alive) setTimeout(tick, 700);
-	};
-	tick();
-	d.onclick = (e) => {
-		if (e.target === d) {
-			alive = false;
-			d.remove();
-		}
-	};
-}
-function init$7() {
-	window.calibrate = async () => {
-		requestUnlock("calib", () => {
-			calibrate();
-		});
-	};
-	window.hideCalib = hideCalib;
-	window.zoomCalibShot = zoomCalibShot;
-	window.liveCalibCam = liveCalibCam;
-	$("calib-close").onclick = hideCalib;
-	$("calib-start").onclick = () => {
-		requestUnlock("calib", () => {
-			calibStartClick();
-		});
-	};
-}
-            
-                              
-init_dom();
-init_panes();
-init_theme();
-init_transport();
-init_api();
-init_admin_session();
-init_state();
-init_camera_notice();
-init_calib_result();
-init_camera_notice_store();
-init_guest_lock();
-init_guest_lock_gates();
-var CAMS = [
-	0,
-	1,
-	2
-];
-var gen = 0;
-var RAW = {
-	0: false,
-	1: false,
-	2: false
-};
-var calSaved = {
-	0: false,
-	1: false,
-	2: false
-};
-                                                                                      
-var FEED = {
-	0: { cal: null },
-	1: { cal: null },
-	2: { cal: null }
-};
-                                                                          
-var lastDrift = null;
-var lastVerify = null;
-function url(cam) {
-	return (RAW[cam] ? "/camera/" + cam + ".jpg" : "/camera/" + cam + "/overlay.jpg") + "?t=" + Date.now();
-}
-function refreshDriftButtonVisibility() {
-	const anySaved = CAMS.some((c) => calSaved[c]);
-	$("cam-drift").classList.toggle("hidden", !anySaved);
-	const verify = $("cam-verify");
-	if (verify) verify.classList.toggle("hidden", !anySaved);
-}
-                                                                                                   
-function camName(c) {
-	return camLabel(camLabelsFrom(st.VIEW), c);
-}
-                                                                                                
-                                                                           
-var lastPaint = "";
-function setFeed(cam, f) {
-	FEED[cam] = {
-		...f,
-		raw: !!RAW[cam]
-	};
-	paintFit();
-}
-function tick$1(cam, g) {
-	if (g !== gen) return;
-	const img = $("cam-feed-" + cam);
-	boardFetch(url(cam), { cache: "no-store" }).then(async (r) => {
-		if (g !== gen) return;
-		if (!r.ok) {
-			setFeed(cam, {
-				cal: FEED[cam].cal,
-				down: r.status === 503 ? "no picture — camera down?" : "no picture (error " + r.status + ")"
-			});
-			setTimeout(() => tick$1(cam, g), 1500);
-			return;
-		}
-		const xcal = r.headers.get("x-cal");
-		calSaved[cam] = xcal === "saved";
-		refreshDriftButtonVisibility();
-		setFeed(cam, {
-			cal: RAW[cam] ? FEED[cam].cal : xcal === "saved" ? "saved" : xcal === "none" ? "none" : null,
-			down: null
-		});
-		const u = URL.createObjectURL(await r.blob());
-		img.onload = img.onerror = () => {
-			URL.revokeObjectURL(u);
-			if (g === gen) setTimeout(() => tick$1(cam, g), 1e3);
-		};
-		img.src = u;
-	}).catch(() => {
-		if (g === gen) setTimeout(() => tick$1(cam, g), 1500);
-	});
-}
-                                                                        
-function chipClass(deg, warn) {
-	const a = Math.abs(deg);
-	return "px-2 py-0.5 rounded-theme " + (a >= warn ? "bg-danger-soft text-danger-text" : a >= 1 ? "bg-warn-soft text-warn-text" : "bg-ok-soft text-ok-text");
-}
-                                                                       
-function revealInCamScroll(el) {
-	const sc = document.getElementById("cam-scroll");
-	requestAnimationFrame(() => {
-		if (!sc) {
-			el.scrollIntoView({
-				behavior: "smooth",
-				block: "nearest"
-			});
-			return;
-		}
-		const scRect = sc.getBoundingClientRect();
-		const top = el.getBoundingClientRect().top - scRect.top + sc.scrollTop - 12;
-		sc.scrollTo({
-			top: Math.max(0, top),
-			behavior: "smooth"
-		});
-	});
-}
-                                                                                               
-                                                                         
-function revealNearest(el) {
-	const sc = document.getElementById("cam-scroll");
-	requestAnimationFrame(() => {
-		if (!sc) return;
-		const s = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
-		if (r.top >= s.top && r.bottom <= s.bottom) return;
-		const by = r.height > s.height || r.top < s.top ? r.top - s.top - 12 : r.bottom - s.bottom + 12;
-		sc.scrollTo({
-			top: Math.max(0, sc.scrollTop + by),
-			behavior: "smooth"
-		});
-	});
-}
-function mm(n) {
-	if (n == null || n === "") return "—";
-	const v = Number(n);
-	return Number.isFinite(v) ? v.toFixed(2) + " mm" : String(n);
-}
-function verdictTone(v) {
-	if (v === "ok") return "text-ok-text";
-	if (v === "warn") return "text-warn-text";
-	return "text-danger-text";
-}
-function verdictSoft(v) {
-	if (v === "ok") return "bg-ok-soft text-ok-text";
-	if (v === "warn") return "bg-warn-soft text-warn-text";
-	return "bg-danger-soft text-danger-text";
-}
-async function checkDrift() {
-	const out = $("cam-drift-out");
-	out.className = "flex gap-1 flex-wrap text-sm rounded-theme bg-surface-2 p-3";
-	out.textContent = "checking… (board must be empty)";
-	revealInCamScroll(out);
-	const drift = await boardJson("/calibrate/drift", { method: "POST" });
-	if (!drift.status) {
-		lastDrift = {
-			ok: false,
-			reason: "network"
-		};
-		out.textContent = "could not reach the board — try again";
-		return;
-	}
-	if (isAtBoard(drift)) {
-		lastDrift = {
-			ok: false,
-			reason: "at_board"
-		};
-		out.textContent = AT_BOARD;
-		return;
-	}
-	const d = drift.body;
-	lastDrift = d;
-	if (!drift.ok || !d || !d.ok) {
-		out.textContent = d && (d.detail || d.reason) || "drift check failed";
-		return;
-	}
-	const warn = typeof d.warn_deg === "number" ? d.warn_deg : 2.5;
-	out.innerHTML = "";
-	for (const cam of CAMS) {
-		const deg = (d.per_cam_deg || {})[String(cam)];
-		if (deg === void 0) continue;
-		const s = document.createElement("span");
-		s.className = chipClass(deg, warn);
-		s.textContent = camName(cam) + " " + (deg > 0 ? "+" : "") + Number(deg).toFixed(2) + "°";
-		out.appendChild(s);
-	}
-	if (d.needs_recalibration) {
-		const s = document.createElement("span");
-		s.className = "w-full text-warn-text text-sm";
-		s.textContent = "⚠ past the " + warn + "° warn line — tap 🎯 Recalibrate";
-		out.appendChild(s);
-	}
-	revealInCamScroll(out);
-}
-                                                                                        
-async function checkVerify() {
-	const out = $("cam-verify-out");
-	if (!out) return;
-	out.classList.remove("hidden");
-	out.className = "w-full rounded-theme bg-surface-2 p-4 text-left text-ink";
-	out.innerHTML = "<div class=\"text-sm text-ink-muted\">verifying landmarks… (board must be empty)</div>";
-	revealInCamScroll(out);
-	const verify = await boardJson("/calibrate/verify", { method: "POST" });
-	const d = verify.body;
-	if (!verify.status) {
-		lastVerify = {
-			ok: false,
-			reason: "network"
-		};
-		out.innerHTML = "<div class=\"text-sm text-warn-text\">could not reach the board — try again</div>";
-		revealInCamScroll(out);
-		return;
-	}
-	if (isAtBoard(verify)) {
-		lastVerify = {
-			ok: false,
-			reason: "at_board"
-		};
-		out.innerHTML = "<div class=\"text-sm text-warn-text\">" + escapeHtml(AT_BOARD) + "</div>";
-		revealInCamScroll(out);
-		return;
-	}
-	if (!verify.ok) {
-		lastVerify = d || {
-			ok: false,
-			status: verify.status
-		};
-		const msg = d && (d.detail || d.reason) || "verify failed (" + verify.status + ")";
-		out.innerHTML = "<div class=\"text-sm text-warn-text\">" + escapeHtml(String(msg)) + "</div>";
-		revealInCamScroll(out);
-		return;
-	}
-	lastVerify = d;
-	const v = String(d && d.verdict || "fail");
-	const parts = [];
-	parts.push("<div class=\"flex items-center justify-between gap-2 mb-3\"><div class=\"text-base font-bold " + verdictTone(v) + "\">📍 Landmarks: " + escapeHtml(v.toUpperCase()) + "</div><span class=\"px-2 py-0.5 rounded-theme text-xs font-bold " + verdictSoft(v) + "\">" + escapeHtml(v) + "</span></div>");
-	const per = d && d.per_cam || {};
-	parts.push("<div class=\"flex flex-col gap-2\">");
-	for (const cam of CAMS) {
-		const sc = per[String(cam)];
-		if (!sc) continue;
-		if (sc.why) {
-			parts.push("<div class=\"rounded-theme bg-surface-1 px-3 py-2\"><div class=\"font-semibold text-sm\">" + escapeHtml(camName(cam)) + "</div><div class=\"text-sm text-warn-text mt-0.5\">" + escapeHtml(String(sc.why)) + "</div></div>");
-			continue;
-		}
-		const cv = String(sc.verdict || "");
-		const bull = sc.bull && sc.bull.err_mm != null ? mm(sc.bull.err_mm) : "—";
-		const med = sc.double && sc.double.median_abs_r_err_mm != null ? mm(sc.double.median_abs_r_err_mm) : "—";
-		const nok = sc.double ? sc.double.n_ok + " / " + sc.double.n : "—";
-		parts.push("<div class=\"rounded-theme bg-surface-1 px-3 py-2\"><div class=\"flex items-center justify-between gap-2\"><div class=\"font-semibold text-sm\">" + escapeHtml(camName(cam)) + "</div>" + (cv ? "<span class=\"px-2 py-0.5 rounded-theme text-xs font-bold " + verdictSoft(cv) + "\">" + escapeHtml(cv) + "</span>" : "") + "</div><div class=\"mt-1.5 grid grid-cols-3 gap-2 text-center text-xs\"><div><div class=\"text-ink-muted\">bull</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(bull) + "</div></div><div><div class=\"text-ink-muted\">D-wires</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(String(nok)) + "</div></div><div><div class=\"text-ink-muted\">|r| med</div><div class=\"font-semibold tabular-nums text-sm\">" + escapeHtml(med) + "</div></div></div></div>");
-	}
-	parts.push("</div>");
-	const x = d && d.cross_cam;
-	if (x && x.n_landmarks) {
-		const xok = !!x.ok;
-		parts.push("<div class=\"mt-3 pt-3 border-t border-surface-3 text-sm\"><div class=\"font-semibold " + (xok ? "text-ok-text" : "text-warn-text") + "\">Cross-cam: " + escapeHtml(x.n_ok) + " / " + escapeHtml(x.n_landmarks) + " named landmarks agree</div><div class=\"text-xs text-ink-muted mt-0.5\">pairwise ≤ 8 mm on the same board point</div></div>");
-	}
-	out.innerHTML = parts.join("");
-	revealInCamScroll(out);
-}
-var escapeHtml = esc$5;
-                                                                    
-function camerasFeedbackSnap() {
-	return {
-		pane: "cameras",
-		feeds: CAMS.map((c) => ({
-			cam: c,
-			raw: !!RAW[c],
-			cal_saved: !!calSaved[c]
-		})),
-		drift: lastDrift,
-		verify: lastVerify
-	};
-}
-   
-                                                                              
-                                                                                 
-                                                 
-                                                                        
-  
-function tokenFace(token, fallback) {
-	try {
-		return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || fallback;
-	} catch {
-		return fallback;
-	}
-}
-async function readyBoardFonts() {
-	if (!document.fonts) return;
-	const body = tokenFace("--font-body", "ui-sans-serif, system-ui, sans-serif");
-	const load = Promise.all([document.fonts.load("400 16px " + body), document.fonts.load("700 16px " + body)]);
-	await Promise.race([load, new Promise((resolve) => setTimeout(resolve, 800))]);
-}
-async function captureCamerasEvidence() {
-	try {
-		await readyBoardFonts();
-		const W = 900;
-		const labelH = 34;
-		const gap = 12;
-		const pad = 14;
-		const lineH = 20;
-		const rows = [];
-		for (const c of CAMS) {
-			const img = document.getElementById("cam-feed-" + c);
-			if (!img || !img.naturalWidth || !img.naturalHeight) continue;
-			const h = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
-			const mode = RAW[c] ? "raw" : "overlay";
-			const cal = calSaved[c] ? "cal:saved" : "cal:?";
-			rows.push({
-				label: camName(c) + "  ·  cam" + c + "  ·  " + mode + "  ·  " + cal,
-				img,
-				h
-			});
-		}
-		if (!rows.length) return null;
-		const lines = ["📷 Cameras — evidence pack"];
-		if (lastDrift && lastDrift.ok && lastDrift.per_cam_deg) {
-			const bits = CAMS.map((c) => {
-				const deg = lastDrift.per_cam_deg[String(c)];
-				if (deg === void 0) return null;
-				return "cam" + c + " " + (deg > 0 ? "+" : "") + Number(deg).toFixed(2) + "°";
-			}).filter(Boolean);
-			lines.push("Drift: " + bits.join("  "));
-			if (lastDrift.needs_recalibration) lines.push("⚠ past warn line — recalibrate");
-		} else if (lastDrift && !lastDrift.ok) lines.push("Drift: " + (lastDrift.reason || "failed"));
-		else lines.push("Drift: (not run this visit)");
-		if (lastVerify && lastVerify.verdict) {
-			lines.push("Landmarks: " + String(lastVerify.verdict).toUpperCase() + (lastVerify.summary ? " — " + String(lastVerify.summary).slice(0, 160) : ""));
-			const per = lastVerify.per_cam || {};
-			for (const c of CAMS) {
-				const sc = per[String(c)];
-				if (!sc) continue;
-				if (sc.why) {
-					lines.push("  cam" + c + ": " + sc.why);
-					continue;
-				}
-				const bull = sc.bull && sc.bull.err_mm != null ? sc.bull.err_mm + "mm" : "?";
-				const med = sc.double && sc.double.median_abs_r_err_mm != null ? sc.double.median_abs_r_err_mm + "mm" : "?";
-				const nok = sc.double ? sc.double.n_ok + "/" + sc.double.n : "?";
-				lines.push("  cam" + c + " " + (sc.verdict || "") + "  bull " + bull + "  D-wires " + nok + "  |r| " + med);
-			}
-			const x = lastVerify.cross_cam;
-			if (x && x.n_landmarks) lines.push("Cross-cam: " + x.n_ok + "/" + x.n_landmarks + " agree (≤8mm)");
-		} else lines.push("Landmarks: (not run this visit)");
-		const textH = pad + lines.length * lineH + pad;
-		const contentH = textH + rows.reduce((s, r) => s + labelH + r.h + gap, 0) + pad;
-		const maxH = 3200;
-		const scale = contentH > maxH ? maxH / contentH : 1;
-		const canvas = document.createElement("canvas");
-		canvas.width = Math.round(W * scale);
-		canvas.height = Math.round(contentH * scale);
-		const cx = canvas.getContext("2d");
-		if (!cx) return null;
-		cx.scale(scale, scale);
-		cx.fillStyle = themeColor("app") || "#000";
-		cx.fillRect(0, 0, W, contentH);
-		const body = tokenFace("--font-body", "ui-sans-serif, system-ui, sans-serif");
-		cx.fillStyle = themeColor("ink") || "#fff";
-		cx.font = "600 15px " + body;
-		let y = 28;
-		for (let i = 0; i < lines.length; i++) {
-			cx.fillStyle = i === 0 ? themeColor("ok-text") || "#fff" : themeColor("ink") || "#fff";
-			cx.font = i === 0 ? "700 16px " + body : "500 13px ui-monospace, ui-sans-serif, monospace";
-			cx.fillText(lines[i].slice(0, 110), pad, y);
-			y += lineH;
-		}
-		y = textH;
-		for (const row of rows) {
-			cx.fillStyle = "rgba(0,0,0,0.55)";
-			cx.fillRect(0, y, W, labelH);
-			cx.fillStyle = themeColor("ink") || "#fff";
-			cx.font = "700 14px " + body;
-			cx.fillText(row.label, pad, y + 22);
-			y += labelH;
-			try {
-				cx.drawImage(row.img, 0, y, W, row.h);
-			} catch {
-				cx.fillStyle = themeColor("surface-2") || "#000";
-				cx.fillRect(0, y, W, row.h);
-				cx.fillStyle = themeColor("danger-text") || themeColor("warn-text") || "#fff";
-				cx.fillText("(frame unavailable)", pad, y + 24);
-			}
-			y += row.h + gap;
-		}
-		return canvas.toDataURL("image/png").split(",")[1];
-	} catch {
-		return null;
-	}
-}
-var TONE = {
-	ok: "is-ok",
-	warn: "is-warn",
-	severe: "is-severe",
-	muted: ""
-};
-                                                                                            
-                                                                                                  
-                                  
-function paintFit(focus) {
-	const v = camerasPane(st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit, FEED, Date.now() / 1e3);
-	const key = JSON.stringify([v, FEED]);
-	if (key !== lastPaint) {
-		lastPaint = key;
-		const box = $("cam-status");
-		box.dataset.tone = v.status.tone === "info" ? "" : v.status.tone;
-		$("cam-status-label").textContent = v.status.label;
-		$("cam-status-line").textContent = v.status.line;
-		const note = $("cam-status-note");
-		note.textContent = v.status.note || "";
-		note.classList.toggle("hidden", !v.status.note);
-		const steps = $("cam-status-steps");
-		steps.innerHTML = (v.status.steps || []).map((t) => "<li>" + esc$5(t) + "</li>").join("");
-		steps.classList.toggle("hidden", !(v.status.steps && v.status.steps.length));
-		for (const c of CAMS) {
-			const cam = v.cams[c];
-			$("cam-label-" + c).textContent = cam.name;
-			$("cam-feed-" + c).alt = cam.name;
-			const line = $("cam-fit-" + c);
-			line.innerHTML = cam.text ? cam.text.split(" · ").map((t) => "<span>" + esc$5(t) + "</span>").join("") : "";
-			line.className = "cam-state " + TONE[cam.tone];
-			$("cam-row-" + c).dataset.tone = cam.tone;
-			$("cam-toggle-" + c).classList.toggle("hidden", FEED[c].cal !== "saved" && !RAW[c]);
-		}
-	}
-	if (focus !== void 0 && focus !== null) {
-		const row = document.getElementById("cam-row-" + focus);
-		if (row) revealNearest(row);
-	}
-}
-function openCameras(focus) {
-	showScreen$1("cameras-pane");
-	for (const c of CAMS) FEED[c] = {
-		cal: null,
-		raw: !!RAW[c]
-	};
-	lastPaint = "";
-	paintFit(typeof focus === "number" ? focus : void 0);
-	$("cam-drift-out").textContent = "";
-	$("cam-drift-out").className = "flex gap-1 flex-wrap text-sm empty:hidden";
-	const vo = $("cam-verify-out");
-	if (vo) {
-		vo.innerHTML = "";
-		vo.className = "hidden w-full";
-	}
-	const sc = $("cam-scroll");
-	if (sc) sc.scrollTop = 0;
-	gen += 1;
-	const g = gen;
-	for (const c of CAMS) {
-		calSaved[c] = false;
-		tick$1(c, g);
-	}
-}
-function closeCameras() {
-	gen += 1;
-	hideScreen("cameras-pane");
-}
-function init$6() {
-	window.openCameras = (focus) => {
-		openCamerasGated(openCameras, focus);
-	};
-	window.hideSevereCameraLine = (key) => {
-		hideSevereForGame(key, st.VIEW && st.VIEW.run_id || "");
-		const d = document.getElementById("drift");
-		if (d) {
-			d.innerHTML = "";
-			d.dataset.html = "";
-		}
-	};
-	window.dismissCameraNotice = (key) => {
-		dismissCameraNotice(key);
-		const d = document.getElementById("drift");
-		if (d) {
-			d.innerHTML = "";
-			d.dataset.html = "";
-		}
-	};
-	window.wakeCameras = () => {
-		boardFetch("/cameras/wake", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: "{}"
-		}).catch(() => void 0);
-	};
-	window.dismissDatasetHint = () => {
-		dismissDatasetHint();
-		const d = document.getElementById("drift");
-		if (d) {
-			d.innerHTML = "";
-			d.dataset.html = "";
-		}
-	};
-	$("cameras-close").onclick = closeCameras;
-	$("calib").onclick = () => {
-		requestUnlock("calib", () => openCameras());
-	};
-	$("cam-drift").onclick = checkDrift;
-	const verifyBtn = $("cam-verify");
-	if (verifyBtn) verifyBtn.onclick = () => {
-		checkVerify();
-	};
-	$("cam-recal").onclick = () => {
-		recalibrateGated(() => {
-			closeCameras();
-			calibrate();
-		});
-	};
-	for (const c of CAMS) $("cam-toggle-" + c).onclick = () => {
-		RAW[c] = !RAW[c];
-		FEED[c] = {
-			...FEED[c],
-			raw: RAW[c]
-		};
-		$("cam-toggle-" + c).textContent = RAW[c] ? "Show rings" : "Hide rings";
 	};
 }
             
@@ -24733,10 +25247,12 @@ function init$4() {
 init_pic_stats();
 init_dom();
 init_panes();
+init_views();
 init_api();
 init_state();
 init_theme();
 init_transport();
+init_cameras();
 init_hosted_player();
 var HOSTED_FEEDBACK_NOTE = "Sent through ocdarts.com to your board, which forwards it like a report from the tablet — with its rig id, never your account.";
 var HOSTED_FEEDBACK_OLD_BRIDGE = "This board is too old to take feedback from the hosted page — update the board, or send from the tablet at the board.";
@@ -24978,23 +25494,54 @@ function clientState() {
 		};
 	}
 	if ($("cameras-pane") && !$("cameras-pane").classList.contains("hidden")) snap.cameras = camerasFeedbackSnap();
+	if (onHome()) snap.home = getView();
 	return snap;
 }
+                                                                                                    
+var onHome = () => !!$("home-bar") && !$("home-bar").classList.contains("hidden");
 var _SHOT = null;
 var _STATE = null;
+var _SAY = "msg";
+                                                                                                    
+                                                                                  
+async function canSend() {
+	if (isHostedSession()) return true;
+	const gone = new AbortController(), t = setTimeout(() => gone.abort(), 1500);
+	const out = await boardJson("/feedback/connected", { signal: gone.signal });
+	clearTimeout(t);
+	return !(out.ok && out.body && out.body.connected === false);
+}
+var _opening = false;
+                                                                                              
+                                                                   
 async function openFb() {
+	if (_opening) return;
+	_opening = true;
+	try {
+		await openForm();
+	} finally {
+		_opening = false;
+	}
+}
+async function openForm() {
 	if (!$("claim-pane").classList.contains("hidden")) {
 		alert("Finish the player-ID step first — no screenshots while your words are on screen.");
 		return;
 	}
 	$("fb-msg").textContent = "";
 	$("fb-text").value = "";
+	if (!await canSend()) {
+		showPart("offline");
+		showScreen$1("fb-pane");
+		return;
+	}
 	showDone(null);
 	resetVoice();
 	const quickOk = !isHostedSession();
 	$("fb-quick").classList.toggle("hidden", !quickOk);
 	$("fb-quick-note").classList.toggle("hidden", !quickOk);
 	_STATE = clientState();
+	_SAY = homeOpen() ? "msg-start" : "msg";
 	$("fb-shot-note").textContent = "(capturing…)";
 	$("fb-preview").classList.add("hidden");
 	_SHOT = await captureScreen();
@@ -25014,14 +25561,19 @@ function hideFb() {
 	discardVoice();
 	hideScreen("fb-pane");
 }
+                                                                         
+function showPart(part) {
+	$("fb-text").closest(".su-card")?.classList.toggle("hidden", part !== "form");
+	for (const id of ["fb-send", "fb-quick"]) $(id).classList.toggle("hidden", part !== "form");
+	$("fb-done").classList.toggle("hidden", part !== "done");
+	$("fb-offline").classList.toggle("hidden", part !== "offline");
+	$("fb-close").textContent = part === "done" ? "Done" : "Cancel";
+}
                                                                                               
                                                  
 function showDone(ref) {
 	const done = ref !== null;
-	$("fb-done").classList.toggle("hidden", !done);
-	for (const id of ["fb-send", "fb-quick"]) $(id).classList.toggle("hidden", done);
-	$("fb-text").closest(".su-card")?.classList.toggle("hidden", done);
-	$("fb-close").textContent = done ? "Done" : "Cancel";
+	showPart(done ? "done" : "form");
 	if (done) {
 		$("fb-done-ref").textContent = "#" + ref;
 		const link = finishLink(location.origin);
@@ -25036,6 +25588,7 @@ function showDone(ref) {
 }
 function init$3() {
 	$("fb").onclick = openFb;
+	$("home-fb").onclick = openFb;
 	$("calib-fb").onclick = openFb;
 	$("orient-fb").onclick = openFb;
 	const cfb = $("cam-fb");
@@ -25108,10 +25661,10 @@ async function submit(quick) {
 		showDone(v.ref);
 	} else if (v && v.ok && v.held) {
 		hideFb();
-		$("msg").textContent = "✓ thanks — saved on this board" + tag + ". It goes out once ocdarts.com accepts this board again (see the red line on the scoreboard).";
+		$(_SAY).textContent = "✓ thanks — saved on this board" + tag + ". It goes out once ocdarts.com accepts this board again (see the red line on the scoreboard).";
 	} else if (v && v.ok) {
 		hideFb();
-		$("msg").textContent = "✓ thanks — feedback sent" + tag;
+		$(_SAY).textContent = "✓ thanks — feedback sent" + tag;
 	} else if (v && v.no_central) $("fb-msg").textContent = "this board is not connected to ocdarts.com, so the report cannot be sent from here.";
 	else $("fb-msg").textContent = isHostedSession() ? "could not reach your board through ocdarts.com — try again, or send from the tablet at the board" : "could not send — it will retry when the rig is back online";
 }
@@ -27332,6 +27885,7 @@ init_score();
 init_transport();
 init_admin_session();
 init_calib_result();
+init_calibrate();
 var WIZ = {
 	cams: [],
 	idx: 0,
@@ -27709,18 +28263,20 @@ init_press();
 init_icons();
 init_board();
 init_poll();
+init_visit();
 init_transport();
 init_hosted_player();
 init_visit_slots();
 init_contact();
 init_render();
-init_visit();
 init_help();
 init_glow();
 init_start();
 init_settings();
 init_ui_extensions();
 init_users();
+init_calibrate();
+init_cameras();
 init_setup();
 init_guest();
 init_pin();
@@ -27744,7 +28300,10 @@ bindRenderHooks({
 	refreshResumable
 });
 wireDrawHooks({ setVisitTotal: (s) => setVisitTotal(s) });
-wirePanHooks({ place: (ev) => place$1(ev) });
+wirePanHooks({
+	place: (ev) => place$1(ev),
+	onUserBoardTouch: () => cancelOppZoom()
+});
 var _jsErrs = 0;
 function _jsErrMark() {
 	_jsErrs++;
@@ -27766,14 +28325,14 @@ function initScreens() {
 	init$13({ jsErrs: () => _jsErrs });
 	init$21();
 	init$20();
-	init$8();
+	init$6();
 	init$16();
 	init$3();
 	init$4();
 	init$2();
 	init$1();
-	init$7();
-	init$6();
+	init$10();
+	init$11();
 	init();
 	bindSetupHooks({ renderStartMsg });
 	init$12();
@@ -27781,14 +28340,14 @@ function initScreens() {
 	init$18();
 	initSharing();
 	initPaneNav();
-	init$9();
+	init$7();
 	initGlow();
 	initViews({
 		setViewNav,
 		viewNavChanged
 	});
-	init$10();
-	init$11();
+	init$8();
+	init$9();
 	init$22();
 }
 function startMicBanner() {
@@ -27816,7 +28375,7 @@ function startCore() {
 			announce(s.events);
 		}
 		renderView(s);
-		zoomReset();
+		if (!oppZoomHolding()) zoomReset();
 		renderReviewHint(visitForSlots(s));
 	});
 	boot();
@@ -29013,6 +29572,9 @@ video {
 .min-w-\[44px\] {
   min-width: 44px;
 }
+.max-w-2xl {
+  max-width: 42rem;
+}
 .max-w-\[14rem\] {
   max-width: 14rem;
 }
@@ -29515,9 +30077,6 @@ video {
 }
 .pl-3 {
   padding-left: 0.75rem;
-}
-.pl-4 {
-  padding-left: 1rem;
 }
 .pl-5 {
   padding-left: 1.25rem;
@@ -30953,6 +31512,7 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-row{display:flex;align-items:center;gap:12px;min-width:0}
 .su-lbl{flex:0 0 7.5rem;font-size:.875rem;color:rgb(var(--c-ink-muted))}
 .su-unit{font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.fb-way{display:inline-flex;align-items:center;min-height:44px;color:rgb(var(--c-ink-bright));text-decoration:underline;overflow-wrap:anywhere}
 .su-note{font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink-muted))}
 .su-note:empty{display:none}
 .su-note b{color:rgb(var(--c-accent-text));font-weight:600}
@@ -31203,6 +31763,10 @@ html.in-app .pg-head{padding-left:52px}
 .cal-status-note .cal-link{min-height:0;margin-left:.25em}
 .cal-cams{display:grid}
 .cal-cam{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid rgb(var(--c-line)/.5);font-size:1rem}
+.cal-cam-bad{flex-wrap:wrap;align-items:baseline}
+.cal-cam-bad .cal-cam-num{text-align:left;flex:1 1 60%}
+.cal-cam-bad .cal-cam-num,.cal-cam-todo{font-variant-numeric:normal}
+.cal-cam-todo{flex:1 1 60%;font-size:.875rem;line-height:1.4;color:rgb(var(--c-ink))}
 .cal-cam-num{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .cal-shots{display:grid;gap:8px}
 .cal-shots-head{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--c-ink-muted))}
@@ -31213,7 +31777,7 @@ html.in-app .pg-head{padding-left:52px}
 .cal-step:empty{display:none}
 .cal-status .cal-link{min-height:44px}
                                                                                                              
-.cal-status .cal-status-note .cal-link{min-height:0;padding:13px 0;margin:-13px 0}
+.cal-cam-bad .cal-link,.cal-status .cal-status-note .cal-link{min-height:0;padding:13px 0;margin:-13px 0}
 .cal-orient{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
                                                                                                     
 .cal-orient-pic{width:min(100%,28rem,calc(100svh - 24rem))}
@@ -31529,6 +32093,7 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
   background:rgb(var(--c-surface-1));border:1px solid rgb(var(--c-line))}
 #home .home-step{min-height:3rem;padding:.6rem 1rem;border-radius:var(--radius);text-align:left;font-weight:700;
   background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+#home .home-step-2{background:transparent;color:rgb(var(--c-ink-bright));border:1px solid rgb(var(--c-accent))}
 #home .home-group h3{margin:0 0 .45rem .1rem;font-size:.75rem;font-weight:600;letter-spacing:.08em;
   text-transform:uppercase;color:rgb(var(--c-ink-muted))}
 #home .home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
@@ -31548,7 +32113,7 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
 
                                                                     
                                                                                                  
-                                                                                                   
+                                                                                                              
                                                                                                    
                                                                                           
                                                                                                       
@@ -31559,7 +32124,7 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
 #home-bar .home-bar-in{display:flex;flex-direction:column;gap:.4rem;padding-top:.5rem;padding-bottom:.5rem}
 #home-bar .home-bar-msg{line-height:1.3}
 #home-bar .home-bar-msg:empty{display:none}
-#home-bar .home-keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem}
+#home-bar .home-keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.5rem}
 #home-bar .home-bkey:not(.hidden){min-height:3.5rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;
   border-radius:var(--radius);background:rgb(var(--c-surface-2));color:rgb(var(--c-ink));font-size:1.1rem;text-decoration:none}
 #home-bar .home-bkey:active{background:rgb(var(--c-surface-3))}
@@ -31567,12 +32132,19 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
                                                                   
 #home-bar .home-bkey small{font-size:.75rem;line-height:1;opacity:.85}
 #home-bar .home-bkey.needed{background:rgb(var(--c-calib));color:rgb(var(--c-calib-contrast))}
-                                                                                                       
+                                                                                                      
 @media (max-width:620px){
-  #home-bar .home-keys{gap:.3rem;grid-template-columns:repeat(5,minmax(min-content,1fr))}
+  #home-bar .home-keys{gap:.3rem;grid-template-columns:repeat(6,minmax(min-content,1fr))}
   #home-bar .home-bkey:not(.hidden){padding:0 .15rem}
   #home-bar .home-bkey span{font-size:.62rem;white-space:nowrap}
   #home-bar .home-bkey small{font-size:.56rem;white-space:nowrap}
+}
+                                                                               
+@media (max-width:379px){
+  #home-bar .home-keys{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #home-bar .home-bkey:not(.hidden){min-height:3.25rem}
+  #home-bar .home-bkey span{font-size:.75rem}
+  #home-bar .home-bkey small{font-size:.62rem}
 }
 @media (orientation:landscape){
   #home-bar .home-bkey:not(.hidden){min-height:3rem;display:grid;grid-template-columns:auto auto;-moz-column-gap:.5rem;column-gap:.5rem;row-gap:.1rem;
@@ -31580,6 +32152,12 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
   #home-bar .home-bkey>:first-child{grid-row:span 2}
   #home-bar .home-bkey span{font-size:.875rem;grid-column:2}
   #home-bar .home-bkey small{grid-column:2}
+}
+                                                                                      
+@media (orientation:landscape) and (max-width:820px){
+  #home-bar .home-keys{gap:.3rem;grid-template-columns:repeat(6,minmax(min-content,1fr))}
+  #home-bar .home-bkey:not(.hidden){-moz-column-gap:.35rem;column-gap:.35rem;padding:0 .15rem}
+  #home-bar .home-bkey span,#home-bar .home-bkey small{font-size:.75rem;white-space:nowrap}
 }
 .home-bar-room{padding-bottom:calc(var(--home-bar-h,6rem) + 1.25rem)}
 
@@ -31621,6 +32199,9 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
                                                                                                    
                                 
                                                                                                       
+#dart-crop-svg:not([hidden]){display:flex;align-items:center;justify-content:center}
+#dart-crop-svg svg{width:100%;height:100%;max-width:100%;max-height:100%;display:block}
+#dart-crop-img[hidden]{display:none}
 #dart-crops.is-visit #dart-crop-hint{display:none}
 #dart-crops.is-visit #dart-crop-cap:empty{display:none}
 #dart-crops.is-visit #dart-crop-cap{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
@@ -31673,6 +32254,17 @@ button:disabled:not([class*="opacity-"]){opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){
   #objective.success-moment #gscore,
   #match-board .pcard.success-moment>.pcard-score{animation-name:success-glow}}
+
+                                                                               
+                                                                                   
+@keyframes opp-pin-ripple{
+  0%{r:2.2px;opacity:.85}
+  100%{r:16px;opacity:0}}
+.opp-pin-ripple{
+  pointer-events:none;fill:none;
+  animation:opp-pin-ripple .4s ease-out 1 forwards}
+@media (prefers-reduced-motion:reduce){
+  .opp-pin-ripple{animation:none;opacity:0}}
 
                                                                     
                                                                                                   
@@ -32149,7 +32741,9 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     
     <div id="home-firstrun" class="hidden home-ready">
       <div class="text-base font-bold text-ink-bright">Get this board ready</div>
-      <div class="text-sm text-ink-muted">Train the machine that trains you.</div>
+      <div id="home-firstrun-sub" class="text-sm text-ink-muted">Train the machine that trains you.</div>
+      
+      <button id="firstrun-calib" type="button" class="home-step hidden"><i data-icon="target"></i> Calibrate<span class="block text-xs font-normal opacity-90">The cameras learn where your board is. Pull the darts and switch the board light on.</span></button>
       <button id="show-guide" type="button" class="home-step"><i data-icon="book"></i> How to train<span class="block text-xs font-normal opacity-90">2 minutes — what makes your throws count</span></button>
     </div>
     <div id="home-recents" class="contents"></div>
@@ -32378,6 +32972,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     
     <button id="calib-start" data-tip-title="Calibrate" data-tip="Looks at the cameras first; recalibrate from there if needed." type="button" class="home-bkey" title="Calibrate — looks at the cameras first if already calibrated" aria-label="Calibrate — looks at the cameras first if already calibrated"><i data-icon="target"></i><span>Calibrate</span><small>cameras first</small></button>
     <button id="start-settings" data-tip-title="Settings" data-tip="Caller, theme, players and board options." type="button" class="home-bkey"><i data-icon="settings"></i><span>Settings</span></button>
+    <button id="home-fb" data-tip-title="Feedback" data-tip="Something wrong or unclear? One line is enough." type="button" class="home-bkey"><i data-icon="message"></i><span>Feedback</span></button>
     <a href="/changelog" class="home-bkey" data-tip-title="What's new" data-tip="What changed in each version of the trainer."><i data-icon="sparkles"></i><span>What's new</span></a>
   </nav>
  </div>
@@ -32425,6 +33020,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     
     <div id="dart-crops" data-press="off" role="button" tabindex="0" class="hidden absolute inset-0 z-[20] flex-col items-center justify-center gap-2 p-2 bg-surface-1 cursor-pointer" aria-label="Opponent's last dart — tap to see the board">
       <img id="dart-crop-img" alt="" class="min-h-0 flex-1 max-w-full aspect-square object-contain rounded-theme ring-1 ring-line"/>
+      <div id="dart-crop-svg" hidden class="min-h-0 flex-1 max-w-full aspect-square rounded-theme ring-1 ring-line"></div>
       <div id="dart-crop-cap" class="min-h-[3rem] text-5xl font-extrabold leading-none text-ink tabular-nums"></div>
       
       <div id="dart-pills" class="hidden" role="group" aria-label="Their visit's pictures">
@@ -33326,6 +33922,13 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
         </div>
         <p id="fb-quick-note" class="su-note">No time to type? <b>Quick snap</b> sends the screen now, and you
           add the words later on a PC.</p>
+      </div>
+      
+      <div id="fb-offline" class="su-card pg-narrow hidden">
+        <p class="font-semibold text-ink-bright">This board is not connected to ocdarts.com, so it cannot send feedback.</p>
+        <p class="su-note">Please write to us instead. One line is enough, and a photo of the screen helps.</p>
+        <p><a class="fb-way" href="mailto:hello@ocdarts.com">hello@ocdarts.com</a></p>
+        <p><a class="fb-way" href="https://github.com/opencoredarts/ocd/discussions" target="_blank" rel="noopener">github.com/opencoredarts/ocd/discussions</a></p>
       </div>
       
       <div id="fb-done" class="su-card pg-narrow hidden">

@@ -88,7 +88,7 @@ class _Monitor(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
     def pop_flight(self):
@@ -439,6 +439,22 @@ def test_confirmed_takeout_refreshes_anchor(client, app_state):
     r = client.get("/poll").json()
     assert r.get("takeout") is True
     assert app_state.empty_anchor is not old_anchor            # confirmed-empty refresh fired
+
+
+def test_a_pull_found_by_the_dispute_probe_refreshes_the_anchor_too(client, app_state):
+    """The probe reads the board because nothing settled; when it finds the board empty, its
+    picture is as good a new reference as a settled one. Without the refresh the drift that
+    caused the dispute would stay in the anchor and dispute the next pull as well."""
+    _start_game_and_commit_three_darts(client)
+    old_anchor = app_state.empty_anchor
+    _inject_settled_event(client, frames=_frames_far_from_anchor())
+    client.get("/poll")
+    assert app_state.disputed is True and app_state.empty_anchor is old_anchor
+    app_state.verdict_flash_at -= 10.0                 # the last dart's light is long out
+    client.board["now"] = _frames_matching(old_anchor)
+    app_state.disputed_at = time.monotonic() - _DISPUTE_MAX_S - 1
+    assert client.get("/poll").json().get("takeout") is True
+    assert app_state.empty_anchor is not old_anchor
 
 
 def test_partial_pull_takeout_does_not_refresh_anchor(client, app_state):

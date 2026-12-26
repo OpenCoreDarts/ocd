@@ -53,7 +53,7 @@ def _seed_cal(cal_root, confirmed=True, k=5):
 
 def _fake_calibrate(monkeypatch):
     """The real solver: writes an AUTO orientation — note NO 'source' key (that's the trap)."""
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         res = {"camera": cam, "homography": [1, 0, 0, 0, 1, 0, 0, 0, 1],
                "reproj_error_mm": 8.0,
                "orientation": {"k": 3, "confidence": 0.4, "resolved": False},

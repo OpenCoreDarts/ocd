@@ -27,9 +27,9 @@ class Sub(NullCentral):
     def __init__(self):
         self.health, self.events, self.feedback = [], [], []
 
-    def post_health(self, p): self.health.append(p)
-    def post_events(self, p): self.events.append(p)
-    def post_feedback(self, p): self.feedback.append(p)
+    def post_health(self, payload): self.health.append(payload)
+    def post_events(self, payload): self.events.append(payload)
+    def post_feedback(self, payload): self.feedback.append(payload)
     def submit_throw(self, *a, **k): return None
     def post_highscore(self, *a, **k): return None
     def post_elo(self, *a, **k): return None
@@ -39,7 +39,7 @@ class Sub(NullCentral):
     def get_profile(self, *a, **k): return {}
     def get_elo(self, *a, **k): return []
     def read_orientation(self, *a, **k): return {}
-    def flush(self): return 0
+    def flush(self, now=None): return 0
     def pending(self): return 0
 
 
@@ -129,7 +129,7 @@ def test_event_log_ships_and_the_cursor_only_advances_on_success(app, tmp_path):
 
     # a FAILING post must not advance the cursor: the window replays
     class Boom(Sub):
-        def post_events(self, p): raise RuntimeError("offline")
+        def post_events(self, payload): raise RuntimeError("offline")
     cl.post("/detect")
     t2 = Telemetry(Boom(), "friend-1", str(tmp_path / "calibration"), log, lambda: {},
                    data_dir=str(tmp_path))
@@ -272,9 +272,9 @@ def test_a_central_that_ignores_the_new_fields_does_not_break_the_beat():
     from trainer.telemetry import Telemetry
 
     class OldCentral(Sub):
-        def post_health(self, p):
+        def post_health(self, payload):
             known = {"rig_id", "ts", "version", "model_version", "detail"}
-            self.health.append({k: v for k, v in p.items() if k in known})
+            self.health.append({k: v for k, v in payload.items() if k in known})
     sub = OldCentral()
     t = Telemetry(sub, rig_id="r", cal_dir="/nonexistent", event_log="/nonexistent",
                   state_fn=lambda: {"wire_refiner": {"mode": "serve", "model": "wr-x"}},

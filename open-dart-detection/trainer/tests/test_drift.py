@@ -36,7 +36,7 @@ def _fake_solve(monkeypatch, moved_deg=0.0, k=0, reproj=8.0, wires=20, interp=0,
     """Patch the solver: the live board re-derives with its GEOMETRY rotated by `moved_deg`
     (a bumped camera) and auto-detected orientation `k`. A fresh solve is NOT human-confirmed,
     which is exactly the case that used to produce a bogus 18°·n drift reading."""
-    def fake(img, cam, out_root=None):
+    def fake(img, cam, out_root):
         a = np.deg2rad(moved_deg)
         H = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1.0]])
         ori = {"k": k, "confidence": 0.9, "resolved": True}

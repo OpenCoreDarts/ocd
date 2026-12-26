@@ -27,7 +27,7 @@ ring, None without a finder). A maintainer tool reads the stamp.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import math
 import os
@@ -38,6 +38,9 @@ import weakref
 from collections import deque
 
 from trainer import params
+
+if TYPE_CHECKING:
+    import numpy as np
 
 MODES = ("off", "shadow", "live")
 IDLE_S = 10.0              # the worker leaves after this long without a dart (and comes back with the next)
@@ -56,7 +59,7 @@ def parse_mode(raw: str | None, default: str = "live") -> str:
     return default
 
 
-def start_point(est, phi: float, bias: float, agree_mm: float = AGREE_MM):
+def start_point(est, phi: float, bias: float, agree_mm: float = AGREE_MM) -> tuple[np.ndarray | None, str]:
     """(board point (2), source) without the old model: geometry's answer, radially shifted as it is
     served; else the median of the tip ends that agree (two within `agree_mm`); else of all of them;
     else (None, "none"). THE one derivation: model.eval_no_tipnet_replay calls it too."""

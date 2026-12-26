@@ -16,10 +16,14 @@ From the same apt repository as the board:
 sudo apt install ocd-wled
 ```
 
-The package puts the module under `/opt/ocd-wled/ocd_wled/`, installs
-`ocd-wled.service`, and writes `/etc/ocd-wled.conf` from the example if that
-file is not already there. Installing or updating starts the bridge only while the board's
-trainer is running; otherwise it waits for the trainer. The board scores the same without this package.
+What it installs:
+
+- the module under `/opt/ocd-wled/ocd_wled/`
+- the service `ocd-wled.service`
+- `/etc/ocd-wled.conf`, from the example, if that file is not already there
+
+Installing or updating starts the bridge only while the board's trainer is running; otherwise it waits for the
+trainer. The board scores the same without this package.
 
 Logs:
 
@@ -65,14 +69,18 @@ separate WLED or GLEDOPTO controller. The unit ships disabled:
 sudo systemctl enable --now ocd-wled-shim
 ```
 
-Config is `/etc/ocd-wled-shim.conf` (LED count, a 0.0–1.0 brightness, HTTP port,
-bind address). The shim listens on `127.0.0.1` by default: the bridge and
-darts-wled reach it on localhost. To open it to the LAN for a real WLED app,
-set `WLED_BIND=0.0.0.0` in that file and restart the unit. Presets are
-`/var/lib/ocd-wled-shim/presets.json`. The bridge's `WLED_URL` default
-`http://localhost` already reaches this server. Autodarts mode uses it too: the
-unit does not follow ocd-core, so the lights stay up when the board is not
-in trainer mode.
+Its settings are in `/etc/ocd-wled-shim.conf`: the LED count, a 0.0–1.0 brightness, the HTTP port and the bind
+address. Presets are in `/var/lib/ocd-wled-shim/presets.json`.
+
+**Who can reach it.** It listens on `127.0.0.1`, where the bridge (`WLED_URL=http://localhost`, the default) and
+darts-wled find it. To open it to the LAN for a real WLED app, set this and restart the unit:
+
+```
+WLED_BIND=0.0.0.0
+```
+
+**In Autodarts mode too.** The unit does not follow ocd-core, so the lights stay up when the board is not in
+trainer mode.
 
 Count the strip from the install directory:
 

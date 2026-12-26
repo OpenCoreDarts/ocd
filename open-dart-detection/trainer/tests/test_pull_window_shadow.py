@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 import trainer.params as params
 from trainer.monitor_port import MonitorBase
 from trainer.pipeline import decide as pipeline_decide
-from trainer.pipeline.pull_window_shadow import (pair_outcome, replay_counts, replay_windows,
-                                                 trigger)
+from trainer.pipeline.pull_window_shadow import (lost_dart, pair_outcome, replay_counts,
+                                                 replay_windows, trigger)
 from trainer.server import create_app
 from trainer.tests._clock import FakeClock
 from trainer.throw_source import Proposal
@@ -131,11 +131,11 @@ class _Model:
         return Proposal(contact_mm={"x": 0.0, "y": 50.0}, source="model")
 
 
-def _mk(tmp_path, monkeypatch):
+def _mk(tmp_path, monkeypatch, source=None):
     monkeypatch.setenv("DT_STEP3", "off")
     mon = _Mon()
     app = create_app(str(tmp_path), capture_fn=lambda: mon.board_now, ts_fn=lambda: "1",
-                     throw_source=_Model(), monitor=mon, batch_review=True)
+                     throw_source=source or _Model(), monitor=mon, batch_review=True)
     cl = TestClient(app)
     cl.post("/game/new", json={"mode": "count_up", "config": {"rounds": 3}})
     pipe = cl.app.state.test_hooks["pipe"]
@@ -213,6 +213,100 @@ def test_shadow_pairs_a_later_two_dart_detection(tmp_path, monkeypatch):
     assert len(pipe.st.held) == 1
 
 
+NOTED = {"x": 0.0, "y": 50.0}       # what _Read answers for the dart that lay there at the check
+SECOND = {"x": 60.0, "y": -40.0}     # ... and for the one that came after it
+
+
+class _Read(_Model):
+    """Answers by what is NEW between the two pictures it is given: the right-hand dart alone is the
+    second one; anything that includes the left-hand dart reads as the noted one."""
+
+    def propose(self, frames, prev=None):
+        assert prev is not None
+        new = np.abs(frames[0].astype(int) - prev[0].astype(int)).max(axis=2) > 50
+        return Proposal(contact_mm=dict(NOTED if new[:, :400].any() else SECOND), source="model")
+
+
+def _two_darts(tmp_path, monkeypatch):
+    _, pipe, mon, clock = _mk(tmp_path, monkeypatch, _Read())
+    _pull_then_check(pipe, mon, clock, _board(1))
+    clock.advance(1.9)
+    mon.land(_board(2))
+    pipe.decide_once()
+    return pipe, mon, clock
+
+
+def _second(tmp_path):
+    return [r for r in _log(tmp_path, "pull_window_shadow") if r.get("phase") == "second"]
+
+
+def test_the_other_dart_of_two_is_read_against_the_check_picture(tmp_path, monkeypatch):
+    pipe, _, clock = _two_darts(tmp_path, monkeypatch)
+    assert _second(tmp_path) == []                        # the recorded dart does not wait for it
+    clock.advance(0.1)
+    pipe.decide_once()
+    (row,) = _second(tmp_path)
+    assert (row["x_mm"], row["y_mm"]) == (SECOND["x"], SECOND["y"])
+    assert row["lost"] == "second"                        # the detection scored the noted dart
+    assert len(pipe.st.held) == 1                         # still nothing added to the visit
+    assert pipe.st.pull_window_second is None
+    pipe.decide_once()
+    assert len(_second(tmp_path)) == 1
+
+
+def test_a_pull_before_the_quiet_tick_drops_the_second_reading(tmp_path, monkeypatch):
+    pipe, mon, clock = _two_darts(tmp_path, monkeypatch)
+    pipe.do_takeout(_board(0), "test_pull", {"empty_change": 0})
+    mon.board_now = _board(0)
+    clock.advance(0.1)
+    pipe.decide_once()
+    assert _second(tmp_path) == [] and pipe.st.pull_window_second is None
+
+
+def test_two_darts_without_a_position_are_not_read_with_the_next_dart(tmp_path, monkeypatch):
+    class _NoTipOnce(_Read):
+        tips = iter([True, False, True])         # the check, the two darts, the dart after them
+
+        def propose(self, frames, prev=None):
+            p = super().propose(frames, prev)
+            return p if next(self.tips, True) else Proposal(contact_mm=None, source="model")
+
+    _, pipe, mon, clock = _mk(tmp_path, monkeypatch, _NoTipOnce())
+    _pull_then_check(pipe, mon, clock, _board(1))
+    clock.advance(1.9)
+    mon.land(_board(2))
+    pipe.decide_once()
+    assert pipe.st.held == []
+    clock.advance(1.9)
+    mon.land(_board(3))
+    pipe.decide_once()
+    assert len(pipe.st.held) == 1
+    clock.advance(0.1)
+    pipe.decide_once()
+    assert _second(tmp_path) == []
+
+
+def test_one_dart_leaves_nothing_to_read(tmp_path, monkeypatch):
+    _, pipe, mon, clock = _mk(tmp_path, monkeypatch, _Read())
+    _pull_then_check(pipe, mon, clock, _board(1))
+    clock.advance(0.25)
+    mon.land(_board(1))
+    pipe.decide_once()
+    clock.advance(0.1)
+    pipe.decide_once()
+    assert _second(tmp_path) == [] and pipe.st.pull_window_second is None
+
+
+@pytest.mark.parametrize("scored, lost", [
+    ({"x": 1.0, "y": 51.0}, "second"),       # the detection scored the noted dart
+    ({"x": 58.0, "y": -41.0}, "noted"),      # it scored the other one
+    (None, None),                            # it had no position: nothing to compare
+])
+def test_the_lost_dart_is_the_one_the_detection_did_not_score(scored, lost):
+    assert lost_dart(scored, NOTED, SECOND) == lost
+    assert lost_dart(scored, NOTED, None) is None
+
+
 def test_switch_off_logs_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(params, "PULL_WINDOW_SHADOW", False)
     _, pipe, mon, clock = _mk(tmp_path, monkeypatch)
@@ -252,3 +346,30 @@ def test_replay_counts_recovery_double_and_miss_on_a_synthetic_log():
     assert counts["missed"] == 1
     assert counts["unconfirmed"] == 1
     assert counts["lost"] == 2
+    assert counts["second_read"] == 0
+
+
+def test_replay_counts_which_of_the_two_darts_was_lost():
+    def visit(t, lost):
+        return [_r(t, "takeout"),
+                _r(t + 2.0, "pull_window_shadow", phase="recheck", drift=320, field="S9"),
+                _r(t + 2.6, "pull_window_shadow", phase="pair", inc=640, drift=320, multi_dart=True,
+                   would_double=False, reason="multi_dart"),
+                _r(t + 2.7, "pull_window_shadow", phase="second", field="T20", lost=lost)]
+    counts = replay_counts(replay_windows(
+        visit(0.0, "second") + visit(10.0, "second") + visit(20.0, "noted") + [_r(30.0, "game_new")]))
+    assert counts["recovered"] == counts["second_read"] == 3
+    assert (counts["lost_second"], counts["lost_noted"]) == (2, 1)
+
+
+def test_two_darts_the_visit_did_not_take_are_not_read(tmp_path, monkeypatch):
+    """The card was closed in the same moment: there is no recorded dart to compare with."""
+    _, pipe, mon, clock = _mk(tmp_path, monkeypatch, _Read())
+    _pull_then_check(pipe, mon, clock, _board(1))
+    clock.advance(1.9)
+    monkeypatch.setattr(pipe, "hold", lambda *a, **k: {"event": False})
+    mon.land(_board(2))
+    pipe.decide_once()
+    clock.advance(0.1)
+    pipe.decide_once()
+    assert _second(tmp_path) == []

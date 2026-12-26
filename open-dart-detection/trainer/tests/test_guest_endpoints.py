@@ -157,7 +157,9 @@ def test_answer_scan_reads_the_reply_code(board):
                         "exp": int(evt["tags"][3][1]), "name": "Jöhn", "sig": evt["sig"]}, separators=(",", ":"))
     buf = io.BytesIO()
     segno.make(reply).save(buf, kind="png", scale=6, border=4)
-    ok, jpg = cv2.imencode(".jpg", cv2.imdecode(np.frombuffer(buf.getvalue(), np.uint8), cv2.IMREAD_COLOR))
+    png = cv2.imdecode(np.frombuffer(buf.getvalue(), np.uint8), cv2.IMREAD_COLOR)
+    assert png is not None
+    ok, jpg = cv2.imencode(".jpg", png)
     r = c.post("/guest/answer-scan", json={"nonce": o["nonce"], "image_b64": base64.b64encode(jpg.tobytes()).decode()})
     assert r.status_code == 200, r.text
     assert c.get("/guest/pending").json()["state"] == "arrived"

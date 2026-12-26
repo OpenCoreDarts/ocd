@@ -126,6 +126,12 @@ export function renderHome(v: HomeView, on: HomeActions, desc: Record<string, st
   resume?.classList.toggle('hidden', v.quick.kind !== 'resume')
   again?.classList.toggle('hidden', v.quick.kind !== 'again')
   first?.classList.toggle('hidden', v.quick.kind !== 'first-run')
+  // No dart scores without a calibration, so that is the first step and the one filled key; the guide comes second.
+  const uncalibrated = v.calibrate === 'needed'
+  el('firstrun-calib')?.classList.toggle('hidden', !uncalibrated)
+  el('show-guide')?.classList.toggle('home-step-2', uncalibrated)
+  const sub = el('home-firstrun-sub')
+  if (sub) sub.textContent = uncalibrated ? 'Two steps before your first game.' : 'Train the machine that trains you.'
   if (v.quick.kind === 'again') {
     const q = v.quick
     el('home-again-title').textContent = q.title
@@ -172,5 +178,5 @@ export function renderHome(v: HomeView, on: HomeActions, desc: Record<string, st
     box.replaceChildren(...out)
   }
 
-  el('calib-start')?.classList.toggle('needed', v.calibrate === 'needed')
+  el('calib-start')?.classList.toggle('needed', uncalibrated)
 }

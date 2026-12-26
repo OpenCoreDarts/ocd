@@ -660,6 +660,10 @@ def persist_throw_frames(st, rd, facts: DartFacts, frames, prev, overflow, fligh
     A failed save is a lost training throw, so it goes to the decision log (`elog`), which
     telemetry ships — on another board a journal line is invisible."""
     tiv, confirmed, proposed, bounce = facts.tiv, facts.confirmed, facts.proposed, facts.bounce
+    if not frames:                            # no camera answered: the dart counts, no picture to keep
+        if elog is not None:
+            elog("error", where="save_throw", err="no_frames", round_dir=str(rd), dart=tiv)
+        return
     confidence, miss_mass, arb = facts.confidence, facts.miss_mass, facts.arb
     extra = {}
     if facts.late_add:
@@ -944,10 +948,14 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
         tctx["proposal_frames"] = dart.proposal_frames
     # Who made this dart: in the CONTEXT like arb, so it reaches an old
     # central too and a correction repost carries it. An unknown source stays "unknown" — never guessed.
-    from trainer.pipeline.origin import origin_facts
+    from trainer.pipeline.origin import PLAYER_SOURCES, origin_facts
     _of = origin_facts(source, bounce, confirmed is not None)
+    _unseen = ctx.monitor is None and not frames and source in PLAYER_SOURCES
+    if _unseen:
+        # Tapped on a board without cameras: not a dart the detection missed, so not one of its figures.
+        _of["dart_origin"] = "unknown"
     tctx.update(_of)
-    if _of["dart_origin"] == "unknown":
+    if _of["dart_origin"] == "unknown" and not _unseen:
         ctx.elog("dart_origin_unknown", source=source, bounce=bool(bounce))
     # Who threw it, as they were when the game started (proof is fixed at
     # play time): a key or pass removed mid-game does not change whose dart it is.

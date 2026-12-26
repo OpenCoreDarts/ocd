@@ -435,15 +435,23 @@ export async function captureCamerasEvidence(): Promise<string | null> {
 
 const TONE: Record<string, string> = { ok: 'is-ok', warn: 'is-warn', severe: 'is-severe', muted: '' }
 
+/** A board started without its cameras has nothing to show here; an unread view counts as with.*/
+function hasCameras(): boolean {
+  return !st.VIEW || st.VIEW.auto !== false
+}
+
 /** The pane's one status cell and each feed's name and line, from the last /status the page
  * holds (no new route) and what each feed's own request said. `focus`: the camera a notice named —
  * the pane opens scrolled to it.*/
 function paintFit(focus?: number): void {
   const cf = st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit
-  const v = camerasPane(cf, FEED, Date.now() / 1000)
+  const v = camerasPane(cf, FEED, Date.now() / 1000, hasCameras())
   const key = JSON.stringify([v, FEED])
   if (key !== lastPaint) {
     lastPaint = key
+    // no cameras: no empty pictures and no key that cannot work
+    $('cam-feeds').classList.toggle('hidden', !hasCameras())
+    $('cam-actions').classList.toggle('hidden', !hasCameras())
     const box = $('cam-status')
     box.dataset.tone = v.status.tone === 'info' ? '' : v.status.tone
     $('cam-status-label').textContent = v.status.label
@@ -492,7 +500,7 @@ export function openCameras(focus?: number): void {
   if (sc) sc.scrollTop = 0
   gen += 1                                     // invalidates any pending chains from a prior open
   const g = gen
-  for (const c of CAMS) { calSaved[c] = false; tick(c, g) }
+  for (const c of CAMS) { calSaved[c] = false; if (hasCameras()) tick(c, g) }
 }
 
 export function closeCameras(): void {

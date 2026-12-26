@@ -10,6 +10,7 @@ plugin can rely on them existing. A plugin may also attach its own ctx.<name> ob
 (trainer/plugins.py); those are the plugin's, not this class's.
 
 Method bodies are the pre-decomposition server.py closures, verbatim."""
+import contextlib
 import json
 import os
 import threading
@@ -23,6 +24,7 @@ from trainer.monitor_port import MonitorPort
 if TYPE_CHECKING:
     from trainer.admins import Admins
     from trainer.bindings import Bindings
+    from trainer.board_model import BoardModel
     from trainer.guest import GuestStore
 
 
@@ -65,6 +67,7 @@ class TrainerContext:
         # cannot reach is not a feature, and /models says so rather than pretending.
         self.model_pref = None
         self.model_sync = None
+        self.board_model: BoardModel | None = None   # which model file, on which calibration (set by __main__)
         self.fieldab = None          # FieldabClient (set by __main__; None = not participating)
         self.fieldab_active = False  # an arm overlay is serving (maybe_swap_model defers on it)
         self._fieldab_prev = None    # (source, version) to restore when the overlay drops
@@ -97,6 +100,10 @@ class TrainerContext:
         # request path reads/clears them in maybe_swap_model — this lock makes that hand-off
         # race-free.
         self._pending_lock = threading.Lock()
+        # Held by whatever writes the calibration files (two at once would mix their cameras) and while a
+        # model that comes in reads them.
+        self.calibration_lock = threading.Lock()
+        self._swap_refused = None     # the waiting model that could not read the calibration (said once)
 
     @property
     def cal_root(self) -> str:
@@ -575,6 +582,33 @@ class TrainerContext:
         self.elog("session_bounce", session_id=st.session_dir.name)
         self.touch()
 
+    def _on_current_geometry(self, source, version) -> bool:
+        """Give a model that is about to serve the calibration as it is now: it was built when it was downloaded, and
+        the board may have been calibrated since. False when it cannot read it: the serving model goes on, and the
+        next idle moment asks again. Never raises, this runs in the decision loop."""
+        try:
+            if hasattr(source, "reload"):
+                source.reload()
+        except Exception as e:  # noqa: BLE001
+            if self._swap_refused is not source:
+                self._swap_refused = source
+                self.elog("error", where="model_swap_reload", err=str(e))
+                print("[trainer] model %s waits: it cannot read the calibration (%s)" % (version, e), flush=True)
+            return False
+        self._swap_refused = None
+        return True
+
+    @contextlib.contextmanager
+    def _calibration_at_rest(self):
+        """True while no calibration is being written, and none starts inside the block. False: half of the
+        files may be new already, so no model comes in now. The next idle moment asks again."""
+        free = self.calibration_lock.acquire(blocking=False)
+        try:
+            yield free
+        finally:
+            if free:
+                self.calibration_lock.release()
+
     def maybe_swap_model(self):
         """Apply a downloaded OTA model when idle — unless a fieldab arm overlay is active
         (overlay wins over OTA, fieldab v3 spec): the staged stable head stays pending and
@@ -582,8 +616,13 @@ class TrainerContext:
         with self._pending_lock:
             if self.fieldab_active:
                 return
-            if self.st.pending_source is not None and self.idle_boundary():
-                self.st.throw_source = self.st.pending_source
+            waiting = self.st.pending_source
+            if waiting is None or not self.idle_boundary():
+                return
+            with self._calibration_at_rest() as at_rest:
+                if not at_rest or not self._on_current_geometry(waiting, self.st.pending_version):
+                    return
+                self.st.throw_source = waiting
                 self.st.model_version = self.st.pending_version
                 self.st.pending_source = None
                 print("[trainer] hot-swapped to model %s" % self.st.model_version, flush=True)
@@ -608,24 +647,59 @@ class TrainerContext:
                 # wake above still lets the client notice a central flip between games.
                 return
             des = fc.desired()
-            if des is None:
-                if self.fieldab_active:
-                    self.bounce_session()
-                    src, ver = self._fieldab_prev or (None, None)
-                    if src is not None:
-                        self.st.throw_source, self.st.model_version = src, ver
-                    self.fieldab_active, self._fieldab_prev = False, None
-                    self.elog("fieldab_overlay_drop")
+            serves_already = (not self.fieldab_active if des is None
+                              else self.fieldab_active and des[1] == self.st.model_version)
+            if serves_already:
                 return
-            fid, ver, src = des
-            if self.fieldab_active and ver == self.st.model_version:
+            with self._calibration_at_rest() as at_rest:
+                if at_rest:
+                    self._turn_fieldab(des)
+
+    def _turn_fieldab(self, des) -> None:
+        """Put the arm `des` on, or take the overlay off (None). maybe_apply_fieldab holds the locks."""
+        if des is None:
+            src, ver = self._fieldab_prev or (None, None)
+            if src is not None and not self._on_current_geometry(src, ver):
                 return
-            if not self.fieldab_active:
-                self._fieldab_prev = (self.st.throw_source, self.st.model_version)
             self.bounce_session()
-            self.st.throw_source, self.st.model_version = src, ver
-            self.fieldab_active = True
-            self.elog("fieldab_arm_apply", fieldab_id=fid, version=ver)
+            if src is not None:
+                self.st.throw_source, self.st.model_version = src, ver
+            self.fieldab_active, self._fieldab_prev = False, None
+            self.elog("fieldab_overlay_drop")
+            return
+        fid, ver, src = des
+        if not self._on_current_geometry(src, ver):
+            return
+        if not self.fieldab_active:
+            self._fieldab_prev = (self.st.throw_source, self.st.model_version)
+        self.bounce_session()
+        self.st.throw_source, self.st.model_version = src, ver
+        self.fieldab_active = True
+        self.elog("fieldab_arm_apply", fieldab_id=fid, version=ver)
+
+    def first_calibration(self) -> bool:
+        """A calibration was accepted. A board that started without one has no model running: load the
+        installed one now. True when it scores from here on.
+
+        Not held back for an idle moment like a model swap: nothing was scoring before, and a
+        calibration is only taken with no dart in the board."""
+        bm = self.board_model
+        if bm is None or getattr(self.st.throw_source, "source", "manual") == "model":
+            return False
+        bm.calibrated = True
+        model = None
+        try:
+            model = bm.installed()
+        except Exception as e:  # noqa: BLE001 — the calibration is good and stays; the board still takes taps
+            self.elog("error", where="first_calibration_model", err=str(e))
+            print("[trainer] calibrated, but the model does not load: %s" % e, flush=True)
+        if model is not None:
+            with self._pending_lock:
+                self.st.throw_source, self.st.model_version = model     # a newer download swaps in after it
+            print("[trainer] calibrated: scoring with model %s" % self.st.model_version, flush=True)
+        if self.model_sync is not None:
+            self.model_sync.wake()       # it could not load any download before this
+        return model is not None
 
     def set_pending_model(self, source, version):    # called by the OTA poller (off the request path)
         with self._pending_lock:

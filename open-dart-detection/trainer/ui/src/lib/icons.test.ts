@@ -19,7 +19,7 @@ test('every icon is a 24x24 currentColor SVG hidden from screen readers, with no
 // These controls carry an icon, not an emoji.
 const CONTROLS = ['results', 'share', 'bounce', 'phantom', 'missing', 'detect', 'lb', 'calib', 'fb',
   'settings', 'repeatgame', 'dart-view-photo', 'dart-view-board', 'show-lb', 'show-stats', 'calib-start',
-  'start-settings', 'resume-go', 'home-again-go', 'show-guide', 'play-opts-start', 'play-rotate', 'play-shuffle']
+  'start-settings', 'home-fb', 'resume-go', 'home-again-go', 'firstrun-calib', 'show-guide', 'play-opts-start', 'play-rotate', 'play-shuffle']
 
 test('the panel, home and Play controls carry SVG icons instead of emoji (no emoji left in their markup)', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')

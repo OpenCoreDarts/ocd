@@ -66,7 +66,7 @@ def test_the_monitor_dumps_a_near_miss_only_when_asked(tmp_path):
     import threading
     from trainer.monitor import CameraMonitor
     m = CameraMonitor.__new__(CameraMonitor)
-    m._lock, m._near_misses, m._caps = threading.Lock(), [], [0]
+    m._lock, m._near_misses, m._caps = threading.Lock(), [], {0: None}
     m._nm = None
     a = {"ts": 1000.0, "trig_peak": 0.45, "peak_a": 18, "peak_b": None, "thresh_a": 40, "thresh_b": 139,
          "driver": "maxcam"}

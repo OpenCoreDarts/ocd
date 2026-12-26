@@ -33,6 +33,7 @@ from calibration.board_model import (
     TRIPLE_INNER_MM,
     TRIPLE_OUTER_MM,
 )
+from calibration.frames import rot_mm
 from calibration.homography import BOUNDARY_DEG
 
 # Mid-radius of the coloured beds — strongest R/G signal.
@@ -247,12 +248,34 @@ def rings_pass(rings_gate: dict | None,
         r = rings_gate.get(name)
         if not isinstance(r, dict):
             return False
-        if int(r.get("flips", 0)) < int(min_flips):
+        if int(r.get("flips") or 0) < int(min_flips):
             return False
         colored_same = r.get("colored_same", r.get("same"))
         if colored_same is None or int(colored_same) > int(max_colored_same):
             return False
     return True
+
+
+def wire_color_flips(radial: dict) -> dict[str, int]:
+    """Of the 20 wires, how many separate two colours in the treble and in the double ring. From the `radial` part of
+    `check_homography_colors`."""
+    return {ring: int((radial.get(ring) or {}).get("flips") or 0) for ring in ("triple", "double")}
+
+
+def enough_wires(n_wires: int, rings_gate: dict | None, wire_colors: dict | None, *,
+                 min_wires: int = 18, min_confirmed: int = 16, confirm_flips: int = 19) -> bool:
+    """Did the camera see enough wires to trust its solve?
+
+    `min_wires` are enough by themselves. From `min_confirmed` on the picture has to confirm the solve: both rings on
+    the metal with no crossing inside a bed, and two colours at the wires, each at `confirm_flips` of 20 or better.
+    The rings alone would not do. A solve that lacks wires can slip by 7 mm along the rings and still draw them
+    perfectly; only the colours beside the wires show it. Anything that was not measured counts as not confirmed.
+    The defaults are `model.constants.CAL_MIN_WIRES`, `CAL_MIN_WIRES_CONFIRMED` and `CAL_CONFIRM_FLIPS`."""
+    if n_wires >= min_wires:
+        return True
+    if n_wires < min_confirmed or not rings_pass(rings_gate, min_flips=confirm_flips, max_colored_same=0):
+        return False
+    return all(((wire_colors or {}).get(ring) or 0) >= confirm_flips for ring in ("triple", "double"))
 
 
 def rings_pass_image(img_rgb, H) -> tuple[bool, dict]:
@@ -289,11 +312,7 @@ def check_homography_colors(img_rgb: np.ndarray, H: np.ndarray) -> dict[str, Any
 
 def _board_rot(H: np.ndarray, deg: float) -> np.ndarray:
     """Compose a board-plane rotation onto pixel→mm H (H' = R @ H)."""
-    a = math.radians(deg)
-    R = np.array([[math.cos(a), -math.sin(a), 0.0],
-                  [math.sin(a), math.cos(a), 0.0],
-                  [0.0, 0.0, 1.0]], dtype=np.float64)
-    return R @ np.asarray(H, dtype=np.float64).reshape(3, 3)
+    return rot_mm(deg) @ np.asarray(H, dtype=np.float64).reshape(3, 3)
 
 
 def _colour_score(img_rgb: np.ndarray, H: np.ndarray) -> float:

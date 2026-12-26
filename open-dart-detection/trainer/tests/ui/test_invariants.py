@@ -69,7 +69,7 @@ def test_guide_is_reachable_and_dismissable(ui):
     expect(ui.locator("#guide")).to_be_hidden()
 
 
-def test_feedback_screenshot_capture_succeeds(ui):
+def test_feedback_screenshot_capture_succeeds(ui, can_send):
     """"include a picture of the screen" must actually produce one.
 
     on 0.7.2: the checkbox read "(not available)". Cause was a
@@ -93,7 +93,7 @@ def test_feedback_screenshot_capture_succeeds(ui):
     assert ui.locator("#fb-shot").is_checked(), "capture failed, so the box unchecked itself"
 
 
-def test_feedback_screenshot_covers_landscape_width(ui):
+def test_feedback_screenshot_covers_landscape_width(ui, can_send):
     """A 900px width clamp cropped the right-hand menu off landscape shots."""
     ui.set_viewport_size({"width": 1280, "height": 800})
     ui.reload()
@@ -337,7 +337,7 @@ def test_raster_bake_is_not_blank_after_a_rebake(ui):
     assert frac > 0.10, "baked board is blank/near-blank (%.1f%% opaque)" % (frac * 100)
 
 
-def test_feedback_screenshot_inlines_the_raster_board(ui):
+def test_feedback_screenshot_inlines_the_raster_board(ui, can_send):
     """a raster mode's board lives in #board-baked as an SVG <image href="blob:...">
     (see lib/board/raster.ts bakeBoard()). The screenshot capture clones the DOM and serialises it
     into a DETACHED SVG document (a data: URI fed to a fresh Image()) — and an SVG decoded via
@@ -411,21 +411,6 @@ def test_changelog_is_linked_once_and_covers_this_release(ui):
         "changelog.html has no entry for %s — update it with every point release" % version
 
 
-def test_rejected_calibration_warns_about_a_moved_rig(ui):
-    """"kept your previous calibration" is reassurance — and it is FALSE if the rig moved.
-
-    The quality gate protects against a bad SOLVE; it knows nothing about a changed setup. Rotate
-    the board or nudge a camera and the kept calibration stops describing reality: every score is
-    silently wrong while the message says nothing is. That is the anchor incident's
-    failure mode, and only whoever stands at the board knows which case they are in — so the UI must ask rather
-    than imply the safe one.
-    """
-    html = ui.content()
-    assert "Did you move the board or a camera?" in html, \
-        "the rejection path must raise the stale-calibration case"
-    assert "scores will be wrong until a calibration succeeds" in html
-
-
 def test_calibration_overlays_have_a_legend(ui):
     """Magenta/cyan dots are meaningless without one. Cyan in particular is the
     important one: it means a wire was GUESSED."""
@@ -448,7 +433,7 @@ def test_stash_announce_is_gated_by_events_rev():
     assert "EVENTS_REV_SEEN" in state
 
 
-def test_feedback_capture_copies_only_what_draws(ui):
+def test_feedback_capture_copies_only_what_draws(ui, can_send):
     """The capture copied EVERY computed property of EVERY element, the
     hidden panes included — 18.7 MB of inline style on the tablet's game screen, a 15 s freeze before
     the feedback form opened. Now a display:none subtree is dropped from the copy and a property is

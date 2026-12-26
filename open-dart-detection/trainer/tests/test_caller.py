@@ -2,12 +2,18 @@
 import copy
 import random
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from trainer.games.base import Throw
 from trainer.games.registry import make_game
 from trainer.games.x01 import X01
+
+
+def _host(**kw) -> Any:
+    """The slice of the pipeline that the stage under test reads."""
+    return SimpleNamespace(**kw)
 
 
 @pytest.fixture(autouse=True)
@@ -353,7 +359,7 @@ def test_publish_game_start_calls_the_caller_once_and_not_on_turn():
         ctx = SimpleNamespace(events=Bus(), roster=None, elog=lambda *a, **k: None)
         if caller is not None:
             ctx.caller = caller
-        host = SimpleNamespace(st=st, ctx=ctx, last_turn={"player": None})
+        host: Any = SimpleNamespace(st=st, ctx=ctx, last_turn={"player": None})
         host.pub = lambda ev, **data: publish(ctx, st, ev, **data)
         host.pub_turn = lambda player=None, force=False, announce=True: pub_turn(
             host, player=player, force=force, announce=announce)
@@ -393,7 +399,7 @@ def test_hold_correct_and_remove_call_on_visit_once():
     def preview():
         return pv
 
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st, ctx=ctx, preview=preview,
         pub=lambda *a, **k: None, pub_turn=lambda *a, **k: None,
         frozen_visit_cap=lambda: 3)
@@ -526,7 +532,7 @@ def test_confirm_does_not_announce_and_the_pull_names_the_next_player(tmp_path, 
         return game, calls, st, ctx
 
     game, calls, st, ctx = board("pull")
-    commit_held(SimpleNamespace(
+    commit_held(_host(
         st=st, commit_batch={"depth": 0, "handover": False}, ctx=ctx,
         commit=lambda *a, **k: {"events": []},
         shadow_reconcile=lambda: None, handover_from_bulloff=lambda: None,
@@ -534,7 +540,7 @@ def test_confirm_does_not_announce_and_the_pull_names_the_next_player(tmp_path, 
     ))
     assert calls == []
     assert game.current_player == "ann"
-    begin_visit(SimpleNamespace(
+    begin_visit(_host(
         st=st, ctx=ctx, flush_visit=lambda: None, handover_from_bulloff=lambda: None,
         record_highscore=lambda: None, compute_visit_cap=lambda: 3, pub_turn=lambda: None,
     ), {}, 0.0)
@@ -551,7 +557,7 @@ def test_confirm_does_not_announce_and_the_pull_names_the_next_player(tmp_path, 
         # begin_visit has already rotated. on_turn for that player, then open_visit, is one phrase.
         ctx2.caller.on_turn(game2.current_player, False)
 
-    begin_visit(SimpleNamespace(
+    begin_visit(_host(
         st=st2, ctx=ctx2, flush_visit=lambda: None, handover_from_bulloff=lambda: None,
         record_highscore=lambda: None, compute_visit_cap=lambda: 3, pub_turn=pub_turn,
     ), {}, 0.0)
@@ -615,7 +621,7 @@ def test_auto_bounce_tells_the_caller_and_keeps_the_takeout(tmp_path):
             seen.append(list(scores))
 
     st = SimpleNamespace(held=[], takeout_snapshot=snap)
-    pipe = SimpleNamespace(
+    pipe: Any = SimpleNamespace(
         st=st,
         ctx=SimpleNamespace(caller=Rec(), touch=lambda: None, elog=lambda *a, **k: None),
         pub=lambda *a, **k: None,
@@ -626,7 +632,7 @@ def test_auto_bounce_tells_the_caller_and_keeps_the_takeout(tmp_path):
     _hold_auto_bounce(pipe, 10, {}, "auto bounce")
     assert st.takeout_snapshot is snap
     assert seen == [["MISS"]]
-    _hold_auto_bounce(SimpleNamespace(
+    _hold_auto_bounce(_host(
         st=st, ctx=SimpleNamespace(touch=lambda: None, elog=lambda *a, **k: None),
         pub=lambda *a, **k: None, frozen_visit_cap=lambda: 3, game_view=lambda: {},
     ), 10, {}, "auto bounce")

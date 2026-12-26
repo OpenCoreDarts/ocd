@@ -42,7 +42,7 @@ class FakeMonitor(MonitorBase):
     def reset_peak(self):
         pass
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
     def fps(self):

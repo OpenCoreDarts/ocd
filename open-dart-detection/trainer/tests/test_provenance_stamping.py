@@ -27,8 +27,8 @@ class RecordingSubmitter(NullCentral):
         self.throws = []
         self.calibs = []
 
-    def submit_throw(self, meta, td):
-        self.throws.append((meta, td))
+    def submit_throw(self, meta, throw_dir):
+        self.throws.append((meta, throw_dir))
 
     def post_calibration(self, payload):
         self.calibs.append(payload)
@@ -41,7 +41,7 @@ class RecordingSubmitter(NullCentral):
     def get_profile(self, *a, **k): return {}
     def get_elo(self, *a, **k): return []
     def read_orientation(self, *a, **k): return {}
-    def flush(self): return 0
+    def flush(self, now=None): return 0
     def pending(self): return 0
 
 
@@ -64,7 +64,7 @@ def _seed_cal(cal_root):
 
 def _fake_calibrate(monkeypatch, reproj_mm: float):
     """Patch the engine: writes a stub calibration.json (distinct content per reproj value)."""
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         res = {"camera": cam, "homography": [2, 0, 0, 0, 2, 0, 0, 0, 1.0],
                "reproj_error_mm": reproj_mm,
                "orientation": {"k": 0, "confidence": 0.9, "resolved": True},
@@ -159,7 +159,7 @@ def test_model_channel_convention_travels_inside_the_onnx(tmp_path):
     cal = tmp_path / "calibration"
     _seed_cal(cal)                                    # 3 cams, confirmed orientation
     p = tmp_path / "m.onnx"
-    torch.onnx.export(TipNet().eval(), torch.zeros(1, 9, 448, 448), str(p),
+    torch.onnx.export(TipNet().eval(), (torch.zeros(1, 9, 448, 448),), str(p),
                       input_names=["input"], output_names=["pt"], opset_version=17, dynamo=False)
 
     # 1. no metadata = an older model -> physical camera order
@@ -191,7 +191,7 @@ def test_denoise_convention_travels_inside_the_onnx(tmp_path):
     cal = tmp_path / "calibration"
     _seed_cal(cal)
     p = tmp_path / "m.onnx"
-    torch.onnx.export(TipNet().eval(), torch.zeros(1, 9, 448, 448), str(p),
+    torch.onnx.export(TipNet().eval(), (torch.zeros(1, 9, 448, 448),), str(p),
                       input_names=["input"], output_names=["pt"], opset_version=17, dynamo=False)
 
     assert ModelThrowSource(str(p), cal_dir=str(cal)).denoise == ""      # legacy: raw frames

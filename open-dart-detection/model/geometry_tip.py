@@ -549,7 +549,7 @@ def estimate_arbiter(cur: dict, prev: dict, Hc: dict, Ud: dict | None, cams=(0, 
 
 
 _POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="geom-cam")
-PARALLEL_CAMS = True     # a test whose stand-in fitters keep state across cameras turns this off
+PARALLEL_CAMS: bool = True     # a test whose stand-in fitters keep state across cameras turns this off
 
 
 def _cam_line(n, cur_n, prev_n, H, U, fitters, min_conf, blob, tolerant):

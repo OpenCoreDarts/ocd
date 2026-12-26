@@ -1,6 +1,7 @@
 # trainer/tests/test_plugins.py
 import types
 import sys
+from typing import Any
 from trainer import plugins
 
 
@@ -18,7 +19,7 @@ def test_no_plugins_means_empty(monkeypatch, tmp_path):
 
 def test_env_plugin_is_called_with_app_ctx_pipe(monkeypatch):
     seen = {}
-    mod = types.ModuleType("fake_plugin")
+    mod: Any = types.ModuleType("fake_plugin")
     def register(app, ctx, pipe):
         seen.update(app=app, ctx=ctx, pipe=pipe)
         ctx.match_port = "port"
@@ -33,7 +34,7 @@ def test_env_plugin_is_called_with_app_ctx_pipe(monkeypatch):
 
 
 def test_kill_switch_skips_plugin(monkeypatch):
-    mod = types.ModuleType("fake_plugin2")
+    mod: Any = types.ModuleType("fake_plugin2")
     mod.register = lambda a, c, p: (_ for _ in ()).throw(AssertionError)
     monkeypatch.setitem(sys.modules, "fake_plugin2", mod)
     monkeypatch.setenv("DT_PLUGINS", "fake_plugin2:register")
@@ -43,7 +44,7 @@ def test_kill_switch_skips_plugin(monkeypatch):
 
 
 def test_crashing_plugin_never_stops_boot(monkeypatch, capsys):
-    mod = types.ModuleType("fake_plugin3")
+    mod: Any = types.ModuleType("fake_plugin3")
     def register(a, c, p): raise RuntimeError("boom")
     mod.register = register
     monkeypatch.setitem(sys.modules, "fake_plugin3", mod)
@@ -67,7 +68,7 @@ def test_entry_point_plugin(monkeypatch):
 
 def test_env_plugin_named_prefix(monkeypatch):
     seen = {}
-    mod = types.ModuleType("fake_named")
+    mod: Any = types.ModuleType("fake_named")
     def register(app, ctx, pipe): seen["ok"] = True
     mod.register = register
     monkeypatch.setitem(sys.modules, "fake_named", mod)
@@ -78,7 +79,7 @@ def test_env_plugin_named_prefix(monkeypatch):
 
 
 def test_register_false_means_not_loaded(monkeypatch, capsys):
-    mod = types.ModuleType("fake_off")
+    mod: Any = types.ModuleType("fake_off")
     mod.register = lambda a, c, p: False
     monkeypatch.setitem(sys.modules, "fake_off", mod)
     monkeypatch.setenv("DT_PLUGINS", "fake_off:register")

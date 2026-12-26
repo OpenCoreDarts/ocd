@@ -1,10 +1,13 @@
 # Packaging
 
 Debian packages are built from a checkout that includes the repository root.
-`packaging/build-debs.sh` builds the two packages of a board: `ocd-core`, the board
-software, and `ocd-dartswitch`, the Dart Switcher page that hands the cameras to Open
-Core Darts or to Autodarts. Each package has its folder under `packaging/` by the same name.
-The maintainers' release build runs the same script. The public CI does not build packages.
+`packaging/build-debs.sh` builds the two packages of a board:
+
+- `ocd-core`: the board software
+- `ocd-dartswitch`: the Dart Switcher page, which hands the cameras to Open Core Darts or to Autodarts
+
+Each has its folder under `packaging/` by the same name. The maintainers' release build runs the same script.
+The public CI does not build packages.
 
 `nfpm` itself is run with `open-dart-detection/` as the working directory;
 the `src:` paths in the package files are relative to that directory.
@@ -71,11 +74,14 @@ From the repository root, after the model files are in place:
 bash open-dart-detection/packaging/build-debs.sh ocd-core ocd-dartswitch
 ```
 
-The script copies the tree to a temporary directory, leaves out caches,
-`node_modules`, `trainer/ui`, and every `tests/` and `testdata/` directory
-under the packed trees, then runs nfpm once per distribution. Default
-distributions are `bookworm`, `trixie` and `noble`. Packages are written to
-`./dist`. `--version`, `--distro` and `--out` override those defaults.
+The script copies the tree to a temporary directory and runs nfpm once per distribution. It leaves out:
+
+- caches and `node_modules`
+- `trainer/ui`
+- every `tests/` and `testdata/` directory under the packed trees
+
+It builds for `bookworm`, `trixie` and `noble` and writes to `./dist`. `--version`, `--distro` and `--out`
+override those defaults.
 
 `ocd-core` is `arch: all`. The same script builds the air-gap package
 `ocd-core-offline`, which is packed for one CPU: set `PKG_ARCH=amd64` for a

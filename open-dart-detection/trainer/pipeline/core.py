@@ -225,7 +225,7 @@ class Pipeline:
             guard_n=params.GEOM_ARB_GUARD_N, guard_share=params.GEOM_ARB_GUARD_SHARE,
             bias_min_n=params.GEOM_ARB_BIAS_MIN_N, head_share=params.GEOM_ARB_HEAD_SHARE,
             head_miss_min_mass=params.GEOM_ARB_HEAD_MISS_MIN_MASS,
-            witness_gate_mm=params.GEOM_ARB_WITNESS_GATE_MM, tip_share=params.GEOM_ARB_TIP_SHARE,
+            tip_share=params.GEOM_ARB_TIP_SHARE,
             tip_agree_mm=params.GEOM_ARB_TIP_AGREE_MM or None,
             blob=params.GEOM_BLOB, vision_share=params.GEOM_VISION_SHARE, tolerant=params.GEOM_TOLERANT,
             # A FRESH state seeds the per-game draw with the rig id. Without it the seed is the

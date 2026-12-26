@@ -54,6 +54,13 @@ class _Est:
         self.n_lines = n_lines
         self.cams = [SimpleNamespace(conf=c) for c in confs]
 
+    # what the arbiter's estimate adds; a test sets what it needs, unset ones stay absent
+    answered: bool
+    rule: str | None
+    guided: bool
+    tolerant: bool
+    tolerant_skipped: bool
+
 
 def _fake_estimate(est, calls=None, gate=None):
     def fn(cur, prev, Hc, Ud, cams=(0, 1, 2), fitter="huber", **kw):

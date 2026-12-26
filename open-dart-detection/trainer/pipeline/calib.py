@@ -50,6 +50,13 @@ def orientation_unconfirmed(root: str) -> list:
     return bad
 
 
+def enough_wires(wires: int, rings_gate, wire_colors) -> bool:
+    """The wire rule with this board's limits: for going live, for the live view and for judging drift."""
+    from calibration.wire_color_check import enough_wires as rule
+    return rule(wires, rings_gate, wire_colors, min_wires=params._CAL_MIN_WIRES,
+                min_confirmed=params._CAL_MIN_WIRES_CONFIRMED, confirm_flips=params._CAL_CONFIRM_FLIPS)
+
+
 def drift_from_frames(root: str, frames: dict, cams, calibration_id,
                       now: float | None = None) -> dict:
     """Compare a fresh throwaway solve against the live calibration.
@@ -73,7 +80,7 @@ def drift_from_frames(root: str, frames: dict, cams, calibration_id,
                                                   out_root=Path(tmp))
             except Exception as e:
                 return {"ok": False, "reason": f"cam{cam}: fit failed ({e}) — board not empty?"}
-            if (res["wires"]["n_detected"] < params._CAL_MIN_WIRES
+            if (not enough_wires(res["wires"]["n_detected"], res.get("rings_gate"), res.get("wire_colors"))
                     or res["wires"].get("n_interpolated", 0) > params._CAL_MAX_INTERP
                     or res["reproj_error_mm"] > params._CAL_MAX_REPROJ_MM):
                 return {"ok": False, "reason": (

@@ -15,13 +15,15 @@ Also pinned: the death of the Goal tile. The old generic tile row rendered
 DARTS — "Darts higher is better? lower is better!". Re-wording it did not fix it; removed it, because a companion tile is a RESULT and not a caption. Cricket keeps
 its Variant tile for now (out of that pass) — everywhere else it is gone too.
 """
+from typing import Any
+
 from fastapi.testclient import TestClient
 
 from trainer.server import create_app
 from trainer.stats.store import StatsStore
 
 # The real summary from the rig, trimmed to what the recap reads.
-SUMMARY = {
+SUMMARY: dict[str, Any] = {
     "game": "cricket", "variant": "score", "winner": "ann",
     "players": ["ann", "leftie"],
     "per_player": [

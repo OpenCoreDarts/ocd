@@ -2,6 +2,8 @@
 beats geometry; X01-style modes never produce hit_target (structural: current_target
 is None); derive_outcome previews (game_events=None) have no bust branch — but batch
 dart_landed events are judged by the PREVIEW CHAIN and can say bust (0.9.7)."""
+from typing import Any
+
 from trainer.events import derive_outcome, geometric_hit
 from trainer.games.base import GameEvent, Throw
 from trainer.games.registry import make_game
@@ -37,7 +39,7 @@ def test_x01_scores_are_never_hit_target():
 
 
 def test_atc_hit_and_wrong_sector_via_the_games_own_hit_bit():
-    g = make_game("around_the_clock", {})
+    g: Any = make_game("around_the_clock", {})
     t, tr = g.current_target, g.target_ring
     evs = g.apply_throw(Throw("S%d" % t, t, "single"))
     assert derive_outcome(ring="single", sector=t, bounce=False, game_events=evs,

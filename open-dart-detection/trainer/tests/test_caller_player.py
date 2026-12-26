@@ -340,7 +340,7 @@ def _serve(box):
             self.send_response(204)
             self.end_headers()
 
-        def log_message(self, _fmt, *_args):
+        def log_message(self, format, *args):
             return
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

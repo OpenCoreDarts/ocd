@@ -1,5 +1,6 @@
 """Admin routes and the gate."""
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -324,16 +325,20 @@ def test_the_owners_id_leaving_with_no_other_pin_opens_the_board(protected):
     assert s["owner"] is None and s["protected"] is False
 
 
+_NPUB = re.compile(r"npub1[02-9ac-hj-np-z]{58}")
+
+
 def _secret_in(value, secret: str) -> bool:
     """True when `secret` appears in any nested value. Dict keys named `ts` are skipped:
-    epoch seconds can contain a PIN's digits by chance (CI, `17972580xx`)."""
+    epoch seconds can contain a PIN's digits by chance (`17972580xx`). So can a player's ID,
+    which is public: a whole one is left out."""
     if isinstance(value, dict):
         return any(_secret_in(v, secret) for k, v in value.items() if k != "ts")
     if isinstance(value, (list, tuple)):
         return any(_secret_in(v, secret) for v in value)
     if value is None or isinstance(value, bool):
         return False
-    return secret in str(value)
+    return secret in _NPUB.sub("", str(value))
 
 
 def test_a_timestamp_holding_pin_digits_is_not_a_leak():
@@ -345,6 +350,15 @@ def test_a_timestamp_holding_pin_digits_is_not_a_leak():
     assert _secret_in({"pin": 2580}, "2580")
     assert _secret_in({"detail": {"note": "pin 2580 entered"}}, "2580")
     assert _secret_in({"token": "abcDEF123"}, "abcDEF123")
+
+
+def test_a_player_id_holding_pin_digits_is_not_a_leak():
+    """A player's ID is public and random, so it can hold a PIN's digits. Only a whole ID is left
+    out: the same digits beside it are still found."""
+    npub = "npub1" + "j9ddzda822580xp70tq8n7swvv".ljust(58, "q")
+    assert not _secret_in({"npub": npub}, "2580")
+    assert _secret_in({"note": npub + " 2580"}, "2580")
+    assert _secret_in({"npub": npub[:40]}, "2580")
 
 
 def test_no_pin_and_no_token_in_the_decision_log(protected):

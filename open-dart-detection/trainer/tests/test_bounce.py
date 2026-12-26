@@ -52,7 +52,7 @@ class RecordingSubmitter(NullCentral):
     def get_profile(self, *a, **k): return {}
     def get_elo(self, *a, **k): return []
     def read_orientation(self, *a, **k): return {}
-    def flush(self): return 0
+    def flush(self, now=None): return 0
     def pending(self): return 0
 
 

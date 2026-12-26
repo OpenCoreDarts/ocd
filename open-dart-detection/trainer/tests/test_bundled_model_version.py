@@ -4,7 +4,7 @@ throw was not scored with; fail closed toward unknown."""
 import hashlib
 import json
 
-from trainer.__main__ import bundled_model_version
+from trainer.board_model import bundled_model_version
 
 
 def _ship(tmp_path, blob=b"onnx-bytes", **meta):

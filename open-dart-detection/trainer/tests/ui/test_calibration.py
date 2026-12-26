@@ -5,6 +5,8 @@ Blank frames cannot produce a good fit — we characterize what the UI does in
 that harness state (error messaging vs silent success), not a full geometric
 solve.
 """
+import re
+
 from playwright.sync_api import expect
 
 
@@ -79,56 +81,145 @@ def test_calibration_with_blank_frames_does_not_silently_succeed(ui):
         assert not re_success(body), "blank frames must not report calibration success: %r" % body
 
 
-def test_rejected_calib_shows_why_reproj_fine_but_wires_short(ui):
-    """a when reproj is fine and wires are short, the pane must
-    print the shipped reason — not only 'need all 20 wires'."""
+# --- a calibration that did not pass ---
+RINGS = {k: {"flips": 20, "colored_same": 0, "mean_score": 0.5} for k in ("triple_outer", "double_outer")}
+
+
+def _solved(cam, **over):
+    return {"cam": cam, "ok": True, "reproj_mm": 1.6, "wires": 20, "interp": 0, "rings_gate": RINGS,
+            "overlays": ["stage3_blueprint"], **over}
+
+
+def _reject(ui, cams, /, calibration_id=None, width=1280, height=800, **detail):
+    """Press Calibrate on a board whose answer is a rejection of `cams`; the reasons are the board's own."""
     import json
     import trainer.routes.calibrate as calmod
+    body = calmod._reject_detail(detail.pop("had_previous", False), cams, calmod._gate_limits())
+    body.update(detail)
+    ui.set_viewport_size({"width": width, "height": height})
+    ui.route("**/calibrate", lambda r: r.fulfill(status=422, content_type="application/json",
+                                                 body=json.dumps({"detail": body})))
+    ui.route("**/calibrate/overlay/**", lambda r: r.fulfill(
+        status=200, content_type="image/svg+xml",
+        body='<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#345"/></svg>'))
+    ui.route("**/status", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"state": {}, "calibration": {"id": calibration_id, "drift": None, "orientation_confirmed": False,
+                                      "orientation_unconfirmed_cams": []}})))
+    ui.evaluate("window.calibrate()")
+    expect(ui.locator("#calib-retry")).to_be_visible(timeout=10_000)
+    return ui.locator("#calib-body")
 
-    cam = {
-        "cam": 1, "ok": True, "reproj_mm": 1.6, "wires": 14, "interp": 0,
-        "rings_gate": {
-            "triple_outer": {"flips": 20, "colored_same": 0, "mean_score": 0.5},
-            "double_outer": {"flips": 20, "colored_same": 0, "mean_score": 0.5},
-        },
-    }
-    why = calmod.camera_reject_reason(cam)
-    assert why is not None and why["code"] == "wires"
 
-    def _cal(route):
-        u = route.request.url.split("?")[0].rstrip("/")
-        if route.request.method == "POST" and u.endswith("/calibrate"):
-            route.fulfill(
-                status=422,
-                content_type="application/json",
-                body=json.dumps({
-                    "detail": {
-                        "error": "calibration rejected — " + why["text"],
-                        "limits": {"max_reproj_mm": 12.0},
-                        "cams": [
-                            {"cam": 0, "ok": True, "reproj_mm": 1.6, "wires": 20, "interp": 0, "overlays": []},
-                            {**cam, "why": why, "overlays": []},
-                            {"cam": 2, "ok": True, "reproj_mm": 1.6, "wires": 20, "interp": 0, "overlays": []},
-                        ],
-                    }
-                }),
-            )
-        else:
-            route.fallback()
+NO_BOARD = {"cam": 1, "ok": False, "code": "no_board", "error": "cam1: blueprint failed: ring detection failed",
+            "hint": "dark", "overlays": ["stage0_picture", "stage1_rings"]}
 
-    ui.route("**/calibrate*", _cal)
-    ui.click("#calib-start")
-    expect(ui.locator("#calib-pane")).to_be_visible(timeout=10_000)
-    expect(ui.locator("#calib-body")).to_contain_text(why["text"], timeout=10_000)
-    body = ui.locator("#calib-body").inner_text()
-    assert "cannot fill" in body.lower()
-    assert "14" in body
+
+def test_a_first_calibration_that_fails_says_which_camera_and_what_to_do(ui):
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    expect(body.locator(".cal-status-line")).to_have_text("2 of 3 cameras are done. Still to do: Camera 2.")
+    text = body.inner_text()
+    assert "too dark" in text and "board not found" in text
+    assert "previous" not in text.lower(), "there never was one: " + text
+    assert "did you move" not in text.lower(), text
+    for engine in ("blueprint", "no_board", "cam1", "ring detection", "stage"):
+        assert engine not in text, engine + " in " + text
+
+
+def test_a_failed_camera_shows_its_picture_and_opens_its_live_view(ui):
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    shots = body.locator("img[data-ovl]")
+    expect(shots).to_have_count(3)
+    assert shots.nth(1).get_attribute("data-ovl") == "/calibrate/overlay/1/stage0_picture"
+    ui.route("**/calibrate/live/1.jpg*", lambda r: r.fulfill(
+        status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>',
+        headers={"x-cal-ok": "0", "x-cal-why": "few_wires", "x-cal-hint": "blurred", "x-cal-wires": "14"}))
+    body.get_by_role("button", name="Live view of Camera 2").click()
+    badge = ui.locator("#calib-live-badge")
+    expect(badge).to_contain_text("only 14 of the 20 wires found")
+    expect(badge).to_contain_text("turn the lens")
+
+
+def test_a_board_that_had_a_calibration_is_warned_about_the_old_one(ui):
+    """"Keeps the previous one" is reassurance, and it is false when the board or a camera was moved: every score is
+    then silently wrong. Only whoever stands at the board knows, so the page asks."""
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)], calibration_id="old", had_previous=True)
+    text = body.inner_text()
+    assert "keeps its previous calibration" in text and "Did you move the board or a camera?" in text
+    assert "scores will be wrong" in text and "don't play on until a calibration succeeds" in text
+    assert "2 of 3 cameras are done" in text
+
+
+def test_missing_wires_are_counted_and_the_other_cameras_cannot_help(ui):
+    """A close fit with too few wires still fails, and the player asks why three cameras are not enough."""
+    text = _reject(ui, [_solved(0), _solved(1, wires=14), _solved(2)]).inner_text()
+    assert "only 14 of the 20 wires found, 18 are needed" in text
+    assert "other cameras cannot fill them in" in text
+
+
+def test_a_camera_done_in_an_earlier_try_says_so(ui):
+    body = _reject(ui, [_solved(0, kept=True), NO_BOARD, _solved(2)])
+    rows = body.locator(".cal-cam")
+    expect(rows.nth(0)).to_contain_text("done in an earlier try")
+    expect(rows.nth(2)).to_contain_text("done")
+    expect(rows.nth(2)).not_to_contain_text("earlier")
+
+
+def test_an_older_board_that_only_says_failed_still_gets_plain_words(ui):
+    """The hosted page meets boards that send no reason, no picture and no word about an earlier calibration."""
+    old = {"cam": 1, "ok": False, "error": "cam1: blueprint failed: ring detection failed",
+           "why": {"cam": 1, "code": "solver_failed", "text": "cam1: blueprint failed: ring detection failed"}}
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)], cams=[_solved(0), old, _solved(2)], had_previous=None)
+    text = body.inner_text()
+    assert "could not be calibrated" in text and "blueprint" not in text
+    assert "previous" not in text.lower(), "its status says it has no calibration: " + text
+    expect(body.get_by_role("button", name="Live view of Camera 2")).to_be_visible()
+
+
+def test_no_block_of_the_failure_page_is_a_wall_of_text(ui):
+    bad = [{**NO_BOARD, "cam": c} for c in (0, 1, 2)]
+    for w, h in ((1280, 800), (800, 1280), (390, 780)):
+        body = _reject(ui, [dict(c) for c in bad], calibration_id="old", had_previous=True, width=w, height=h)
+        blocks = body.evaluate("b => [...b.querySelectorAll('p, li')].map(p => p.innerText.trim())")
+        assert max(map(len, blocks)) <= 220, max(blocks, key=len)
+        assert body.evaluate("b => b.scrollWidth <= b.clientWidth + 1"), "sideways overflow at %d" % w
+        ui.evaluate("window.hideCalib()")
+        ui.unroute_all()
+
+
+def test_after_the_first_calibration_the_home_stops_asking_for_it(ui):
+    expect(ui.locator("#home-firstrun")).to_be_visible()
+    expect(ui.locator("#calib-start")).to_have_class(re.compile(r"\bneeded\b"))
+    step = ui.locator("#firstrun-calib")
+    expect(step).to_be_visible()
+    _stub_calibration(ui, fit_clean=False)
+    step.click()
+    expect(ui.locator("#calib-orient")).to_be_visible(timeout=10_000)
+    ui.click("#calib-close")
+    expect(step).to_be_hidden()
+    expect(ui.locator("#calib-start")).not_to_have_class(re.compile(r"\bneeded\b"))
+
+
+def test_a_new_board_starts_with_calibrate_and_then_the_guide(ui):
+    card = ui.locator("#home-firstrun")
+    keys = card.locator("button:visible")
+    expect(keys).to_have_count(2)
+    assert keys.nth(0).get_attribute("id") == "firstrun-calib"
+    assert keys.nth(1).get_attribute("id") == "show-guide"
+    filled = [k.evaluate("e => getComputedStyle(e).backgroundColor") for k in keys.all()]
+    assert filled[0] != filled[1], "one filled key: the step that comes first"
+    expect(card).to_contain_text("Two steps")
+    bodies = []
+    ui.route("**/calibrate", lambda r: (bodies.append(r.request.method), r.fulfill(
+        status=409, content_type="application/json", body='{"detail": "Pull the darts first."}')))
+    keys.nth(0).click()
+    expect(ui.locator("#calib-body")).to_contain_text("Pull the darts first.")
+    assert bodies == ["POST"]
 
 
 def re_success(text: str) -> bool:
     t = (text or "").lower()
     return ("success" in t or "calibrated" in t or "done" in t) and not any(
-        w in t for w in ("fail", "error", "could not", "need", "retry")
+        w in t for w in ("fail", "error", "could not", "need", "retry", "not calibrated")
     )
 
 

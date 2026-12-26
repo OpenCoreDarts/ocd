@@ -2,6 +2,7 @@ import shutil
 
 from trainer.outbox import Outbox
 from trainer.central_client import Submitter
+from trainer.tests._http import refused
 
 
 class FakeClient:
@@ -181,9 +182,7 @@ def test_calibration_enqueue_and_404_405_drop_does_not_block_throws(tmp_path):
         def post_calibration(self, p):
             if self.cal_404:
                 self.cal_404 = False
-                import httpx
-                resp = type("R", (object,), {"status_code": 404})()
-                raise httpx.HTTPStatusError("404", request=None, response=resp)
+                raise refused(404)
             self.calibs.append(p)
             return {"ok": True}
     c = F()
@@ -249,9 +248,7 @@ def test_throw_reproducible_422_drops_and_does_not_stall_the_queue(tmp_path):
             super().__init__()
 
         def submit_throw(self, meta, throw_dir):
-            import httpx
-            resp = type("R", (object,), {"status_code": 422})()
-            raise httpx.HTTPStatusError("422", request=None, response=resp)
+            raise refused(422)
 
     c = F()
     s = Submitter(c, Outbox(str(tmp_path)), auto_flush=False)
@@ -280,9 +277,7 @@ def test_calibration_reproducible_422_drops_and_does_not_stall(tmp_path):
             self.calibs = []
 
         def post_calibration(self, p):
-            import httpx
-            resp = type("R", (object,), {"status_code": 422})()
-            raise httpx.HTTPStatusError("422", request=None, response=resp)
+            raise refused(422)
     c = F()
     s = Submitter(c, Outbox(str(tmp_path)), auto_flush=False)
     td = tmp_path / "r1" / "t1"
@@ -342,10 +337,7 @@ def test_a_throw_whose_frames_are_gone_for_good_is_set_aside_not_pending_forever
 
 
 def _http_error(status):
-    import httpx
-    resp = type("R", (object,), {"status_code": status, "text": "",
-                                 "json": lambda self: {"detail": "x"}})()
-    return httpx.HTTPStatusError(str(status), request=None, response=resp)
+    return refused(status, {"detail": "x"})
 
 
 def test_feedback_413_is_dropped_but_401_is_kept(tmp_path):

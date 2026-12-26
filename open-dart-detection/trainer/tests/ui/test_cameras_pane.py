@@ -219,3 +219,19 @@ def test_each_feed_is_labelled_and_feedback_is_in_the_head(ui):
         assert label in body, body
     expect(ui.locator("#cameras-pane .su-head #cam-fb")).to_be_visible()
     expect(ui.locator("#cam-fb")).to_have_attribute("aria-label", "Feedback")
+
+
+def test_a_board_without_cameras_says_so_once(ui_manual):
+    """No empty pictures, no error text, and no key that cannot work."""
+    urls = []
+    ui_manual.on("request", lambda r: urls.append(r.url))
+    _in_game(ui_manual)
+    ui_manual.click("#calib")
+    expect(ui_manual.locator("#cam-status-line")).to_have_text("This board runs without cameras")
+    expect(ui_manual.locator("#cam-feeds")).to_be_hidden()
+    expect(ui_manual.locator("#cam-actions")).to_be_hidden()
+    ui_manual.wait_for_timeout(1000)
+    assert not [u for u in urls if "/overlay.jpg" in u]
+    assert "error" not in ui_manual.locator("#cameras-pane").inner_text().lower()
+    ui_manual.click("#cameras-close")
+    expect(ui_manual.locator("#cameras-pane")).to_be_hidden()

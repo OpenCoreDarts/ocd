@@ -34,7 +34,17 @@ export type CropSpan = {
   tickToScoreMs?: number | null
 }
 
+/** Pictures of a visit that has no camera, drawn by whoever hands this in. The board's own
+ *  page has none. */
+export type VisitPictures = {
+  /** True when the standing visit gets its pictures from here. */
+  covers: (online: OnlineView | null | undefined) => boolean
+  /** Markup for dart `pos`, or for the whole board when `pos` is past the last dart. */
+  svg: (online: OnlineView, pos: number) => string
+}
+
 type Opts = {
+  visitPictures?: VisitPictures | null
   now?: () => number
   schedule?: HoldScheduler['schedule']
   cancel?: HoldScheduler['cancel']
@@ -45,6 +55,7 @@ const SPANS_KEPT = 200
 let strip: CropStrip | null = null
 let now: () => number = () => performance.now()
 let perf = false
+let visitPictures: VisitPictures | null = null
 let lastOnline: OnlineView | null | undefined   // replayed into a fresh strip on a re-boot
 let shown: string | null = null                 // the url the <img> carries
 let dismissed: string | null = null             // the picture the viewer tapped away
@@ -101,6 +112,7 @@ export function initCropStrip(ownBoard: string, opts: Opts = {}): void {
   warpUrl = null; warpAfter = 0
   dropPrevWarp()
   reviewing = false
+  visitPictures = opts.visitPictures ?? null
   now = opts.now ?? (() => performance.now())
   hold.cancel()
   finishHold.cancel()
@@ -297,7 +309,51 @@ export function closePreviousVisit(): void {
 
 function liveViewerOpen(): boolean {
   const tiles = strip ? strip.tiles() : null
-  return !!tiles && tiles.length >= 3 && tiles.every((x) => x.score !== null) && !!warpUrl && warpAfter >= 3
+  if (!tiles || tiles.length < 3 || !tiles.every((x) => x.score !== null)) return false
+  if (drawnVisit()) return true
+  return !!warpUrl && warpAfter >= 3
+}
+
+/** The standing visit has no camera and brings its own pictures. */
+function drawnVisit(): boolean {
+  return !!visitPictures && visitPictures.covers(lastOnline)
+}
+
+/** Markup for the picture at `at` (past the last dart: the whole board), '' when that dart has
+ *  a photo or nothing can be drawn. */
+function drawnFor(at: number, tiles: Tile[]): string {
+  const t = at < tiles.length ? tiles[at] : null
+  if (!visitPictures || !lastOnline || (t && t.url)) return ''
+  return visitPictures.svg(lastOnline, at)
+}
+
+/** What the drawn box holds. Kept here: a browser gives innerHTML back rewritten, so comparing
+ *  with it would redraw the whole picture on every poll. */
+let drawnShown = ''
+
+function showDrawn(svg: string): void {
+  if (typeof document === 'undefined') return
+  const img = document.getElementById('dart-crop-img') as HTMLImageElement | null
+  const box = document.getElementById('dart-crop-svg')
+  if (img) {
+    img.hidden = true
+    img.onload = null
+    img.removeAttribute('src')
+    shown = null
+  }
+  if (box) {
+    box.hidden = false
+    if (drawnShown !== svg) { drawnShown = svg; box.innerHTML = svg }
+  }
+}
+
+function showPhotoEl(): void {
+  if (typeof document === 'undefined') return
+  const img = document.getElementById('dart-crop-img') as HTMLImageElement | null
+  const box = document.getElementById('dart-crop-svg')
+  if (img) img.hidden = false
+  if (box) { box.hidden = true; if (drawnShown) box.innerHTML = '' }
+  drawnShown = ''
 }
 
 function bullOpen(): boolean {
@@ -383,8 +439,9 @@ function paintCover(): void {
   // dart when that dart was at a double, else on the whole board. A tap on the picture shows this
   // page's board.
   const full = !!tiles && tiles.length >= 3 && tiles.every(x => x.score !== null)
-  const live = full && !!warpUrl && warpAfter >= 3
-  const photo = live ? { url: warpUrl! } : null
+  const drawnFull = full && drawnVisit()
+  const live = (full && !!warpUrl && warpAfter >= 3) || drawnFull
+  const photo = live ? { url: warpUrl || `drawn:${lastOnline?.open_visit?.seat ?? ''}` } : null
   showSwitch(!!photo)
   if (photo) {
     if (posFor !== photo.url) {
@@ -413,16 +470,25 @@ function paintCover(): void {
     }
     if (view === 'photo') {
       const t = pos < 3 ? tiles![pos] : null
-      const url = pos < 3 ? (t && t.url) || null : photo.url
-      if (img && shown !== url) {
-        shown = url; img.onload = null
-        if (url) img.src = url; else img.removeAttribute('src')
+      const url = pos < 3 ? (t && t.url) || null : (warpUrl || null)
+      if (url) {
+        showPhotoEl()
+        if (img && shown !== url) {
+          shown = url; img.onload = null
+          img.src = url
+        }
+        if (cap) cap.textContent = ''
+      } else if (drawnVisit()) {
+        showDrawn(drawnFor(pos, tiles!))
+        if (cap) cap.textContent = ''
+      } else {
+        showPhotoEl()
+        if (img && shown !== url) {
+          shown = url; img.onload = null
+          img.removeAttribute('src')
+        }
+        if (cap) cap.textContent = pos < 3 && !url ? 'No picture for this dart' : ''
       }
-      // Each dart's score once: the pills name every dart
-      // and light the one shown, so no caption repeats them and no hint line explains them (the
-      // ? help does); the cover's `is-visit` gives their room to the picture (custom.css). Only a
-      // dart with no picture says so, in the picture's place.
-      if (cap) cap.textContent = pos < 3 && !url ? 'No picture for this dart' : ''
       showViewer()
       setHint('')
       if (cover) {
@@ -443,22 +509,32 @@ function paintCover(): void {
   view = 'photo'
   setHint("Opponent's last dart · tap to see the board")
   const url = last ? last.url : null
-  if (img && shown !== url) {
-    shown = url
-    if (url) {
+  if (url) {
+    showPhotoEl()
+    if (img && shown !== url) {
+      shown = url
       img.onload = () => { painted(i, url) }
       img.src = url
-    } else {
+    }
+    if (cap) cap.textContent = last && last.score !== null ? tileLabel(last) : ''
+  } else if (drawnVisit() && last && tiles) {
+    showDrawn(drawnFor(i, tiles))
+    if (cap) cap.textContent = ''
+  } else {
+    showPhotoEl()
+    if (img && shown !== url) {
+      shown = url
       img.onload = null
       img.removeAttribute('src')
     }
+    if (cap) cap.textContent = ''
   }
-  if (cap) cap.textContent = url && last && last.score !== null ? tileLabel(last) : ''
-  const on = !!url && url !== dismissed
+  const drawnKey = drawnVisit() && last && tiles ? `drawn:${i}:${tiles.length}` : null
+  const on = (!!url && url !== dismissed) || (!!drawnKey && drawnKey !== dismissed)
   if (cover) {
     if (on) { cover.classList.remove('hidden'); cover.classList.add('flex') }
     else { cover.classList.add('hidden'); cover.classList.remove('flex') }
-    cover.onclick = on ? () => { dismissed = url; paint() } : null
+    cover.onclick = on ? () => { dismissed = url || drawnKey; paint() } : null
   }
   paintReviewButton()
 }
@@ -597,7 +673,7 @@ export function resetCropStripForTest(): void {
   finishHold.cancel()
   hold = createHoldTimer(defaultSched, VISIT_VIEWER_HOLD_MS)
   finishHold = createHoldTimer(defaultSched, HIGH_FINISH_HOLD_MS)
-  strip = null; perf = false; lastOnline = undefined; shown = null; dismissed = null
+  strip = null; perf = false; visitPictures = null; drawnShown = ''; lastOnline = undefined; shown = null; dismissed = null
   warpUrl = null; warpAfter = 0; view = 'photo'; pos = 3; posFor = null; atDoubleHint = null
   checkoutHint = false; userPinned = false
   visitTotalHint = null; opponentAvgHint = null; throwerSeatHint = null

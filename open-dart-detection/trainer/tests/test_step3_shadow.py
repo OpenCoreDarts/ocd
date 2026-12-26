@@ -101,9 +101,9 @@ def _run(s, est, served={"x": 0.0, "y": 103.0}, npos=False, frames=None, arbiter
 
 def test_start_point_prefers_geometry_then_agreeing_tip_ends():
     p, src = step3_shadow.start_point(_est(), 0.0, 0.0)
-    assert src == "geom" and abs(p[1] - 103.0) < 1e-6
+    assert src == "geom" and p is not None and abs(p[1] - 103.0) < 1e-6
     p, src = step3_shadow.start_point(_est(answered=False, ends=[(0, 80), (2, 82), (90, -90)]), 0.0, 0.0)
-    assert src == "tips_agree" and abs(p[0] - 1.0) < 1e-6
+    assert src == "tips_agree" and p is not None and abs(p[0] - 1.0) < 1e-6
     p, src = step3_shadow.start_point(_est(answered=False, ends=[(0, 80), (90, -90), (-120, 10)]), 0.0, 0.0)
     assert src == "tips_any"
     assert step3_shadow.start_point(_est(answered=False), 0.0, 0.0) == (None, "none")

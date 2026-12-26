@@ -17,6 +17,8 @@ import os
 import random
 from collections import Counter
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +30,7 @@ from trainer.tests.test_removed_dart_record import _Sub, _Walk, _removed
 
 
 #: x01 for the property test: 301 straight out, so a few visits reach a bust and a checkout
-X01 = {"start": 301, "double_out": False}
+X01: dict[str, Any] = {"start": 301, "double_out": False}
 
 
 def _cl(tmp_path, batch=True, rounds=5, players=None, mode="count_up"):
@@ -36,7 +38,7 @@ def _cl(tmp_path, batch=True, rounds=5, players=None, mode="count_up"):
     app = create_app(str(tmp_path), capture_fn=_frames, ts_fn=lambda: "1", throw_source=_Walk(),
                      batch_review=batch, submitter=sub)
     cl = TestClient(app)
-    cfg = dict(X01) if mode == "x01" else {"rounds": rounds}
+    cfg: dict[str, Any] = dict(X01) if mode == "x01" else {"rounds": rounds}
     if players:
         cfg["players"] = list(players)
     assert cl.post("/game/new", json={"mode": mode, "config": cfg}).status_code == 200
@@ -146,11 +148,8 @@ def _resume_unpaired(cl):
             h.pop("record_index", None)
             h.pop("flushed_capture_id", None)
         return False
-    g._restore_record_ids = unpaired
-    try:
+    with mock.patch.object(g, "_restore_record_ids", unpaired):
         return cl.post("/visit/resume")
-    finally:
-        g._restore_record_ids = real
 
 
 # ── the repros ─────────────────────────────────────────────
@@ -514,7 +513,7 @@ def _op(cl, rng, name, mode="count_up"):
     elif name == "clear":
         cl.post("/review/clear")
     elif name == "new_game":
-        cfg = dict(X01) if mode == "x01" else {"rounds": rng.choice([1, 2])}
+        cfg: dict[str, Any] = dict(X01) if mode == "x01" else {"rounds": rng.choice([1, 2])}
         if rng.random() < 0.4:
             cfg["players"] = ["ann", "bob"]
         cl.post("/game/new", json={"mode": mode, "config": cfg})

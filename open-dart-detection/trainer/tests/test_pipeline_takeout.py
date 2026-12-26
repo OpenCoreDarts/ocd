@@ -11,7 +11,7 @@ def test_dispute_timeout_is_silent_when_not_disputed():
     from trainer.pipeline.takeout import dispute_timeout_frames
 
     st = SimpleNamespace(disputed=False, disputed_at=0.0)
-    host = SimpleNamespace(st=st, ctx=SimpleNamespace(capture_fn=lambda: {"0": 1},
+    host: Any = SimpleNamespace(st=st, ctx=SimpleNamespace(capture_fn=lambda: {"0": 1},
                                                       elog=lambda *a, **k: None))
     assert dispute_timeout_frames(host) is None
 
@@ -23,7 +23,7 @@ def test_dispute_timeout_returns_the_fresh_capture_after_the_deadline():
     frames = {"0": object()}
     logs = []
     st = SimpleNamespace(disputed=True, disputed_at=time.monotonic() - 61.0)
-    host = SimpleNamespace(st=st, ctx=SimpleNamespace(capture_fn=lambda: frames,
+    host: Any = SimpleNamespace(st=st, ctx=SimpleNamespace(capture_fn=lambda: frames,
                                                       elog=lambda ev, **k: logs.append(ev)))
     out = dispute_timeout_frames(host, dispute_max_s=60)
     assert out is frames
@@ -55,7 +55,7 @@ def test_takeout_event_fires_after_the_new_visit_is_open():
         st.throw_in_visit = 0
 
     # A fake TakeoutHost: the slice of Pipeline do_takeout reads.
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st, ctx=SimpleNamespace(elog=lambda *_a, **_k: None),
         commit_held=lambda: [], pub=pub, takeout_stats={"n": 0}, begin_visit=begin_visit,
         request_transition_anchor=lambda *_a, **_k: None,

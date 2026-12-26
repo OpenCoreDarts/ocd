@@ -2,6 +2,7 @@
 built its own config with no starter option, so the BRACKET SEED threw first in leg 1
 and every decider of every match in the event."""
 import types
+from typing import Any
 import pytest
 
 from trainer.tournament.runner import TournamentRunner
@@ -11,9 +12,10 @@ from trainer.central_client import NullCentral
 class StubPipe:
     def __init__(self):
         self.started = []
+        self.st: Any = None
     def start_game(self, mode, player, config, elog_extra=None):
         self.started.append((mode, player, config, elog_extra))
-        st = getattr(self, "st", None)
+        st = self.st
         if st is not None:               # the board now runs this game, like Pipeline.start_game
             st.game = types.SimpleNamespace()
             st.run_id = "rig-s-%d" % len(self.started)
@@ -101,7 +103,7 @@ def test_tournament_bulloff_throw_does_not_crash(tmp_path):
     class _Sub(NullCentral):
         configured = True               # stands in for a real central
         def submit_throw(self, *a, **k): pass
-        def post_highscore(self, p): pass
+        def post_highscore(self, payload): pass
         def post_elo(self, *a, **k): pass
         def post_events(self, *a, **k): pass
         def post_feedback(self, *a, **k): pass
@@ -162,7 +164,7 @@ def test_replay_honours_leg_starter():
     def snap(g):
         return {"cur": g.cur, "legs": list(g.legs), "remaining": [s.score for s in g.games]}
 
-    g = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 1})
+    g: Any = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 1})
     assert g.cur == 1 and g.players[g.cur] == "bob"
     g.apply_throw(Throw("T20", 20, "triple", None, None))
     aft = snap(g)
@@ -191,7 +193,7 @@ def test_starter_resolved_applied_on_replay():
         return {"cur": g.cur, "legs": list(g.legs), "remaining": [s.score for s in g.games]}
 
     # Live path: started with 0, then starter_resolved to 1, then bob throws T20
-    g = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 0})
+    g: Any = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 0})
     g.leg_starter = 1
     g.cur = 1
     g.apply_throw(Throw("T20", 20, "triple", None, None))

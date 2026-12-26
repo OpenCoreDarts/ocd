@@ -21,6 +21,8 @@ The convention, for any game that can seat more than one player:
   * `new_visit()` — the PULL, and ONLY the pull — releases them
   * `commit_visit_end()` (the ✓ Confirm button, darts still in the board) must NOT
 """
+from typing import Any
+
 import pytest
 
 from trainer.games.base import Throw
@@ -115,7 +117,7 @@ def test_confirm_is_not_a_pull(mode):
 
 def test_cricket_specifically_since_it_is_not_wrapped_in_multiplayer(tmp_path):
     """The report, verbatim: three darts scored, nothing pulled."""
-    g = make_game("cricket", {"players": list(PLAYERS)})
+    g: Any = make_game("cricket", {"players": list(PLAYERS)})
     for _ in range(3):
         g.apply_throw(Throw("S20", 20, "single", 0.0, 100.0))
     s = g.state()

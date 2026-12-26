@@ -100,6 +100,16 @@ export type OpenVisit = {
   }>
 }
 
+/** A dart that counted the moment it was saved (GameView.saved).*/
+export type SavedDart = {
+  score: string
+  sector: number | null
+  ring: string
+  confirmed_mm: ContactMm | null
+  bounce: boolean
+  source?: string | null
+}
+
 export type HeldDart = {
   confirmed_mm: ContactMm | null
   proposed_mm: ContactMm | null
@@ -248,6 +258,8 @@ export type GameView = {
   auto: boolean
   batch: boolean
   held: HeldDart[]
+  /** Darts already saved in this visit on a board without the visit review. Absent on older boards.*/
+  saved?: SavedDart[]
   free_gb: number
   fps: Record<string, number>
   /** Per-camera watchdog. `_global.status === "low_global"` is observe-only.*/

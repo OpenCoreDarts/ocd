@@ -157,3 +157,53 @@ def test_no_calibration_yet_stays_quietly_unknown(tmp_path, mk_app):
     sync_calibration(ctx, "startup")
     assert ctx.st.calibration_id is None
     assert not [r for r in _elog_records(ctx) if r.get("where") == "calibration_id_startup"]
+
+
+class _Model:
+    source = "model"
+
+    def __init__(self):
+        self.on_reload = lambda: None
+
+    def propose(self, frames, prev_frames=None):
+        return None
+
+    def reload(self):
+        self.on_reload()
+
+
+def test_no_dart_is_decided_between_the_new_geometry_and_its_id(tmp_path, mk_app):
+    """A dart decided in between would be scored on the new calibration and stamped with the old one's id."""
+    import threading
+    cal = tmp_path / "calib"
+    _seed(cal)
+    model = _Model()
+    app = mk_app(lambda: {}, throw_source=model, calibrate_out_root=cal)
+    st = app.state.ctx.st
+    st.calibration_id = "the-previous-calibration"
+    ids, threads = [], []
+
+    def decide():
+        with st.scoring_lock:
+            ids.append(st.calibration_id)
+
+    def on_reload():
+        t = threading.Thread(target=decide)
+        t.start()
+        t.join(timeout=0.3)                 # time enough to be decided, were it not held back
+        threads.append(t)
+    model.on_reload = on_reload
+    r = TestClient(app).post("/calibrate/orientation", json={"cams": {"0": 3}})
+    threads[0].join(timeout=5)
+    assert ids == [r.json()["calibration_id"]] == [calibration_id(str(cal))]
+
+
+def test_a_model_that_kept_the_old_geometry_stamps_unknown(tmp_path, mk_app):
+    """The files are new and the model could not read them: neither id describes its darts."""
+    cal = tmp_path / "calib"
+    _seed(cal)
+    sub = _Sub()
+    app = mk_app(lambda: {}, throw_source=_BadReload(), submitter=sub, calibrate_out_root=cal)
+    r = TestClient(app).post("/calibrate/orientation", json={"cams": {"0": 3}})
+    assert r.status_code == 200 and r.json()["calibration_id"] is None
+    assert app.state.ctx.st.calibration_id is None and sub.calibs == []

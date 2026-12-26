@@ -155,10 +155,18 @@ function joinNames(n: string[]): string {
 }
 
 /** The Cameras pane: its one status cell and each feed's name and line, from the board's
- * per-round check (`cf`, null on a board before 0.11.45) and what each feed's own request said.*/
-export function camerasPane(cf: CameraFit | null | undefined, feeds: Record<number, FeedState>, now: number): CamerasPaneView {
+ * per-round check (`cf`, null on a board before 0.11.45) and what each feed's own request said.
+ * `watching`: false on a board that runs without cameras — then there is nothing to measure.*/
+export function camerasPane(cf: CameraFit | null | undefined, feeds: Record<number, FeedState>, now: number,
+  watching = true): CamerasPaneView {
   const labels = camLabelsFrom({ calibration: { camera_fit: cf || null } })
   const CAMS = [0, 1, 2]
+  if (!watching) {
+    const none: CamerasPaneView['cams'] = {}
+    for (const c of CAMS) none[c] = { name: camLabel(labels, c), text: '', tone: 'muted' }
+    return { cams: none, status: { tone: 'info', label: 'No cameras', line: 'This board runs without cameras',
+      note: 'Enter each dart yourself: tap where it landed on the board.' } }
+  }
   const known = !!(cf && cf.calibration_id && cf.cams)
   const info = (c: number): CameraFitCam | null => (known && cf ? cf.cams[String(c)] || null : null)
   // the board's own check names its calibration; only a board without one (or before 0.11.45) is

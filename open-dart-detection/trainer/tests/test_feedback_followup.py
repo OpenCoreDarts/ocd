@@ -272,6 +272,13 @@ def test_no_central_records_nothing_to_finish(tmp_path):
     assert got == {"reports": [], "connected": False}
 
 
+def test_the_screen_can_ask_before_anybody_types_whether_a_report_can_leave(tmp_path):
+    off = TestClient(create_app(out_dir=str(tmp_path / "a"), stage_dir=str(tmp_path / "a" / "stage"), telemetry_start=False))
+    assert off.get("/feedback/connected").json() == {"connected": False}
+    c, _, _ = _board(tmp_path / "b")
+    assert c.get("/feedback/connected").json() == {"connected": True}
+
+
 def test_null_central_has_the_note_surface():
     n = NullCentral()
     assert n.post_feedback_note("abc234") is None and n.attach_feedback_history(None) is None

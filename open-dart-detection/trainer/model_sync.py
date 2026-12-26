@@ -210,6 +210,9 @@ class ModelSync:
             with open(tmp, "wb") as f:
                 f.write(content)
             src = self.make_source(tmp)
+            # No version while the two files do not belong together: a stop in between must not leave the new
+            # model under the old one's version. Without a version the next check fetches it again.
+            self.version_path.unlink(missing_ok=True)
             os.replace(tmp, self.model_path)            # atomic; survives restart
         finally:
             Path(tmp).unlink(missing_ok=True)

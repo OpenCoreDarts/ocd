@@ -22,6 +22,12 @@ from trainer.tests._clock import FakeClock
 from trainer.throw_source import Proposal
 
 
+def _ref(st):
+    """The round's stored-reference record, which on_open must have written."""
+    assert st.round_ref is not None
+    return st.round_ref
+
+
 def _board(n):
     f = {c: np.full((720, 1280, 3), 200, np.uint8) for c in (0, 1, 2)}
     for i in range(n):
@@ -63,7 +69,7 @@ class _Mon(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
     def snapshot(self):
@@ -143,12 +149,12 @@ def _commit_dart1(cl, pipe, mon, clock):
 def test_ceiling_pull_then_an_empty_board_rewrites_the_stored_reference(tmp_path, monkeypatch):
     cl, pipe, mon, clock, _ = _mk(tmp_path, monkeypatch)
     _ceiling_pull(pipe, mon)
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     assert _stored_ref_darts(pipe) == 2
     mon.board_now = _board(0)                     # the player pulls the rest
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "retaken"
+    assert _ref(pipe.st)["state"] == "retaken"
     assert _stored_ref_darts(pipe) == 0
     assert (pipe.st.round_dir / "reference.first").is_dir(), "the first reference is kept, never deleted"
     assert pipe.st.ref_frames is mon.board_now, "live: the visit reference is the empty board too"
@@ -174,18 +180,18 @@ def test_no_empty_reading_within_the_bound_is_dirty(tmp_path, monkeypatch):
     _ceiling_pull(pipe, mon)
     clock.advance(params._REF_RETAKE_MAX_S + 0.1)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "dirty" and pipe.st.round_ref["why"] == "timeout"
+    assert _ref(pipe.st)["state"] == "dirty" and _ref(pipe.st)["why"] == "timeout"
     mon.board_now = _board(0)                     # too late: never retaken afterwards
     clock.advance(1.0)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "dirty"
+    assert _ref(pipe.st)["state"] == "dirty"
 
 
 def test_a_clean_takeout_is_untouched(tmp_path, monkeypatch):
     cl, pipe, mon, clock, _ = _mk(tmp_path, monkeypatch)
     mon.board_now = _board(0)
     pipe.do_takeout(_board(0), "takeout", {"empty_change": 0})
-    assert pipe.st.round_ref["state"] == "clean"
+    assert _ref(pipe.st)["state"] == "clean"
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
     assert not (pipe.st.round_dir / "reference.first").exists()
@@ -202,10 +208,10 @@ def test_manual_pull_with_darts_in_is_judged_against_the_anchor_before_it(tmp_pa
     pipe.do_takeout(_board(0), "takeout", {"empty_change": 0})    # a real empty anchor exists
     mon.board_now = _board(2)
     assert cl.post("/visit/new").status_code == 200
-    assert pipe.st.round_ref["opener"] == "manual_pull" and pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["opener"] == "manual_pull" and _ref(pipe.st)["state"] == "pending"
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()                            # darts still in: not empty against the old anchor
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     t = _commit_dart1(cl, pipe, mon, clock)
     assert t["context"]["ref_dirty"] == "manual_pull"
 
@@ -218,7 +224,7 @@ def test_manual_pull_then_empty_board_retakes(tmp_path, monkeypatch):
     mon.board_now = _board(0)
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "retaken" and _stored_ref_darts(pipe) == 0
+    assert _ref(pipe.st)["state"] == "retaken" and _stored_ref_darts(pipe) == 0
 
 
 def test_manual_pull_on_an_empty_board_is_clean(tmp_path, monkeypatch):
@@ -226,7 +232,7 @@ def test_manual_pull_on_an_empty_board_is_clean(tmp_path, monkeypatch):
     pipe.do_takeout(_board(0), "takeout", {"empty_change": 0})
     mon.board_now = _board(0)
     cl.post("/visit/new")
-    assert pipe.st.round_ref["state"] == "clean"
+    assert _ref(pipe.st)["state"] == "clean"
 
 
 def test_game_new_with_darts_standing_waits_for_the_empty_board(tmp_path, monkeypatch):
@@ -239,7 +245,7 @@ def test_game_new_with_darts_standing_waits_for_the_empty_board(tmp_path, monkey
     mon.board_now = _board(0)
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "retaken" and _stored_ref_darts(pipe) == 0
+    assert _ref(pipe.st)["state"] == "retaken" and _stored_ref_darts(pipe) == 0
 
 
 def test_game_new_with_darts_standing_and_dart_1_on_top_is_dirty(tmp_path, monkeypatch):
@@ -262,16 +268,16 @@ def test_resume_with_no_judge_is_dirty_at_once_and_mid_visit_is_not():
     st = _St(None)
     round_ref.on_open(st, _board(2), "resume", verified=False, judge=None,
                       elog=lambda t, **k: ev.append((t, k)))
-    assert st.round_ref["state"] == "dirty" and st.round_ref["why"] == "no_judge"
+    assert _ref(st)["state"] == "dirty" and _ref(st)["why"] == "no_judge"
     assert round_ref.commit_stamp(st, lambda *a, **k: None)["ref_dirty"] == "resume"
     st2 = _St(_board(0))
     round_ref.on_open(st2, _board(1), "resume", verified=False, judge=_board(0), elog=lambda *a, **k: None,
                       tiv=1)
-    assert st2.round_ref["state"] == "clean", "darts of the visit belong in a mid-visit reference"
+    assert _ref(st2)["state"] == "clean", "darts of the visit belong in a mid-visit reference"
     st3 = _St(_board(0))
     round_ref.on_open(st3, _board(0), "resume", verified=False, judge=st3.empty_anchor,
                       elog=lambda *a, **k: None)
-    assert st3.round_ref["state"] == "clean"
+    assert _ref(st3)["state"] == "clean"
 
 
 def test_nothing_new_waits_in_the_throw_path(tmp_path, monkeypatch):
@@ -289,7 +295,7 @@ def test_nothing_new_waits_in_the_throw_path(tmp_path, monkeypatch):
         pipe.decide_once()
         clock.advance(0.1)
     assert len(caps) == n_caps, "the look never captures"
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     mon.motion = params._THROW_THRESH + 50       # the board moves: no look at all
     before = mon.recent_calls
     clock.advance(1.0)
@@ -309,7 +315,7 @@ def test_an_offset_heal_is_the_one_later_anchor_write_that_judges(tmp_path, monk
     pipe.write_anchor(healed, "offset_heal")
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "retaken"
+    assert _ref(pipe.st)["state"] == "retaken"
 
 
 def test_a_game_start_recapture_with_darts_standing_ends_dirty(tmp_path, monkeypatch):
@@ -319,11 +325,11 @@ def test_a_game_start_recapture_with_darts_standing_ends_dirty(tmp_path, monkeyp
     pipe.do_takeout(_board(0), "takeout", {"empty_change": 0})
     mon.board_now = _board(2)
     cl.post("/game/new", json={"mode": "count_up", "config": {"rounds": 9}})
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     pipe.write_anchor(_board(2), "game_new")     # the recapture: a still board, darts and all
     clock.advance(params._REF_RETAKE_AFTER_S + 0.05)
     pipe.decide_once()
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     t = _commit_dart1(cl, pipe, mon, clock)
     assert t["context"]["ref_dirty"] == "game_new"
 
@@ -332,7 +338,7 @@ def test_a_reverted_pull_restores_the_rounds_own_reference_state(tmp_path, monke
     cl, pipe, mon, clock, _ = _mk(tmp_path, monkeypatch)
     before = pipe.st.round_ref
     _ceiling_pull(pipe, mon)
-    assert pipe.st.round_ref["state"] == "pending"
+    assert _ref(pipe.st)["state"] == "pending"
     r = cl.post("/visit/resume")
     assert r.status_code == 200, r.text
     assert pipe.st.round_ref is before, "the restored round keeps ITS state, not the next round's"
@@ -346,11 +352,11 @@ def test_frames_that_cannot_be_read_never_raise_and_fail_closed():
     st = _St(_board(0))
     round_ref.on_open(st, {0: "stub", 1: None, 2: [1, 2]}, "resume", verified=False,
                       judge=st.empty_anchor, elog=log)
-    assert st.round_ref["state"] == "dirty" and st.round_ref["why"] == "unreadable"
+    assert _ref(st)["state"] == "dirty" and _ref(st)["why"] == "unreadable"
     st2 = _St({0: object()})
     round_ref.on_open(st2, _board(0), "game_new", verified=False, judge=st2.empty_anchor, elog=log)
-    assert st2.round_ref["why"] == "unreadable"
+    assert _ref(st2)["why"] == "unreadable"
     st3 = _St(_board(0))
     round_ref.on_open(st3, {}, "manual_pull", verified=False, judge=st3.empty_anchor, elog=log)
-    assert st3.round_ref["state"] == "dirty" and st3.round_ref["why"] == "no_frames"
+    assert _ref(st3)["state"] == "dirty" and _ref(st3)["why"] == "no_frames"
     assert round_ref.commit_stamp(st3, log)["ref_dirty"] == "manual_pull"

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from trainer.games.registry import make_game
@@ -17,7 +19,7 @@ def after(g):
 
 
 def live_and_events(throw_specs):
-    g = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     evs = []
     for spec in throw_specs:
         if spec == "PULL":
@@ -48,7 +50,7 @@ def test_replay_equals_live_including_bust_and_short_visit():
 
 def test_correct_then_continue_visit_replays():
     import copy
-    g = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     evs = []
     snap = copy.deepcopy(g)
     g.apply_throw(Throw("T20", 20, "triple"))
@@ -97,7 +99,7 @@ def test_effective_throws_visit_idx_voids_that_dart_not_only_the_last():
 
 def test_void_first_of_two_replays_without_divergence():
     """Voiding dart 1 of 2 leaves dart 2's stored `after` stale — rewrite it."""
-    g = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     evs = []
     g.apply_throw(Throw("S20", 20, "single"))
     e0 = T("S20", 20, "single")
@@ -107,7 +109,7 @@ def test_void_first_of_two_replays_without_divergence():
     e1 = T("S1", 1, "single")
     e1["after"] = after(g)
     evs.append(e1)
-    g2 = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g2: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     g2.apply_throw(Throw("S1", 1, "single"))
     evs.append({"type": "throw_voided", "visit_idx": 0, "after": after(g2)})
     r = replay_match(CFG, ["A", "B"], evs)
@@ -119,7 +121,7 @@ def test_correcting_the_last_dart_keeps_earlier_afters_verifiable():
     Nulling dart 1's after on a dart-3 correction switched divergence detection
     off for the whole visit."""
     _g, evs = live_and_events([("S20", 20, "single"), ("S5", 5, "single"), ("S1", 1, "single")])
-    g2 = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g2: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     for sc, sec, rg in (("S20", 20, "single"), ("S5", 5, "single"), ("T1", 1, "triple")):
         g2.apply_throw(Throw(sc, sec, rg))
     evs.append({"type": "throw_corrected", "score": "T1", "sector": 1, "ring": "triple",
@@ -135,7 +137,7 @@ def test_correcting_the_last_dart_keeps_earlier_afters_verifiable():
 
 def test_correcting_a_middle_dart_nulls_only_later_afters():
     _g, evs = live_and_events([("S20", 20, "single"), ("S5", 5, "single"), ("S1", 1, "single")])
-    g2 = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    g2: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     for sc, sec, rg in (("S20", 20, "single"), ("T5", 5, "triple"), ("S1", 1, "single")):
         g2.apply_throw(Throw(sc, sec, rg))
     evs.append({"type": "throw_corrected", "score": "T5", "sector": 5, "ring": "triple",
@@ -156,9 +158,10 @@ def test_divergence_is_loud():
 
 
 def test_full_leg_checkout_replays():
-    g = make_game("match501", {"players": ["A", "B"], "legs": 1, "start": 170})
+    g: Any = make_game("match501", {"players": ["A", "B"], "legs": 1, "start": 170})
     evs = []
-    for score, sector, ring in [("T20", 20, "triple"), ("T20", 20, "triple"), ("BULL", None, "bull")]:
+    darts: list[Any] = [("T20", 20, "triple"), ("T20", 20, "triple"), ("BULL", None, "bull")]
+    for score, sector, ring in darts:
         g.apply_throw(Throw(score, sector, ring))
         e = T(score, sector, ring)
         e["after"] = after(g)
@@ -173,7 +176,7 @@ def test_takeout_rewind_replays_like_live():
     re-committed S18/MISS/S5. Without a journaled rewind fact the S18 exists twice and replay
     diverges (it did, blocking resume). visit_rewound erases the takeout's
     output; replay must equal a live game that never saw the flushed S18."""
-    live = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    live: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     evs = []
     for spec in [("S5", 5, "single"), ("S5", 5, "single"), ("S20", 20, "single")]:
         live.apply_throw(Throw(*spec))
@@ -206,7 +209,7 @@ def test_takeout_rewind_replays_like_live():
 def test_rewind_with_zero_flushed_erases_only_trailing_boundaries():
     """A takeout that flushed nothing still journals its visit_ended/visit_pull; undoing it
     must erase exactly that pair — and not eat into the previous intact visit."""
-    live = make_game("match501", {"players": ["A", "B"], "legs": 2})
+    live: Any = make_game("match501", {"players": ["A", "B"], "legs": 2})
     evs = []
     for spec in [("S20", 20, "single"), ("S20", 20, "single"), ("S20", 20, "single")]:
         live.apply_throw(Throw(*spec))

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { visitForSlots, visitIsLocal } from './visit_slots.ts'
+import { countedLead, savedForSlots, visitForSlots, visitIsLocal } from './visit_slots.ts'
 import { successfulDoubleHit } from './double_hit.ts'
 
 test('local held wins over a hub open visit', () => {
@@ -117,4 +117,18 @@ test('a slot dart that hit the double target is a double hit; S16 on D16 is not'
   const ctx = { mode: 'bobs_27', targetRing: 'double', target: 16 }
   assert.equal(successfulDoubleHit(slots[0], { ...ctx, hit: false }), false)
   assert.equal(successfulDoubleHit(slots[1], { ...ctx, hit: true }), true)
+})
+
+test('without a review the saved darts of the visit fill the fields, display-only', () => {
+  const slots = savedForSlots({
+    saved: [
+      { score: 'T20', ring: 'triple', sector: 20, confirmed_mm: { x: 0, y: 103 }, bounce: false },
+      { score: 'MISS', ring: 'miss', sector: null, confirmed_mm: null, bounce: true },
+    ],
+  })
+  assert.deepEqual(slots.map((d) => d.score), ['T20', 'MISS'])
+  assert.equal(slots[1].bounce, true)
+  assert.equal(countedLead(slots), 2, 'none of them can be selected')
+  assert.deepEqual(savedForSlots({}), [], 'a board that does not send them')
+  assert.deepEqual(savedForSlots(null), [])
 })

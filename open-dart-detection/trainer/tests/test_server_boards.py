@@ -21,7 +21,7 @@ class _Sub(NullCentral):
         self.elos = []
 
     def submit_throw(self, *a, **k): pass
-    def post_highscore(self, p): self.highscores.append(p)
+    def post_highscore(self, payload): self.highscores.append(payload)
     def post_elo(self, payload):
         self.elos.append(payload)
     def post_events(self, *a, **k): pass

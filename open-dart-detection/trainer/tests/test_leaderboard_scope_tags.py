@@ -22,7 +22,7 @@ class _Asked(_Sub):
         self.entries = entries or []
         self.asked = []
 
-    def get_leaderboard(self, mode, limit=20, tag=None, scope=None):
+    def get_leaderboard(self, mode, limit=20, tag=None, scope=None, since=None):
         self.asked.append((mode, tag, scope))
         return list(self.entries)
 

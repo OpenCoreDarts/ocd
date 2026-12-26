@@ -18,20 +18,34 @@ sudo /usr/lib/ocd-core/autodarts-ctl is-active
 **Symptom:** the trainer shows no/black frames, FPS is 0, or autodarts errors after you start the
 trainer.
 
-**Cause:** the trainer and autodarts both want exclusive access to the 3 USB cameras. They cannot
-run at once. By design, `ocd-core.service` stops autodarts through `autodarts-ctl` in
-`ExecStartPre` and starts it again in `ExecStopPost`. That helper covers both a v1 system unit
-and a v2 user unit; plain `systemctl stop autodarts` misses v2.
+**Cause:** the trainer and autodarts both want exclusive access to the 3 USB cameras, so they cannot run at
+once. Starting `ocd-core.service` stops autodarts, and stopping it starts autodarts again.
 
-**Fix:**
-- Don't run both. Start the trainer with `ocd-core` (or `sudo systemctl start ocd-core`) and
-  let it own the cameras; `sudo systemctl stop ocd-core` hands them back to autodarts.
-- If autodarts didn't restart after you stopped the trainer:
-  `sudo /usr/lib/ocd-core/autodarts-ctl start`.
-- If cameras stay busy after a crash, find the holder and clear it:
-  `sudo fuser /dev/video0` / `sudo /usr/lib/ocd-core/autodarts-ctl stop` then start the trainer fresh.
-- Don't add `--no-autodarts-control` *and* expect the service to manage autodarts — under systemd
-  the service owns the hand-off; the flag is for running from a checkout.
+It does that through a helper, `autodarts-ctl`, which knows both a v1 system unit and a v2 user unit.
+`systemctl` on its own misses v2.
+
+**Fix:** run one of the two. Start the trainer, and it takes the cameras; stop it, and autodarts gets them back:
+
+```bash
+sudo systemctl start ocd-core
+sudo systemctl stop ocd-core
+```
+
+Autodarts didn't come back after you stopped the trainer:
+
+```bash
+sudo /usr/lib/ocd-core/autodarts-ctl start
+```
+
+The cameras stay busy after a crash. See who holds them, clear it, and start the trainer again:
+
+```bash
+sudo fuser /dev/video0
+sudo /usr/lib/ocd-core/autodarts-ctl stop
+sudo systemctl start ocd-core
+```
+
+`--no-autodarts-control` is for running from a checkout. Under systemd the service owns the hand-off.
 
 ## Wrong camera device paths
 
@@ -55,18 +69,36 @@ By-id paths (`/dev/v4l/by-id/...usb-0c45:1915...`) are fine — the parser split
 **Symptom:** sluggish motion detection, FPS well under 30 in `/poll` (visible via the debug view).
 
 **Causes & fixes:**
-- **USB autosuspend / undersized usbfs buffer.** Set `usbcore.autosuspend=-1`,
-  `usbcore.usbfs_memory_mb=256`, and `uvcvideo` `quirks=128` (direct-connected
-  cameras). Verify:
-  `cat /sys/module/usbcore/parameters/autosuspend` (`-1`),
-  `cat /sys/module/usbcore/parameters/usbfs_memory_mb` (`256`),
-  `cat /sys/module/uvcvideo/parameters/quirks` (`128`).
-- **The closed app's 30→10 drop** (the driver still reports 30) is separate from the trainer and
-  the same hardware. The trainer's own half-rate mode is in `docs/PERFORMANCE_PI.md`.
-- **Thermals / CPU.** `vcgencmd measure_temp`; the encode/upload work is already pinned to the lowest
-  priority (`nice 19`) so it can't starve capture, but a hot or throttled Pi still drops frames.
-- **Cameras on a hub.** Connect the 3 cameras directly to the Pi's USB ports (no hub); `quirks=128`
-  is for direct-connected cameras only.
+
+**USB autosuspend, or a usbfs buffer that is too small.** These settings suit cameras that are connected
+directly:
+
+| setting | value |
+|---|---|
+| `usbcore.autosuspend` | `-1` |
+| `usbcore.usbfs_memory_mb` | `256` |
+| `uvcvideo` `quirks` | `128` |
+
+This prints the three values in the same order:
+
+```bash
+cat /sys/module/usbcore/parameters/autosuspend
+cat /sys/module/usbcore/parameters/usbfs_memory_mb
+cat /sys/module/uvcvideo/parameters/quirks
+```
+
+**A hot or throttled Pi.** Encoding and uploading already run at the lowest priority (`nice 19`), so they can't
+starve the capture, but a hot Pi still drops frames:
+
+```bash
+vcgencmd measure_temp
+```
+
+**Cameras on a hub.** Connect the 3 cameras directly to the Pi's USB ports. `quirks=128` is for directly
+connected cameras only.
+
+**One camera at half rate.** The trainer's own half-rate mode is in [`PERFORMANCE_PI.md`](PERFORMANCE_PI.md).
+The closed app's drop from 30 to 10 (the driver still reports 30) is a separate matter on the same hardware.
 
 ## False takeouts / motion misfires (hands-free)
 
@@ -93,17 +125,21 @@ or a camera was bumped, or after re-mounting.
 **Cause:** the per-camera board-plane homography no longer matches reality. The model warps frames to
 board-space using `calibration.json`; if the board moved, the warp is wrong.
 
-**Fix:** use the in-app **Calibrate** button (or `POST /calibrate`). On an **empty** board it
-re-grabs + averages empty-board frames, re-derives each camera's homography, writes the new
-`calibration.json` into the writable `trainer-data/calibration/`, and the `ModelThrowSource` reloads
-it live (no restart). Notes:
-- It refuses mid-visit (HTTP 409 "board not empty") — pull all darts first.
-- Calibration is per-board and is NOT bundled in the Debian package. Running **Calibrate** writes
-  your board's `calibration.json` files into the writable data directory (`trainer-data/calibration/`
-  or `/var/lib/ocd-core/calibration/`), so calibration never touches read-only `/opt` and
-  survives package upgrades.
-- Watch the response `reproj_mm` per camera — a large reprojection error means the board/wires
-  weren't cleanly detected (lighting, occlusion); fix the view and re-run.
+**Fix:** pull all darts and press **Calibrate** in the app (or `POST /calibrate`). With darts in the board it
+refuses (HTTP 409 "board not empty").
+
+What it does:
+
+1. It takes several pictures of the empty board and averages them.
+2. It works out how each camera sees the board, and writes that camera's `calibration.json`.
+3. The scoring reloads the new files at once. No restart is needed.
+
+Good to know:
+
+- The answer names `reproj_mm` for each camera. A large value means the board or its wires weren't seen cleanly:
+  fix the light or whatever covers the view, and run it again.
+- Calibration is your board's own and is not in the Debian package. It lives in the data directory
+  (`trainer-data/calibration/` or `/var/lib/ocd-core/calibration/`) and survives upgrades.
 
 ## The model isn't loading (it falls back to manual tap)
 
@@ -111,20 +147,32 @@ it live (no restart). Notes:
 log says "no model file yet — manual-tap mode".
 
 This is **graceful degradation**, not a crash — play continues with the tap. Common causes:
-- **No model file yet.** Official Debian packages bundle the scoring models (`tipnet.onnx`,
-  `wire_refiner.onnx`, `percam_tipnet.onnx`). A source checkout does not include `.onnx` files in
-  git — download them into `data/` (see `INSTALL.md`) or pass `--model-weights`. If `--central-url`
-  is set, the OTA poller can also download updates within `DT_MODEL_POLL_S` (default 900 s) and
-  hot-swap them in.
-- **The scoring library is missing.** The board package includes it. Reinstall
-  `ocd-core` and `ocd-core-deps`, then restart the service. A source checkout
-  follows README "Build from source". Manual-tap works without the library.
-- **Calibration missing.** `ModelThrowSource` needs the 3 `calibration.json` files; without them it
-  can't warp to board-space. Open the UI on an empty board, press **Calibrate**, and confirm the
-  board orientation (or restore a board backup).
-- **Permissions.** OTA writes the model to the writable `--out-dir`, not `/opt` (root-owned). If the
-  service user can't write `trainer-data/`, fix ownership:
-  `sudo chown -R opendarts:opendarts /var/lib/ocd-core`.
+
+**No model file yet.** The official Debian packages bring the scoring models (`tipnet.onnx`,
+`wire_refiner.onnx`, `percam_tipnet.onnx`). A source checkout does not: download them into `data/`
+(see [`INSTALL.md`](../INSTALL.md)) or pass `--model-weights`.
+
+With `--central-url` set, the board also looks for a newer model every `DT_MODEL_POLL_S` seconds (default 900)
+and swaps it in.
+
+**The scoring library is missing.** The board package includes it. Reinstall both packages and restart:
+
+```bash
+sudo apt install --reinstall ocd-core ocd-core-deps
+sudo systemctl restart ocd-core
+```
+
+A source checkout follows README "Build from source". Tapping works without the library.
+
+**Calibration missing.** The model needs all 3 `calibration.json` files. Open the UI on an empty board, press
+**Calibrate**, and confirm the board orientation (or restore a board backup).
+
+**Permissions.** A new model is written to the data directory, not to `/opt`. If the board's user can't write
+there, fix the ownership:
+
+```bash
+sudo chown -R opendarts:opendarts /var/lib/ocd-core
+```
 
 ## Central server offline / leaderboard empty / pending grows
 
@@ -139,8 +187,12 @@ This is expected and safe — the trainer is **local-first and offline-tolerant*
 - The leaderboard falls back to the last cached central value, then to the file-backed
   `LocalLeaderboard` — so the board always shows a leaderboard.
 
-**Check the server side** if it never drains:
-- Reachability + auth: `curl -H "Authorization: Bearer <read-token>" https://<host>/dataset/v1/leaderboard?mode=count_up`.
+**Check the server side** if it never drains. This shows whether it answers and takes the token:
+
+```bash
+curl -H "Authorization: Bearer <read-token>" "https://<host>/dataset/v1/leaderboard?mode=count_up"
+```
+
 - If the stats server is out of disk, uploads fail until space is freed on that server. The board
   keeps the throws in its outbox until they go through.
 - Token mismatch shows as 401/403 in the trainer log. The board token in the config file
@@ -155,11 +207,22 @@ worker gives up, so an offline reboot can't lose them.
 
 ## Port already in use / can't reach the UI
 
-- **`Address already in use` on 8788:** another instance is running, or autodarts/UI uses the port.
-  `sudo systemctl restart ocd-core`, or change `DT_PORT` in `/etc/ocd-core/config.env`.
-- **Can't reach `http://<board-ip>:8788`:** confirm the service is up (`systemctl status ocd-core`),
-  the IP (`hostname -I`), and that the tablet is on the same LAN / firewall allows the port. The
-  `ocd-core` launcher prints the exact URL.
+**`Address already in use` on 8788:** another instance is running, or something else uses the port. Restart the
+trainer, or change `DT_PORT` in `/etc/ocd-core/config.env`:
+
+```bash
+sudo systemctl restart ocd-core
+```
+
+**Can't reach `http://<board-ip>:8788`:** check that the service is up, and which address the board has. The
+`ocd-core` launcher prints the exact address too.
+
+```bash
+systemctl status ocd-core
+hostname -I
+```
+
+The tablet must be in the same network, and a firewall must let the port through.
 
 ## pydantic / fastapi import errors at start
 
@@ -168,8 +231,14 @@ worker gives up, so an offline reboot can't lose them.
 **Cause:** the board package includes the libraries the trainer imports. A board does not
 install them with pip.
 
-**Fix:** on a board, reinstall `ocd-core` and `ocd-core-deps`, then
-`sudo systemctl restart ocd-core`. A source checkout follows README "Build from source".
+**Fix:** on a board, reinstall both packages and restart:
+
+```bash
+sudo apt install --reinstall ocd-core ocd-core-deps
+sudo systemctl restart ocd-core
+```
+
+A source checkout follows README "Build from source".
 
 ## Running from a checkout doesn't behave like the Pi
 
@@ -218,28 +287,34 @@ It is deliberately least-privileged: it is in the `video` group (all `/dev/video
 - `/usr/bin/systemctl poweroff`
 - `/usr/bin/systemctl reboot`
 
-**Do not edit `/lib/systemd/system/ocd-core.service`.** It is not a conffile: `apt upgrade`
-silently reverts anything you change there. Use `sudo systemctl edit ocd-core` if you must
-override something — that lives in `/etc` and survives.
+**Do not edit `/lib/systemd/system/ocd-core.service`.** An upgrade silently puts the packaged file back. To
+change something, write an override. It lives in `/etc` and survives:
+
+```bash
+sudo systemctl edit ocd-core
+```
 
 ## Where the board writes
 
-Durable data lives in `/var/lib/ocd-core` (`2750`, group `opendarts`; your login user is added
-to that group at install, so `ls`/`rsync` over SSH still work). The directory is not group-writable,
-so a login user cannot replace a private file there. It holds calibration, highscores, the outbox
-of throws not yet uploaded, and the auto-updated model.
+**What must last** lives in `/var/lib/ocd-core`: calibration, highscores, the outbox of throws not yet uploaded,
+and the auto-updated model.
 
-Everything disposable — camera frames, calibration debug overlays, the event log that gets shipped
-to central — stages on a **ramdisk** (`/dev/shm/ocd-core`). microSD cards wear out and none of
-that needs to survive a reboot. If central is unreachable, un-uploaded frames spill to
-`/var/lib/ocd-core` so a reboot cannot lose them.
+Its mode is `2750`, group `opendarts`. Your login user joins that group at install, so `ls` and `rsync` over SSH
+work. The group can't write there, so a login user cannot replace a private file.
+
+**What is disposable** goes to a ramdisk, `/dev/shm/ocd-core`: camera frames, calibration debug overlays, and
+the event log that is shipped to central. microSD cards wear out, and none of that needs to survive a reboot.
+
+If central can't be reached, frames that were not uploaded move to `/var/lib/ocd-core`, so a reboot cannot lose
+them.
 
 ## "✓ feedback sent" but nothing arrives
 
-The 💬 button (also on the Calibrate and Confirm-orientation screens) ships your report through
-the outbox to the central server. A board with **no central configured** has no outbox, and says
-so plainly. If you see that message, set `DT_CENTRAL_URL` and `DT_CENTRAL_TOKEN` in the config file
-(`/etc/ocd-core/config.env`). Never pass the token on the command line (or in `DT_EXTRA`).
+The 💬 button ships your report through the outbox to the central server. A board with **no central configured**
+has no outbox, and says so plainly.
+
+If you see that message, set `DT_CENTRAL_URL` and `DT_CENTRAL_TOKEN` in `/etc/ocd-core/config.env`. Never pass
+the token on the command line or in `DT_EXTRA`.
 
 ## A household pass cannot be removed from this screen
 

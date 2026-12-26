@@ -14,6 +14,8 @@ flagged misses, versus 72.5% for an angle read off the outside mass instead).
 The failure modes pinned here are the ones that would ship silently: a gate that fires on a model
 carrying no threshold, a gate that moves a dart already outside, and a rewrite that loses the wedge.
 """
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -24,7 +26,7 @@ from trainer.throw_source import ModelThrowSource
 
 def _src(threshold=0.84, phi=0.0):
     """A ModelThrowSource with only what the gate touches — no weights, no cameras."""
-    s = ModelThrowSource.__new__(ModelThrowSource)
+    s: Any = ModelThrowSource.__new__(ModelThrowSource)
     s._np = np
     s.miss_threshold = threshold
     s.phi = phi
@@ -222,6 +224,7 @@ def test_the_columns_are_added_to_a_db_that_predates_them(tmp_path):
 
     from trainer.stats.store import StatsStore
     st = StatsStore(str(tmp_path))                      # opening it must migrate, not explode
+    assert st._conn is not None
     cols = {r[1] for r in st._conn.execute("PRAGMA table_info(throws)")}
     assert {"confidence", "miss_mass"} <= cols
     assert len(st.throws("old")) == 1, "the rig's existing throws must survive the migration"
@@ -267,7 +270,7 @@ def test_miss_mass_reaches_central_and_the_label(tmp_path):
 # already renders as a sector-less MISS with null contact — the bounce record.
 
 def _src_np(no_position_conf=0.10, miss_threshold=0.58):
-    s = ModelThrowSource.__new__(ModelThrowSource)
+    s: Any = ModelThrowSource.__new__(ModelThrowSource)
     s._np = np
     s.miss_threshold = miss_threshold
     s.no_position_conf = no_position_conf

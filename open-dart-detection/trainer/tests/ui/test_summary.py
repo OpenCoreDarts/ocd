@@ -142,7 +142,9 @@ def _region_colours(path, box):
     im = Image.open(path).convert("RGB")
     w, h = im.size
     crop = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
-    return len(set(crop.resize((96, 96)).getdata()))
+    colours = crop.resize((96, 96)).getcolors(96 * 96)
+    assert colours is not None
+    return len(colours)
 
 
 def test_a_shared_game_over_picture_shows_the_score_panel_not_a_blank_half(ui):

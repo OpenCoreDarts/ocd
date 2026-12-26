@@ -79,7 +79,7 @@ def _curve_distance(ell: dict, arc_deg=None) -> tuple[float, float]:
     arc_deg=(lo, hi) restricts the detected samples to image angles from the
     bull inside that range (the region the manual clicks measured).
     """
-    from scipy.spatial import cKDTree
+    from scipy.spatial import KDTree
 
     gt = _sample_gt(4096)
     det = _sample_cv2(ell, 720)
@@ -87,7 +87,7 @@ def _curve_distance(ell: dict, arc_deg=None) -> tuple[float, float]:
         ang = np.degrees(np.arctan2(det[:, 1] - GT_BULL[1], det[:, 0] - GT_BULL[0]))
         det = det[(ang >= arc_deg[0]) & (ang <= arc_deg[1])]
         assert len(det) > 50, "arc filter left too few samples"
-    d, _ = cKDTree(gt).query(det)
+    d, _ = KDTree(gt).query(det)
     return float(np.mean(d)), float(np.max(d))
 
 

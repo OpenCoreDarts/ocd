@@ -1,4 +1,6 @@
 """Pipeline talks to MatchPort, never to live_lane."""
+from typing import Any
+
 from trainer.tests.test_match_port import _Port
 from trainer.tests.test_release_cooldown import _SpyMon, _dart, _rig
 from trainer.throw_source import Proposal
@@ -128,7 +130,9 @@ def _client(tmp_path, allows, port_cls=None):
     mon = _SpyMon()
     cl, st, pipe = _r(tmp_path, mon)
 
-    class Port(port_cls or _Port):
+    base: Any = port_cls or _Port
+
+    class Port(base):
         def allows_scoring(self):
             return allows[0]
 

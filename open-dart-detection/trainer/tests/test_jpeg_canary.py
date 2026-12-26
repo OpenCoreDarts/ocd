@@ -22,6 +22,7 @@ def test_a_changed_decode_is_reported_with_the_decoder_identity(monkeypatch):
 
     def off_by_one(buf, flags):
         img = real(buf, flags)
+        assert img is not None
         img[0, 0, 0] = np.uint8((int(img[0, 0, 0]) + 1) % 256)
         return img
     monkeypatch.setattr(cv2, "imdecode", off_by_one)

@@ -1,6 +1,8 @@
 """Who throws first is a parameter, not a constant.
 Before this, leg_starter was hardcoded 0 — the rig owner (and, in a bracket, the seed)
 threw first in leg 1 and every decider, worth +13-33 Elo of systematic bias."""
+from typing import Any
+
 from trainer.games.base import GameEvent
 from trainer.games.multiplayer import MultiPlayer
 from trainer.games.registry import make_game
@@ -32,12 +34,12 @@ def test_alternation_continues_from_either_starter():
 
 
 def test_registry_passes_leg_starter_through_config():
-    g = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 1})
+    g: Any = make_game("match501", {"players": ["ann", "bob"], "legs": 2, "leg_starter": 1})
     assert g.current_player == "bob"
 
 
 def test_default_is_unchanged_for_every_existing_caller():
-    g = make_game("match501", {"players": ["ann", "bob"], "legs": 2})
+    g: Any = make_game("match501", {"players": ["ann", "bob"], "legs": 2})
     assert g.current_player == "ann"
 
 

@@ -41,10 +41,10 @@ import {
   cancelCrosshairEdit, updateAutoConfirmButton, zoomReset,
 } from '../lib/board'
 import {
-  clearDarts, renderHeld, renderSlots, setVisitTotal, visitLine, visitPoints, syncBounce,
-  sizeSlotText,
+    clearDarts, renderHeld, renderSlots, setVisitTotal, visitLine, visitPoints, syncBounce,
+  sizeSlotText, syncOppPinFx,
 } from './visit'
-import { countedLead, visitDartCount, visitForSlots, visitIsLocal } from '../lib/visit_slots'
+import { countedLead, savedForSlots, visitDartCount, visitForSlots, visitIsLocal } from '../lib/visit_slots'
 import { noteDartsOnScreen } from './shown'
 import { syncLowGlobalBanner } from './contact'
 import { syncOnlineTurn } from './online_turn'
@@ -559,6 +559,7 @@ function _renderView(v: GameView|null|undefined){
 /** The visit row from one envelope: in batch review the held darts (slots, pins, total,
  *  bounce arm) and the crosshair/selection resets a server-side change forces; otherwise
  *  only the rev bookkeeping. Part of _renderView, split out for size only.*/
+let _theirsDrawn=false;      // without review: the opponent's darts are on the board and must be taken off again
 function syncVisit(v: GameView): void {
   if(st.BATCH){
     const hd=visitForSlots(v);
@@ -590,6 +591,7 @@ function syncVisit(v: GameView): void {
     if(!hd.length){ st.HELD_HITS=[]; st.BUST_IDX=null; }
     if(!localVisit) clearSelection();
     renderHeld(hd);
+    syncOppPinFx(hd);
     renderSlots(hd, st.PLAN);                           // the visit at a glance + the suggested route
     // Every path that draws a dart comes through here: report each new one painted
     // (the opponent's, from the hub, marked relayed). Before this, only /poll's dart envelope did,
@@ -616,6 +618,13 @@ function syncVisit(v: GameView): void {
       }
       st.REV=v.rev;                                    // non-batch: still track server rev
     }
+    const own=savedForSlots(v);                        // each dart counted when it was saved
+    const theirs=own.length ? [] : visitForSlots(v);   // the opponent's, from the match, as in review
+    if(theirs.length || _theirsDrawn){
+      renderHeld(theirs); syncOppPinFx(theirs); setVisitTotal(visitLine(theirs));
+      _theirsDrawn=theirs.length>0;
+    }
+    renderSlots(own.length ? own : theirs, st.PLAN);
     if($('save').textContent.startsWith('✓')) $('save').textContent='Save throw';
   }
 }
@@ -647,7 +656,7 @@ function statusWarning(v: GameView): string {
   else if(v.stats_unsaved)                           // scoring fine, board stats saving NOTHING
     warn='<span class="text-danger-text font-bold">💾 stats are NOT being saved on this board — '
         +'restart the trainer to repair it. '+esc(v.stats_unsaved)+'</span>';
-  else if(!cal.id)                                   // never calibrated: nothing works until it is
+  else if(!cal.id && v.auto!==false)                 // never calibrated: nothing works until it is
     warn='<span onclick="calibrate()" class="text-danger-text font-bold underline cursor-pointer">'
         +'🎯 calibrate the board first — no dart detection until you do</span>';
   else if(cal.orientation_confirmed===false)         // scoring a WHOLE SECTOR off, right now

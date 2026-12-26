@@ -165,27 +165,6 @@ def _radial_shift(pt: dict, bias_mm: float) -> dict:
     return {"x": pt["x"] * r2 / r, "y": pt["y"] * r2 / r}
 
 
-def witness_point(served_mm: dict, tipnet_mm: dict | None, tip_ends_mm: list, gate_mm: float) -> tuple:
-    """The three-witness point for a TWO-line answer (Part 3): the served
-    point averaged with the model's dot and with the mean of the cameras' tip ends, each only when within `gate_mm`
-    of the served point. Returns ({x, y}, n_witnesses). Stamped beside the served point, never served: on 248
-    replayed two-line answers it fixed 9 of 32 wrong darts and broke 2 of 216, chosen from forty rules, so the
-    field decides."""
-    T = np.array([float(served_mm["x"]), float(served_mm["y"])])
-    pts = [T]
-    if tipnet_mm and tipnet_mm.get("x") is not None:
-        D = np.array([float(tipnet_mm["x"]), float(tipnet_mm["y"])])
-        if np.linalg.norm(D - T) <= gate_mm:
-            pts.append(D)
-    ends = [np.asarray(t, float) for t in (tip_ends_mm or []) if t is not None]
-    if ends:
-        TE = np.mean(np.array(ends), axis=0)
-        if np.linalg.norm(TE - T) <= gate_mm:
-            pts.append(TE)
-    m = np.mean(np.array(pts), axis=0)
-    return {"x": float(m[0]), "y": float(m[1])}, len(pts)
-
-
 def tip_set(est, phi: float, bias_mm: float) -> list:
     """The cameras' tip ends in board mm, each shifted by the calibration's radial bias like a geometry point:
     every fitted line's end (raw_tip_end_mm, gate or not), else the voting line's. Arm d's third source."""
@@ -265,7 +244,7 @@ class GeomArbiter:
     def __init__(self, out_dir: str, enabled: bool, geometry_fn, elog, holdback: float = 0.0,
                  deadline_ms: float = 150.0, guard_n: int = 40, guard_share: float = 0.30,
                  estimate_fn=None, seed: str | None = None, bias_min_n: int = 200,
-                 head_share: float = 0.0, head_miss_min_mass: float = 0.5, witness_gate_mm: float = 6.0,
+                 head_share: float = 0.0, head_miss_min_mass: float = 0.5,
                  tip_share: float = 0.0, tip_agree_mm: float | None = None,
                  blob: str = "largest", vision_share: float = 0.0, tolerant: bool = False):
         self.enabled = bool(enabled)
@@ -286,7 +265,6 @@ class GeomArbiter:
         # served 83 mm away; the tap was single 14). Below it the dot is served, the reading stays stamped.
         self.head_miss_min_mass = float(head_miss_min_mass)
         self.tip_agree_mm = None if tip_agree_mm is None else float(tip_agree_mm)   # DT_GEOM_ARB_TIP_AGREE_MM
-        self.witness_gate_mm = float(witness_gate_mm)       # witness_point's gate; shadow stamp on two-line answers
         self.bias_min_n = max(1, int(bias_min_n))
         self._bias = {"cals": {}}
         self._bias_cache = {}                # (kind, calibration) -> (contents signature, result)
@@ -750,18 +728,6 @@ class GeomArbiter:
                 arb.update(head_field=head.get("field"), head_name=head.get("name"), head_mass=head.get("mass"))
             self.stats["served_geom"] += 1
             served = _radial_shift(row["geom_mm"], bs["bias_mm"])
-            if row["rule"] == "two":
-                ends = []
-                for c in getattr(job.est, "cams", ()):
-                    te = getattr(c, "tip_end_mm", None)
-                    if te is None:
-                        continue
-                    if job.phi:
-                        from model.infer import to_board_mm
-                        te = to_board_mm(np.asarray(te, float), job.phi)
-                    ends.append(te)
-                w, n = witness_point(served, tipnet_mm, ends, self.witness_gate_mm)
-                arb.update(witness_mm=w, witness_n=n, witness_gate_mm=self.witness_gate_mm)
         else:
             arb["reason"] = "unanswered"
             self.stats["unanswered"] += 1

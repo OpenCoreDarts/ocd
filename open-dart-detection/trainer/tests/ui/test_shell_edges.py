@@ -112,8 +112,18 @@ def _open_player_id_screen(ui):
 
 
 def _open_feedback(ui):
+    ui.route("**/feedback/connected", lambda r: r.fulfill(json={"connected": True}))
     ui.click("#show-lb")
     ui.click("#lb-fb")
+    expect(ui.locator("#fb-text")).to_be_visible()
+    return "#fb-pane"
+
+
+def _open_feedback_offline(ui):
+    """The same screen on a board that cannot send: a card in place of the form, Cancel alone."""
+    ui.click("#show-lb")
+    ui.click("#lb-fb")
+    expect(ui.locator("#fb-offline")).to_be_visible()
     return "#fb-pane"
 
 
@@ -187,7 +197,7 @@ def _open_cameras(ui):
 SCREENS = {
     "settings": _open_settings, "stats": _open_stats, "leaderboards": _open_leaderboards,
     "how-to-train": _open_guide, "rules": _open_rules, "players": _open_players,
-    "feedback": _open_feedback, "setup-501": _open_setup_501, "setup-one-card": _open_setup_one_card,
+    "feedback": _open_feedback, "feedback-offline": _open_feedback_offline, "setup-501": _open_setup_501, "setup-one-card": _open_setup_one_card,
     "play-options": _open_play_options, "abandon": _open_abandon, "calibration": _open_calibration,
     "orientation": _open_orientation, "cameras": _open_cameras, "result": _open_result,
 }

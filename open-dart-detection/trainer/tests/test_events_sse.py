@@ -9,6 +9,7 @@ import json
 import socket
 import threading
 import time
+from typing import Any
 
 import httpx
 import pytest
@@ -30,6 +31,10 @@ def _fast_heartbeat(monkeypatch):
     monkeypatch.setattr(events_routes, "_HEARTBEAT_S", 0.05)
 
 
+class _Live(httpx.Client):
+    app: Any = None         # the app behind the server, for the test's hooks
+
+
 @pytest.fixture
 def mk_client(mk_app):
     """httpx against a real uvicorn — TestClient cannot stream infinite SSE."""
@@ -45,7 +50,7 @@ def mk_client(mk_app):
         time.sleep(0.05)
     else:
         raise RuntimeError("uvicorn did not start")
-    with httpx.Client(base_url="http://127.0.0.1:%d" % port, timeout=30.0) as cl:
+    with _Live(base_url="http://127.0.0.1:%d" % port, timeout=30.0) as cl:
         cl.app = app
         yield cl
     server.should_exit = True

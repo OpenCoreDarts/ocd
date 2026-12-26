@@ -141,7 +141,9 @@ def test_a_resting_fill_is_never_a_pressed_shade_whose_ink_fails():
 
 def test_board_palette_fixed_on_root_not_in_themes():
     css = CANON.read_text()
-    root = re.search(r":root\s*\{([^}]*)\}", css).group(1)
+    block = re.search(r":root\s*\{([^}]*)\}", css)
+    assert block is not None
+    root = block.group(1)
     for tok in ("--ring-triple", "--ring-double", "--ring-bull", "--board-wire"):
         assert tok in root
     for _, body in _blocks().items():

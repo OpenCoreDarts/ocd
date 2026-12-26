@@ -6,7 +6,7 @@
   bytes (cam order 0,1,2). Used for RigCalibration PK and per-throw stamping.
 - relative_rotation_deg(calA, calB, cam): effective board rotation delta (deg) via sampled points
   mapped through each H and their angles around board centre. Never reads angle off matrix directly.
-- apply_rotation, OFF, rot, _rot3: shared here so training and orientation use one copy
+- apply_rotation, OFF, rot, rot_mm: shared here so training and orientation use one copy
   (no behavior change).
 
 This enables per-rig, per-throw calibration provenance so training warps each throw with the
@@ -30,7 +30,9 @@ OFF = {0: 3, 1: 11, 2: 12}
 # Content id of the bundled calibration frame. build_cache refuses a mismatch so an
 # unstamped sample is never warped with a different frame than the one it was labelled on.
 LEGACY_EXPECTED_ID = "65c344bd8baefc0b"
-LEGACY_CAL_ID = LEGACY_EXPECTED_ID
+# The same id under the name callers use. It is a real calibration: throws can be stamped with it,
+# so an id equal to this one does not mean that a throw carries no stamp.
+ANCHOR_CAL_ID = LEGACY_EXPECTED_ID
 
 
 def _load_json(path: str | os.PathLike) -> dict[str, Any]:
@@ -44,11 +46,9 @@ def rot(t: float) -> np.ndarray:
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
 
-def _rot3(deg: float) -> np.ndarray:
-    """Rotation matrix for degrees (board space). De-duped from calibration/orientation.py:_rot3."""
-    a = np.deg2rad(deg)
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+def rot_mm(deg: float) -> np.ndarray:
+    """3x3 rotation of board-mm homogeneous points by `deg` counter-clockwise."""
+    return rot(math.radians(deg))
 
 
 def rotate_points(xy, deg) -> np.ndarray:
@@ -63,9 +63,8 @@ def rotate_points(xy, deg) -> np.ndarray:
 
 
 def apply_rotation(H: np.ndarray, k: int) -> np.ndarray:
-    """Compose an 18*k degree rotation in board space onto a pixel->mm homography.
-    De-duped here; orientation.py now re-exports for backward compat (no behavior change)."""
-    return _rot3(18.0 * k) @ H
+    """Compose an 18*k degree rotation in board space onto a pixel->mm homography."""
+    return rot_mm(18.0 * k) @ H
 
 
 def _cal_dict(cal: str | os.PathLike | dict, cam: int) -> dict[str, Any]:
@@ -189,13 +188,6 @@ def rig_frame(cal: str | os.PathLike | dict, cams=(0, 1, 2)) -> tuple[tuple[int,
     return order, camera_azimuth_deg(cal, order[0])
 
 
-def rot_mm(deg: float) -> np.ndarray:
-    """3x3 rotation of board-mm homogeneous points by `deg` counter-clockwise."""
-    a = math.radians(deg)
-    c, s = math.cos(a), math.sin(a)
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
-
-
 def rig_homographies(cal: str | os.PathLike | dict, cams=(0, 1, 2)):
     """(Hc, order, φ) with each pixel->board homography pre-rotated into the RIG frame.
 
@@ -304,7 +296,7 @@ def assert_legacy_calibration_pin(cal_dir: str | os.PathLike) -> None:
 __all__ = [
     "OFF",
     "LEGACY_EXPECTED_ID",
-    "LEGACY_CAL_ID",
+    "ANCHOR_CAL_ID",
     "composed",
     "raw_homography",
     "pixel_space",
@@ -316,7 +308,7 @@ __all__ = [
     "assert_legacy_calibration_pin",
     "apply_rotation",
     "rot",
-    "_rot3",
+    "rot_mm",
 ]
 
 

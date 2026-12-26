@@ -1,5 +1,7 @@
 """ModelThrowSource names the head's field from a four-output model, in the board frame, and
 snaps the dot into it; a three-output model gives no head at all."""
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -31,7 +33,7 @@ class _Sess:
 
 
 def _src(monkeypatch, sess, phi=0.0, with_head=True):
-    s = ModelThrowSource.__new__(ModelThrowSource)
+    s: Any = ModelThrowSource.__new__(ModelThrowSource)      # only the fields propose() reads
     s._np = np
     s.onnx, s.sess, s.inp_name = True, sess, "input"
     s.Hc, s.cov, s.S, s.order, s.denoise = {}, None, None, (0, 1, 2), ""

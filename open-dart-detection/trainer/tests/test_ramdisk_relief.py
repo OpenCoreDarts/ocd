@@ -13,6 +13,7 @@ game could not save its empty-board reference: the tablet said "could not start 
 import json
 from collections import namedtuple
 from pathlib import Path
+from typing import Any
 
 import httpx
 import numpy as np
@@ -126,7 +127,8 @@ def _app(mk_app, sub, fail_times, monkeypatch):
     app = mk_app(lambda: {}, submitter=sub)
     pipe = app.state.ctx.pipeline if hasattr(app.state.ctx, "pipeline") else None
     calls = {"n": 0}
-    real = None
+    from trainer.pipeline.core import Pipeline
+    real = Pipeline.start_game
 
     def flaky(self, *a, **k):
         calls["n"] += 1
@@ -135,8 +137,6 @@ def _app(mk_app, sub, fail_times, monkeypatch):
                                   "— the rig's frame storage is probably full")
         return real(self, *a, **k)
 
-    from trainer.pipeline.core import Pipeline
-    real = Pipeline.start_game
     monkeypatch.setattr(Pipeline, "start_game", flaky)
     return app, calls, pipe
 
@@ -209,7 +209,7 @@ def test_begin_visit_keeps_round_number_and_folder_together_when_the_reference_f
                          session_dir=tmp_path, resumed_takeout=False, pending=None,
                          visit_frames=[], history=[], ref_frames=None, visit_cap=3)
     relieved = []
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st,
         ctx=SimpleNamespace(touch=lambda: None, capture_fn=lambda: {}, monitor=None,
                             elog=lambda *_a, **_k: None, tournaments=None, match_port=None,

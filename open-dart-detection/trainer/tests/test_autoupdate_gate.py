@@ -22,6 +22,7 @@ import pytest
 PKG = pathlib.Path(__file__).resolve().parents[2] / "packaging" / "ocd-core"
 
 spec = importlib.util.spec_from_file_location("autoupdate_gate", PKG / "autoupdate_gate.py")
+assert spec is not None and spec.loader is not None
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
@@ -191,7 +192,7 @@ def _serve(payload: bytes, code=200):
             self.end_headers()
             self.wfile.write(payload)
 
-        def log_message(self, *a):
+        def log_message(self, format, *args):
             pass
 
     srv = http.server.HTTPServer(("127.0.0.1", 0), H)

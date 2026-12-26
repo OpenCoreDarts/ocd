@@ -83,7 +83,7 @@ class _ScriptedMonitor(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
 

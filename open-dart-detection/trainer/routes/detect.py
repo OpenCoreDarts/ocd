@@ -130,6 +130,9 @@ def mount(app, ctx, pipe):
         from trainer.pipeline import pull_window_shadow
         pull_window_shadow.pair_close(pipe, reason="detect_forced")
         frames = capture_fn()
+        if not frames:
+            raise HTTPException(status_code=503,
+                                detail="no picture from the cameras. Tap the dart on the board.")
         prev = _prev_frames()
         # The same scoring stack as a dart thrown in turn and an early one (localise_dart): live
         # Step 3, or geometry first (0.9.149) racing the model, then the refiner and the shadows.

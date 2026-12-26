@@ -30,6 +30,8 @@ frame rate while bounding how far behind a frame can be if a reader thread stall
 not academic here — a stale frame set is precisely how darts got voted out of the median burst
 (test_settled_frames.py). Deeper queue = more backlog to read through after a stall = staler frames.
 """
+from typing import Any
+
 import cv2
 import pytest
 
@@ -53,7 +55,8 @@ def test_the_queue_is_never_starved_to_one_buffer(monkeypatch, raw):
     # decoded and raw-MJPEG alike), so that is what gets driven here — with a recording capture,
     # no camera needed.
     monkeypatch.setattr(cv2, "VideoCapture", _RecordingCap)
-    cap = CameraMonitor._open_cap(object(), "/dev/video-test", raw=raw)
+    no_monitor: Any = object()                       # opening a camera reads nothing of it
+    cap = CameraMonitor._open_cap(no_monitor, "/dev/video-test", raw=raw)
     depths = [v for p, v in cap.props if p == cv2.CAP_PROP_BUFFERSIZE]
     assert 1 not in depths, (
         "BUFFERSIZE=1 starves the V4L2 driver and silently costs 37% of the frame rate "

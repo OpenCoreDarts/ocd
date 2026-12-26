@@ -3,6 +3,7 @@ matters most: the words and nsec must never reach the event log or any central p
 import base64
 import io
 import json
+from typing import Any
 
 import numpy as np
 import pytest
@@ -12,6 +13,7 @@ from trainer.central_client import Submitter
 from trainer.identity import from_mnemonic, generate, save
 from trainer.outbox import Outbox
 from trainer.server import create_app
+from trainer.tests._http import refused
 from trainer.central_client import NullCentral
 
 
@@ -24,6 +26,7 @@ def _qr_png_b64(text: str) -> str:
     segno.make(text).save(buf, kind="png", scale=8, border=4)
     arr = np.frombuffer(buf.getvalue(), np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    assert img is not None
     ok, jpg = cv2.imencode(".jpg", img)
     assert ok
     return base64.b64encode(jpg.tobytes()).decode()
@@ -285,7 +288,7 @@ class _FakeIdentityClient:
     def __init__(self, fail_status=None):
         self.fail_status = fail_status
         self.challenges = 0
-        self.claim_payload = None
+        self.claim_payload: Any = None
 
     def get_identity_challenge(self):
         self.challenges += 1
@@ -294,9 +297,7 @@ class _FakeIdentityClient:
     def post_identity_claim(self, payload):
         self.claim_payload = payload
         if self.fail_status is not None:
-            e = RuntimeError("central refused")
-            e.response = type("R", (), {"status_code": self.fail_status})()
-            raise e
+            raise refused(self.fail_status)
         return {"claimed": True}
 
 

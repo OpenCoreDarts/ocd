@@ -36,7 +36,7 @@ class FakeMonitor(MonitorBase):
         fl, self._fl = self._fl, None
         return fl
     def fps(self): return {0: 30.0, 1: 30.0, 2: 30.0}
-    def suppress(self, s): pass
+    def suppress(self, seconds): pass
     def snapshot(self): return _frames()
 
 

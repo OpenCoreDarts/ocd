@@ -4,6 +4,7 @@ unit-tested; the cv2 grab + autodarts control are hardware (Pi smoke test).
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 import time
@@ -95,6 +96,30 @@ def capture_frames(devices: dict | None = None, n: int = 9,
     if errors:
         raise RuntimeError(f"camera capture failed: {errors}")
     return out
+
+
+def manual_capture(devices: dict[int, str], n: int = 9, settle_ms: int = 400):
+    """The capture for a board without the motion monitor: every camera, or no picture at all.
+
+    Without cameras the board is played by tapping, so a missing one is an answer ({}), not an
+    error. All or nothing: a computer that is no dartboard has a webcam at the first path, and
+    opening it would film a room and store half a picture set. The reason is printed when it changes."""
+    said: list[str | None] = [None]
+
+    def grab() -> dict:
+        missing = [d for d in devices.values() if not os.path.exists(d)]
+        why = "not connected: " + ", ".join(missing) if missing else None
+        frames: dict = {}
+        if why is None:
+            try:
+                frames = capture_frames(devices, n, settle_ms)
+            except RuntimeError as e:
+                why = str(e)
+        if why is not None and why != said[0]:
+            print("[cameras] no pictures (%s). Tap the darts on the board." % why, flush=True)
+        said[0] = why
+        return frames
+    return grab
 
 
 def _systemctl(action: str) -> None:

@@ -12,6 +12,8 @@ but kept by the board's stats and central. And no real dart's record is ever los
 - A refusal rolls back exactly the dart it placed, by position — never an equal-looking one.
 - A correction that would make an earlier dart end the visit with darts after it is refused.
 """
+from unittest import mock
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -100,19 +102,16 @@ def test_the_hub_hears_the_slot_a_miss_went_into(tmp_path):
     cl.post("/detect")
     calls = []
     import trainer.review_ops as ro
-    real_port, real_turn = ro._port_call, ro.refuse_if_not_on_turn
 
     def port(ctx, gate, method, *args):
         if method == "on_hold_dart":
             label, _confirmed, *rest = args
             calls.append((label.get("score"), rest[0] if rest else None))
-    ro._port_call, ro.refuse_if_not_on_turn = port, (lambda c: None)
-    try:
+    with (mock.patch.object(ro, "_port_call", port),
+          mock.patch.object(ro, "refuse_if_not_on_turn", lambda c: None)):
         assert cl.post("/review/missed", json={}).status_code == 200
         assert cl.post("/review/remove", json={"idx": 0, "reason": "phantom"}).status_code == 200
         assert cl.post("/review/bounce", json={}).status_code == 200
-    finally:
-        ro._port_call, ro.refuse_if_not_on_turn = real_port, real_turn
     assert [c for c in calls if c[0] == "MISS"] == [("MISS", 0), ("MISS", 0)]
 
 
@@ -254,9 +253,9 @@ def _online(cl, capable):
     import trainer.review_ops as ro
     port = _Port(capable)
     cl.app.state.ctx.match_port = port
-    real = ro.refuse_if_not_on_turn
-    ro.refuse_if_not_on_turn = lambda c: None
-    return port, (lambda: setattr(ro, "refuse_if_not_on_turn", real))
+    free = mock.patch.object(ro, "refuse_if_not_on_turn", lambda c: None)
+    free.start()
+    return port, free.stop
 
 
 @pytest.mark.parametrize("idx", [None, 0])

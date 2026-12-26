@@ -58,4 +58,9 @@ CAL_TRUST_REPROJ_MM = 12.0
 CAL_MIN_RING_FLIPS = 15
 CAL_MAX_COLORED_SAME = 1
 CAL_MIN_WIRES = 18
+# A camera with fewer wires, down to this many, counts only when both rings and the colour change across the wires
+# agree at CAL_CONFIRM_FLIPS of 20 or better (calibration.wire_color_check.enough_wires). Measured by hiding wires in
+# real pictures: what passes that way is at most 2.8 mm off anywhere on the board.
+CAL_MIN_WIRES_CONFIRMED = 16
+CAL_CONFIRM_FLIPS = 19
 CAL_MAX_INTERP = 0

@@ -30,23 +30,40 @@ node ocd-sfx/tests/widget_test.mjs
 (cd trainer/ui && npm ci && npm run check && npm test && npm run build)     # the tablet UI
 ```
 
-From the repository root, `ruff check .` is the lint CI runs.
+The lint that CI runs, from the repository root:
 
-`python3 -m pytest … -n auto` needs `pytest-xdist`. Public CI installs it; a local run without
-that package should omit `-n auto`.
+```bash
+ruff check .
+```
 
-Android unit tests and ktlint (`cd android && ./gradlew ktlintCheck testDebugUnitTest`) are run
-by the maintainers, not by public CI.
+With `pytest-xdist` installed the tests run in parallel. Public CI installs it; without it, leave `-n auto` out:
 
-Everything that matters has tests and runs without hardware (cameras, GPU, the Pi) thanks to
-dependency injection — `trainer.server.create_app(...)` takes its capture/model/submitter
-collaborators as arguments, so `TestClient` exercises real flows with fakes. `pytest.ini` leaves
-out the tests that need a browser or files that are not in this repository.
+```bash
+python3 -m pytest trainer/tests -q -n auto
+```
 
-The tablet UI is a built file: after a change under `trainer/ui/src`, run the build and commit
-`trainer/static/index.html` with it. `npm run check` is the type check; the build does not run it.
-`npm run build` builds the board page. `npm run build:hub` builds the hosted page. It needs the
-hosted target (`DT_RELAY_PROVIDER` and `DT_HUB_OUT_DIR`) and is not needed for the board.
+The Android unit tests and ktlint are run by the maintainers, not by public CI:
+
+```bash
+cd android && ./gradlew ktlintCheck testDebugUnitTest
+```
+
+**No hardware needed.** Everything that matters has tests that run without cameras, a GPU or the Pi.
+`trainer.server.create_app(...)` takes its capture, model and submitter as arguments, so `TestClient` exercises
+real flows with fakes.
+
+`pytest.ini` leaves out the tests that need a browser or files that are not in this repository.
+
+**The tablet UI is a built file.** After a change under `trainer/ui/src`, check the types, build, and commit
+`trainer/static/index.html` with it. The build does not check the types.
+
+```bash
+npm run check
+npm run build
+```
+
+A second target, `build:hub`, builds the hosted page. It needs `DT_RELAY_PROVIDER` and `DT_HUB_OUT_DIR`, and the
+board does not need it.
 
 ## Conventions
 
@@ -55,24 +72,32 @@ hosted target (`DT_RELAY_PROVIDER` and `DT_HUB_OUT_DIR`) and is not needed for t
   surrounding style — comments explain the *why*, not the *what*.
 - **Tests first / alongside.** A bugfix should come with a regression test; a feature with coverage.
   Keep the suites green.
-- **New game mode:** add `trainer/games/<mode>.py` implementing the `Game` protocol (`trainer/games/base.py`),
-  register it in `trainer/games/registry.py`, add `trainer/games/tests/test_<mode>.py`. If it has
-  per-visit state, implement the optional `new_visit()` (idempotent) — see the protocol's notes.
-  Also add a stats pack in `trainer/stats/packs/__init__.py` (`PACKS`) and a label in
-  `trainer/stats/player.py` (`MODE_LABELS`). `trainer/stats/tests/test_packs_conformance.py`
-  fails without them. The README mode count is the picker catalog;
-  `trainer/tests/test_readme_mode_count.py` fails if a new mode is not counted there.
+- **New game mode:** see the steps below.
 - **Don't commit secrets** (tokens, keys) or machine-specific paths/IPs. Code that needs a token
   reads it from the environment.
 - **Commits:** conventional-ish prefixes (`feat`/`fix`/`refactor`/`docs`/`test`), present tense,
   say *why*. Keep changes focused.
 
+### Adding a game mode
+
+1. Add `trainer/games/<mode>.py` with the `Game` protocol (`trainer/games/base.py`). If it has per-visit state,
+   implement the optional `new_visit()` (idempotent); the protocol's notes explain it.
+2. Register it in `trainer/games/registry.py`.
+3. Add `trainer/games/tests/test_<mode>.py`.
+4. Add a stats pack in `trainer/stats/packs/__init__.py` (`PACKS`) and a label in `trainer/stats/player.py`
+   (`MODE_LABELS`). `trainer/stats/tests/test_packs_conformance.py` fails without them.
+5. Count it in the README. `trainer/tests/test_readme_mode_count.py` compares that number with the picker.
+
 ## Submitting
 
 1. Fork [`opencoredarts/ocd`](https://github.com/opencoredarts/ocd) and branch off `main`.
 2. Make the change + tests; run the suites above.
-3. Sign off each commit with the [Developer Certificate of Origin (DCO 1.1)](https://developercertificate.org/)
-   using `git commit -s` (`Signed-off-by: Name <email>`).
+3. Sign off each commit with the [Developer Certificate of Origin (DCO 1.1)](https://developercertificate.org/).
+   This adds the line `Signed-off-by: Name <email>`:
+
+   ```bash
+   git commit -s
+   ```
 4. Open a pull request describing the change and the verification you ran.
 
 ### Contribution licence & how PRs land

@@ -72,7 +72,7 @@ class _Monitor(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s): pass
+    def suppress(self, seconds): pass
     def pop_flight(self): return None
 
 

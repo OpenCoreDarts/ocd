@@ -21,8 +21,8 @@ class FakeSub(NullCentral):
     def __init__(self):
         self.throws = []
 
-    def submit_throw(self, meta, td):
-        self.throws.append((meta, td))
+    def submit_throw(self, meta, throw_dir):
+        self.throws.append((meta, throw_dir))
         return {"ok": True}
 
     def post_highscore(self, *a, **k):

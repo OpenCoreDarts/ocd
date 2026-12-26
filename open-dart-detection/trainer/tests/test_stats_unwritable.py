@@ -10,6 +10,8 @@ import sqlite3
 import subprocess
 import sys
 import textwrap
+import types
+from typing import Any
 
 import pytest
 
@@ -48,6 +50,7 @@ def test_open_notices_an_unwritable_sidecar_and_names_it(tmp_path):
     assert s.write_error, "an unwritable stats.db must be noticed at open, not on the first dart"
     assert "stats.db-wal" in s.write_error or "stats.db-shm" in s.write_error
     # the committed row in the leftover WAL is still readable — the reason never to delete it
+    assert s._conn is not None
     rows = s._conn.execute("SELECT run_id FROM games").fetchall()
     assert [r[0] for r in rows] == ["r-before"]
 
@@ -76,7 +79,7 @@ class _Ctx:
         from trainer.context import TrainerContext
         self.stats = stats
         self.events = []
-        self.stats_safe = TrainerContext.stats_safe.__get__(self)
+        self.stats_safe: Any = types.MethodType(TrainerContext.stats_safe, self)
 
     def elog(self, kind, **kw):
         self.events.append((kind, kw))

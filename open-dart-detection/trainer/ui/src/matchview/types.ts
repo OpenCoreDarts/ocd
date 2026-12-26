@@ -168,8 +168,10 @@ export type MatchView = {
   roomId?: string | null;
   playerNpubs?: (string | null)[];
   seats?: (SeatBoard | null)[];
-  /** Hub-owned computer seat (server-side bot), or null/absent. Hub source only.*/
+  /** The seat the match service plays itself, or null/absent. Hub source only.*/
   botSeat?: number | null;
+  /** Each seat's picked colour from the hub (`#rrggbb` or null), seat order.*/
+  playerColors?: (string | null)[] | null;
   /** Engine checkout suggestion for the current thrower (hub `plan`).*/
   plan: string[];
   /** 'setup' when `plan` leaves for the next visit rather than finishing this one (bogey / miss).*/
@@ -340,13 +342,15 @@ export type HubStateResponse = {
   last_seq?: number;
   creator_npub?: string | null;
   room_id?: string | null;
-  /** Present iff the server-side computer opponent owns a seat.*/
+  /** The seat the match service plays itself, or absent.*/
   bot_seat?: number | null;
   /** Engine checkout suggestion for the current thrower.*/
   plan?: string[];
   /** 'setup' when `plan` is a leave for the next visit rather than a finish this visit.*/
   plan_kind?: string | null;
   recap?: RecapReport | null;
+  /** Each seat's picked colour (`#rrggbb` or null), seat order.*/
+  player_colors?: (string | null)[] | null;
   /** Seat identities (Phase 1). Missing / null column → treat as [null, null].*/
   player_npubs?: (string | null)[];
   /** Per-seat board addressing for the hosted page's realtime RPC. Token never included.*/

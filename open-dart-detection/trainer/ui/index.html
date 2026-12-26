@@ -135,7 +135,9 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     <!-- a board nobody has played on yet-->
     <div id="home-firstrun" class="hidden home-ready">
       <div class="text-base font-bold text-ink-bright">Get this board ready</div>
-      <div class="text-sm text-ink-muted">Train the machine that trains you.</div>
+      <div id="home-firstrun-sub" class="text-sm text-ink-muted">Train the machine that trains you.</div>
+      <!-- first on a board that has no calibration yet: no dart scores before that-->
+      <button id="firstrun-calib" type="button" class="home-step hidden"><i data-icon="target"></i> Calibrate<span class="block text-xs font-normal opacity-90">The cameras learn where your board is. Pull the darts and switch the board light on.</span></button>
       <button id="show-guide" type="button" class="home-step"><i data-icon="book"></i> How to train<span class="block text-xs font-normal opacity-90">2 minutes — what makes your throws count</span></button>
     </div>
     <div id="home-recents" class="contents"></div>
@@ -356,7 +358,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
 </div>
 
 <!-- The start screen's floating bottom bar: ONE bar for Trainer,
-     Play and Tournaments — the same five keys in the same place, on the shell's edges, with the
+     Play and Tournaments — the same six keys in the same place, on the shell's edges, with the
      home's status line in it. z-[15] like #ocd-view-bar: above the three homes (z-10), below every
      pane, so a pane's own bar always wins. Shown by app/views.ts updateHomeBar: the home views only
      (never a game, setup, a full-screen pane, a tournament's own step, or the hosted page).-->
@@ -369,6 +371,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     <!-- look-first: with a calibration it opens the cameras, it does not re-solve-->
     <button id="calib-start" data-tip-title="Calibrate" data-tip="Looks at the cameras first; recalibrate from there if needed." type="button" class="home-bkey" title="Calibrate — looks at the cameras first if already calibrated" aria-label="Calibrate — looks at the cameras first if already calibrated"><i data-icon="target"></i><span>Calibrate</span><small>cameras first</small></button>
     <button id="start-settings" data-tip-title="Settings" data-tip="Caller, theme, players and board options." type="button" class="home-bkey"><i data-icon="settings"></i><span>Settings</span></button>
+    <button id="home-fb" data-tip-title="Feedback" data-tip="Something wrong or unclear? One line is enough." type="button" class="home-bkey"><i data-icon="message"></i><span>Feedback</span></button>
     <a href="/changelog" class="home-bkey" data-tip-title="What's new" data-tip="What changed in each version of the trainer."><i data-icon="sparkles"></i><span>What's new</span></a>
   </nav>
  </div>
@@ -432,6 +435,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
          player's first dart. The side column is never covered.-->
     <div id="dart-crops" data-press="off" role="button" tabindex="0" class="hidden absolute inset-0 z-[20] flex-col items-center justify-center gap-2 p-2 bg-surface-1 cursor-pointer" aria-label="Opponent's last dart — tap to see the board">
       <img id="dart-crop-img" alt="" class="min-h-0 flex-1 max-w-full aspect-square object-contain rounded-theme ring-1 ring-line"/>
+      <div id="dart-crop-svg" hidden class="min-h-0 flex-1 max-w-full aspect-square rounded-theme ring-1 ring-line"></div>
       <div id="dart-crop-cap" class="min-h-[3rem] text-5xl font-extrabold leading-none text-ink tabular-nums"></div>
       <!-- Their whole visit, one picture at a time: ◀ ▶ and four pills,
            dart 1 · 2 · 3 · All. Shown while they check their darts; painted by app/dart_crop_strip.ts.-->
@@ -1420,6 +1424,13 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
         </div>
         <p id="fb-quick-note" class="su-note">No time to type? <b>Quick snap</b> sends the screen now, and you
           add the words later on a PC.</p>
+      </div>
+      <!-- A board that is not connected cannot send: say so before anybody types, with two other ways.-->
+      <div id="fb-offline" class="su-card pg-narrow hidden">
+        <p class="font-semibold text-ink-bright">This board is not connected to ocdarts.com, so it cannot send feedback.</p>
+        <p class="su-note">Please write to us instead. One line is enough, and a photo of the screen helps.</p>
+        <p><a class="fb-way" href="mailto:hello@ocdarts.com">hello@ocdarts.com</a></p>
+        <p><a class="fb-way" href="https://github.com/opencoredarts/ocd/discussions" target="_blank" rel="noopener">github.com/opencoredarts/ocd/discussions</a></p>
       </div>
       <!-- After a quick snap: the reference and where to finish it.-->
       <div id="fb-done" class="su-card pg-narrow hidden">

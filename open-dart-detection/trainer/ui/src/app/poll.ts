@@ -22,7 +22,7 @@ import {
   cancelCrosshairEdit, commitCrosshairIfDirty, cancelCrosshairRaf,
   zoomReset, beginAutoCrosshair, zoomToDart,
 } from '../lib/board'
-import { renderReviewHint, clearDarts, pushDart, setVisitTotal } from './visit'
+import { renderReviewHint, clearDarts, pushDart, setVisitTotal, oppZoomHolding } from './visit'
 import { isXhair } from '../lib/prefs'
 import { shouldSkipGamePoll } from './views'
 import { shareBoardEvent } from '../lib/ui_extensions'
@@ -204,7 +204,8 @@ async function pollOnce(): Promise<void> {
       }
       if(s.bounce_candidate) flagBounce(s);
       renderView(fullView(s));
-      if(!bd.XH) zoomReset();
+      // A brief opponent zoom owns the board for 1.2 s; a rev-gap tick must not yank it out.
+      if(!bd.XH && !oppZoomHolding()) zoomReset();
       renderReviewHint(visitForSlots(s));
     }
     return;

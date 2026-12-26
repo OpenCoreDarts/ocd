@@ -5,7 +5,9 @@ starts a detection. The after-pull check then sees a quiet, dart-sized change an
 it (`recheck_dart`) without scoring. This module asks what the board WOULD score for that
 change, logs one `pull_window_shadow` row, and logs a second row when the next detection
 arrives so a replay can tell a recovered dart from a dart the motion path then scored
-itself. Nothing is held, committed, or written to stats.
+itself. When that detection held two darts, a third row reads the other one: the detection's
+picture minus the picture the check took, which already has the first dart in it. Nothing is
+held, committed, or written to stats.
 
 The check already waited for a quiet board and already holds the frames. The shadow runs
 once per pull, on those frames, and only when the change looks like a dart on at least two
@@ -13,6 +15,7 @@ cameras.
 """
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -76,6 +79,15 @@ def pair_outcome(inc, drift, *, ratio_cut: float | None = None) -> dict:
             "reason": "multi_dart" if multi else "detected_normally"}
 
 
+def lost_dart(scored: dict | None, noted: dict | None, second: dict | None) -> str | None:
+    """Which of the two darts the detection did not score: "second" when its answer lies nearer the
+    noted dart, "noted" when it lies nearer the other one. None when a position is missing."""
+    if not (scored and noted and second):
+        return None
+    off = [math.hypot(scored["x"] - p["x"], scored["y"] - p["y"]) for p in (noted, second)]
+    return "second" if off[0] <= off[1] else "noted"
+
+
 def _median(st) -> float | None:
     sizes = getattr(st, "dart_sizes", None)
     return sizes.median() if sizes is not None else None
@@ -115,6 +127,12 @@ def _score_frames(pipe, frames, ref) -> dict:
     return {"field": score, "score": score, "sector": sector, "ring": ring,
             "x_mm": round(x, 2), "y_mm": round(y, 2), "confidence": conf,
             "source": dart.source or source, "reason": "quiet_dart"}
+
+
+def _mm(scored: dict) -> dict | None:
+    if scored["x_mm"] is None or scored["y_mm"] is None:
+        return None
+    return {"x": scored["x_mm"], "y": scored["y_mm"]}
 
 
 def _host(pipe):
@@ -166,7 +184,8 @@ def maybe_log(pipe, frames, drift: int) -> None:
         if scored.get("err"):
             row["err"] = scored["err"]
         st.pull_window_shadow = {"drift": hit["drift"], "t": time.time(),
-                                 "field": scored["field"], "score": scored["score"]}
+                                 "field": scored["field"], "score": scored["score"],
+                                 "mm": _mm(scored), "frames": frames}
         ctx.elog("pull_window_shadow", **row)
     except Exception as e:  # noqa: BLE001 — the shadow must never cost a tick
         if ctx is not None:
@@ -180,6 +199,7 @@ def pair_next(pipe, inc, *, source: str = "settle") -> None:
     st, ctx = _host(pipe)
     if st is None:
         return
+    st.pull_window_second = None        # its detection had no position: this one is a later dart
     pending = getattr(st, "pull_window_shadow", None)
     if pending is None:
         return
@@ -191,10 +211,36 @@ def pair_next(pipe, inc, *, source: str = "settle") -> None:
                       field=pending.get("field"), score=pending.get("score"),
                       since_shadow_s=round(time.time() - float(pending["t"]), 3),
                       **out)
+        if out["multi_dart"]:
+            st.pull_window_second = {"base": pending["frames"], "noted": pending["mm"]}
     except Exception as e:  # noqa: BLE001
         if ctx is not None:
             ctx.elog("error", where="pull_window_shadow_pair", err=str(e)[:200])
     st.pull_window_shadow = None
+
+
+def detection_scored(pipe, frames, served_mm: dict | None) -> None:
+    """The detection that held two darts was recorded. Keep its picture and its answer; the other
+    dart is read on the next quiet tick, so the recorded one reaches the player without waiting."""
+    st, _ = _host(pipe)
+    second = getattr(st, "pull_window_second", None)
+    if second is not None and "frames" not in second:
+        second.update(frames=frames, scored=served_mm)
+
+
+def read_second(pipe) -> None:
+    """Quiet tick: score the dart that came after the noted one and log it. Never held."""
+    st, ctx = _host(pipe)
+    second = getattr(st, "pull_window_second", None)
+    if second is None or "frames" not in second:
+        return
+    st.pull_window_second = None
+    try:
+        scored = _score_frames(pipe, second["frames"], second["base"])
+        ctx.elog("pull_window_shadow", phase="second",
+                 lost=lost_dart(second["scored"], second["noted"], _mm(scored)), **scored)
+    except Exception as e:  # noqa: BLE001 — the shadow must never cost a tick
+        ctx.elog("error", where="pull_window_shadow_second", err=str(e)[:200])
 
 
 def pair_close(pipe, *, reason: str) -> None:
@@ -204,6 +250,7 @@ def pair_close(pipe, *, reason: str) -> None:
     st, ctx = _host(pipe)
     if st is None:
         return
+    st.pull_window_second = None
     pending = getattr(st, "pull_window_shadow", None)
     if pending is None:
         return
@@ -254,6 +301,8 @@ def _window_record(t0: float, window: list[dict]) -> dict:
             and r.get("phase") == "recheck"]
     pair = [r for r in window if r.get("type") == "pull_window_shadow"
             and r.get("phase") == "pair"]
+    second = [r for r in window if r.get("type") == "pull_window_shadow"
+              and r.get("phase") == "second"]
     remembered = [r for r in window if r.get("type") == "recheck_dart"]
     rechecks = [r for r in window if r.get("type") == "takeout_recheck"]
     throws = [r for r in window if r.get("type") == "poll_throw"]
@@ -321,6 +370,8 @@ def _window_record(t0: float, window: list[dict]) -> dict:
         "lost": lost,
         "outcome": outcome,
         "pair_reason": pair_reason,
+        "second_read": bool(second),
+        "lost_dart": second[0].get("lost") if second else None,
         "n_throws": len(throws),
         "mds": bool(suspects),
     }
@@ -336,6 +387,9 @@ def replay_counts(records: list[dict]) -> dict[str, Any]:
         "missed": sum(1 for r in records if r["outcome"] == "missed"),
         "unconfirmed": sum(1 for r in records if r["outcome"] == "unconfirmed"),
         "lost": sum(1 for r in records if r["lost"]),
+        "second_read": sum(1 for r in records if r["second_read"]),
+        "lost_second": sum(1 for r in records if r["lost_dart"] == "second"),
+        "lost_noted": sum(1 for r in records if r["lost_dart"] == "noted"),
         "cams_known": all(r["cams_known"] for r in fires) if fires else False,
         "fields": sum(1 for r in fires if r.get("field")),
     }

@@ -28,7 +28,9 @@ def _round_cloud(radius: float = 25.0, n: int = 800, seed: int = 7) -> np.ndarra
 class TestFitDartLine:
     def test_recovers_direction_of_elongated_blob(self):
         pts = _elongated_cloud(angle_deg=70.0)
-        point, direction, conf = fit_dart_line(pts)
+        line = fit_dart_line(pts)
+        assert line is not None
+        point, direction, conf = line
         # Direction matches 70° up to sign.
         expected = np.array([np.cos(np.radians(70.0)), np.sin(np.radians(70.0))])
         dot = abs(float(direction @ expected))
@@ -39,7 +41,9 @@ class TestFitDartLine:
 
     def test_round_blob_has_low_confidence(self):
         pts = _round_cloud()
-        _, _, conf = fit_dart_line(pts)
+        line = fit_dart_line(pts)
+        assert line is not None
+        _, _, conf = line
         assert conf < 0.2, f"round blob must be low-confidence, got {conf:.3f}"
 
     def test_too_few_points_returns_none(self):

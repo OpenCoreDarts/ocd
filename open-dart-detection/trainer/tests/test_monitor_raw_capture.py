@@ -148,9 +148,12 @@ def test_motion_counts_equivalent_between_decode_paths():
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     ja, jb = jpeg(board()), jpeg(board(dart=True))
     size = (320, 180)
-    gA = [cv2.cvtColor(cv2.resize(cv2.imdecode(j, cv2.IMREAD_COLOR), size), cv2.COLOR_BGR2GRAY)
-          for j in (ja, jb)]
-    gB = [cv2.imdecode(j, cv2.IMREAD_REDUCED_GRAYSCALE_4) for j in (ja, jb)]
+    def decode(j, flag):
+        img = cv2.imdecode(j, flag)
+        assert img is not None
+        return img
+    gA = [cv2.cvtColor(cv2.resize(decode(j, cv2.IMREAD_COLOR), size), cv2.COLOR_BGR2GRAY) for j in (ja, jb)]
+    gB = [decode(j, cv2.IMREAD_REDUCED_GRAYSCALE_4) for j in (ja, jb)]
     assert gB[0].shape == (size[1], size[0])       # 1280x720 / 4 IS the motion plane
     ca, _ = motion_pixels(gA[0], gA[1], 25, kernel)
     cb, _ = motion_pixels(gB[0], gB[1], 25, kernel)

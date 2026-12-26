@@ -3,6 +3,7 @@ central gets the picture those frames make. The `frames` entry is read from disk
 the job's meta was queued before the save thread wrote the burst."""
 import hashlib
 import json
+from typing import Any
 
 import cv2
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 
 from trainer import central_client as cc
 from trainer import monitor, params, throw_store
+from trainer.tests._http import refused
 from trainer.tests.test_burst_ledger import _jpeg
 
 
@@ -49,7 +51,7 @@ def test_an_old_central_gets_the_picture(stored):
     files, meta = cc.build_throw_upload(META, str(stored["throw"]), jpeg3=False)
     assert _names(files) == ["cam0.median", "cam1.median", "cam2.median"] and "frames" not in meta
     sent = cv2.imdecode(np.frombuffer(files[0][1][1], np.uint8), cv2.IMREAD_COLOR)
-    assert np.array_equal(sent, stored["cur"][0])                # the picture the rig scored on
+    assert sent is not None and np.array_equal(sent, stored["cur"][0])  # the picture the rig scored on
 
 
 def test_a_reference_reads_its_entry_from_frames_json(stored):
@@ -78,8 +80,7 @@ class _Resp:
 
     def raise_for_status(self):
         if self.status_code >= 400:
-            import httpx
-            raise httpx.HTTPStatusError("x", request=None, response=self)
+            raise refused(self.status_code, self._body)
 
     def json(self):
         return self._body
@@ -88,7 +89,7 @@ class _Resp:
 def _client(monkeypatch, caps):
     """A CentralClient whose httpx is a recorder; `caps` = what GET /v1/caps answers (or an int status)."""
     import httpx
-    calls = {"caps": 0, "posts": []}
+    calls: dict[str, Any] = {"caps": 0, "posts": []}
 
     def get(url, **kw):
         calls["caps"] += 1
@@ -98,7 +99,7 @@ def _client(monkeypatch, caps):
             raise caps[0]
         return _Resp(200, caps[0])
 
-    def post(url, data=None, files=None, **kw):
+    def post(url, data, files=None, **kw):
         calls["posts"].append((json.loads(data["metadata"]), _names(files)))
         return _Resp(200, {"capture_id": "c1"})
     monkeypatch.setattr(httpx, "get", get)
@@ -149,7 +150,6 @@ def test_a_refused_burst_is_set_aside_with_centrals_reason_and_the_queue_moves_o
     """A deterministic 400 about the frames must leave the active queue (kept on disk, never deleted,
     never re-sent in another form): left in it, every flush would retry it and block the throws
     behind it."""
-    import httpx
     from trainer.central_client import Submitter
     from trainer.outbox import Outbox
     from trainer.tests.test_central_client import FakeClient
@@ -157,10 +157,7 @@ def test_a_refused_burst_is_set_aside_with_centrals_reason_and_the_queue_moves_o
     class F(FakeClient):
         def submit_throw(self, meta, throw_dir):
             if meta["capture_id"] == "bad":
-                resp = type("R", (object,), {
-                    "status_code": 400,
-                    "json": lambda self: {"detail": "frames_sha_mismatch: cam1.burst.1 differs from the rig's hash"}})()
-                raise httpx.HTTPStatusError("400", request=None, response=resp)
+                raise refused(400, {"detail": "frames_sha_mismatch: cam1.burst.1 differs from the rig's hash"})
             return super().submit_throw(meta, throw_dir)
 
     c = F()

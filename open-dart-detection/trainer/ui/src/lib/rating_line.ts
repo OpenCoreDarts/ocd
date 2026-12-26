@@ -1,6 +1,6 @@
 // The result screen's one line about a ranked match's rating (a rating that is not
-// counted yet says so). Central counts a ranked match once its darts are on record and only for a
-// trusted board; the board asks again while it is pending, and a match
+// counted yet says so). Central counts a ranked match once its darts are on record, unless the board
+// was taken off the ratings; the board asks again while it is pending, and a match
 // with a guest is ranked on this board only.
 
 export type RatingView = {

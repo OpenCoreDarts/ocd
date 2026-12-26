@@ -16,10 +16,16 @@ sooner.
 
 ## What a good bug report has
 
-1. **The version:** `dpkg-query -W ocd-core` on the board, or the `server` version at the bottom
-   of the app's Settings.
-2. **The board:** Raspberry Pi 5 or PC, and the OS with its codename and architecture
-   (`. /etc/os-release; echo "$VERSION_CODENAME $(dpkg --print-architecture)"`).
+1. **The version:** the `server` version at the bottom of the app's Settings, or on the board:
+
+   ```bash
+   dpkg-query -W ocd-core
+   ```
+2. **The board:** Raspberry Pi 5 or PC, and the OS with its codename and architecture:
+
+   ```bash
+   . /etc/os-release; echo "$VERSION_CODENAME $(dpkg --print-architecture)"
+   ```
 3. **The cameras:** model, how they are connected, and the frame rate each one delivers.
 4. **What you did, what you expected, what happened** — step by step, so someone else can repeat it.
 5. **The board's status**, from the board itself:
@@ -31,13 +37,21 @@ sooner.
    It holds the camera frame rates, the calibration and the model version, and no passwords or
    tokens. It does include player names: remove any you would rather not post.
 6. **The log**, if the board would not start or crashed:
-   `sudo journalctl -u ocd-core -n 80 --no-pager | grep -v 'GET /poll'`.
 
-The in-app **feedback** button sends a screenshot (you can untick it; it shows the names on the
-screen), UI and game state, board health, the last 60 decision-log events, your typed text, and any
-attached voice recording (including a board microphone clip) to the maintainers when
-`DT_CENTRAL_URL` is configured (even when `DT_TELEMETRY=0` disables background heartbeats and log
-uploads). Outside the screenshot, your text and the recording it names only players who said yes.
+   ```bash
+   sudo journalctl -u ocd-core -n 80 --no-pager | grep -v 'GET /poll'
+   ```
+
+### Or press Feedback
+
+The in-app **💬 Feedback** button sends most of this for you when `DT_CENTRAL_URL` is configured, even with
+`DT_TELEMETRY=0` (which turns background heartbeats and log uploads off). The maintainers get:
+
+- your text, and a voice recording if you attach one (including a board microphone clip)
+- a screenshot. You can untick it; it shows the names on the screen
+- UI and game state, board health, and the last 60 decision-log events
+
+Outside the screenshot, your text and the recording it names only players who said yes.
 
 ## What is supported
 

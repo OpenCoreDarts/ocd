@@ -94,7 +94,8 @@ def test_a_403_LATCHES_so_the_ui_can_scream():
     """Without this the rig plays on, cheerfully binning every throw, and nobody finds out for 35
     minutes — which is exactly what happened."""
     sub = Submitter(FakeClient(HTTPErr(Resp(403, BOUND))), FakeOutbox(), auto_flush=False)
-    assert sub.rejected == ""
+    before = sub.rejected
+    assert before == ""
     _submit_and_wait(sub, {"rig_id": "seat-n2"}, until=lambda: sub.rejected)
     assert sub.rejected, "a 403 did not latch — the UI has no way to warn the player"
     assert "rig-5e5e5e5e5e5e" in sub.rejected, "the latch lost the server's explanation"

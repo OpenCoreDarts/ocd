@@ -1,8 +1,8 @@
 """The floating bottom bar of the start screen ("Should the bottom
 button line float in all three screens, Trainer, Play and Tournaments?" — yes).
 
-- One bar, fixed at the foot of the screen, on Trainer, Play and Tournaments: the same five keys
-  (Leaderboards · Stats · Calibrate · Settings · What's new) in the same order at the same place on
+- One bar, fixed at the foot of the screen, on Trainer, Play and Tournaments: the same six keys
+  (Leaderboards · Stats · Calibrate · Settings · Feedback · What's new) in the same order at the same place on
   all three, on the shell's edges: the first key starts where "OCD …" starts, the last ends
   where the view switch ends. Every key is a thumb high (44 px); in landscape the bar is one flat row.
 - It stays put while the view scrolls, and each view leaves room for it: at the end of the scroll the
@@ -20,7 +20,7 @@ from playwright.sync_api import expect
 PORTRAIT = {"width": 800, "height": 1280}
 LANDSCAPE = {"width": 1280, "height": 800}
 SIZES = [pytest.param(PORTRAIT, id="portrait"), pytest.param(LANDSCAPE, id="landscape")]
-KEYS = ["Leaderboards", "Stats", "Calibrate", "Settings", "What's new"]
+KEYS = ["Leaderboards", "Stats", "Calibrate", "Settings", "Feedback", "What's new"]
 VIEWS = (("#view-trainer", "#start"), ("#view-play", "#play-root"), ("#view-tournaments", "#tournaments-root"))
 
 _BOX = "(sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return {l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height)} }"
@@ -69,7 +69,7 @@ def _shown(ui):
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_one_bar_with_the_same_five_keys_on_all_three_views(ui, size):
+def test_one_bar_with_the_same_six_keys_on_all_three_views(ui, size):
     _start(ui, size)
     seen = {}
     for view, root in VIEWS:
@@ -94,6 +94,26 @@ def test_one_bar_with_the_same_five_keys_on_all_three_views(ui, size):
         assert len({k["t"] for k in keys}) == 1, ("landscape: the keys are not one flat row", keys)
         assert _bar(ui)["box"]["h"] <= 96, ("landscape: the bar is not flat", _bar(ui)["box"])
     ui.click("#view-trainer")
+
+
+@pytest.mark.parametrize("size", [(320, 640), (360, 740), (390, 844), (430, 932), (600, 960),
+                                  (640, 360), (740, 360), (844, 390)], ids=lambda s: "%dx%d" % s)
+def test_every_word_of_the_bar_fits_on_a_phone(ui, size):
+    _start(ui, {"width": size[0], "height": size[1]})
+    ui.click("#view-trainer")
+    out = ui.evaluate("""() => { const keys = [...document.querySelectorAll('#home-bar .home-bkey')]
+      const R = (e) => e.getBoundingClientRect()
+      return {wide: document.documentElement.scrollWidth - innerWidth,
+              keys: keys.map(k => ({name: k.innerText.trim(), l: R(k).left, r: R(k).right, t: R(k).top, h: R(k).height,
+                out: [...k.children].filter(c => R(c).left < R(k).left - .5 || R(c).right > R(k).right + .5).length,
+                lines: Math.round(R(k.querySelector('span')).height / parseFloat(getComputedStyle(k.querySelector('span')).lineHeight))}))} }""")
+    assert out["wide"] <= 0, out
+    assert len(out["keys"]) == len(KEYS)
+    for k in out["keys"]:
+        assert k["out"] == 0 and k["lines"] == 1, ("a word does not fit its key", k)
+        assert k["l"] >= 0 and k["r"] <= size[0] and k["h"] >= 44, k
+    for a, b in zip(out["keys"], out["keys"][1:]):
+        assert b["t"] > a["t"] or b["l"] >= a["r"], ("two keys overlap", a, b)
 
 
 # the tablet in portrait fits Trainer's home without scrolling, so portrait is read in a shorter window
@@ -212,7 +232,7 @@ def test_the_status_line_says_nothing_stale_after_a_game(ui):
 def test_a_key_opened_from_play_or_tournaments_comes_back_to_that_view(ui, view, root):
     _start(ui, PORTRAIT)
     for key, pane, close in (("#show-lb", "#lb-pane", "#lb-close"), ("#show-stats", "#stats-pane", "#stats-close"),
-                             ("#start-settings", "#settings-pane", "#settings-close")):
+                             ("#start-settings", "#settings-pane", "#settings-close"), ("#home-fb", "#fb-pane", "#fb-close")):
         ui.click(view)
         expect(ui.locator(root)).to_be_visible()
         ui.click("#home-bar " + key)

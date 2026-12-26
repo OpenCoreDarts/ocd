@@ -6,13 +6,13 @@ import json
 import time
 from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from trainer.central_client import Submitter
 from trainer.outbox import Outbox
 from trainer.server import create_app
+from trainer.tests._http import refused
 from trainer.tests.test_bounce import Model, RecordingSubmitter, _frames
 from trainer.tests.test_central_client import FakeClient
 from trainer.throw_source import Proposal
@@ -105,8 +105,7 @@ class _Client(FakeClient):
 
     def submit_removed(self, meta, throw_dir):
         if self.status:
-            resp = type("R", (object,), {"status_code": self.status})()
-            raise httpx.HTTPStatusError(str(self.status), request=None, response=resp)
+            raise refused(self.status)
         self.removed.append((meta, throw_dir))
         return {"ok": True}
 

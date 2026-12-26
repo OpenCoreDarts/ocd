@@ -1,10 +1,11 @@
 # trainer/tests/test_stamp_dirty.py
 import time
+from typing import Any
 from trainer.routes.detect import stamp_dirty
 
 class _St:
-    client_contact_ts = None
-    crosshair_dirty_ts = None
+    client_contact_ts: Any = None
+    crosshair_dirty_ts: Any = None
     crosshair_dirty_by = None
 
 def test_stamp_dirty_sets_and_clears():

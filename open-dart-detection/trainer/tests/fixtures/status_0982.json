@@ -100,6 +100,7 @@
   "dispute_unanswered": false,
   "has_model": false,
   "held": [],
+  "saved": [],
   "integrations": {
     "dart_room": true
   },

@@ -151,7 +151,7 @@ def request_transition_anchor(st, frames, who: str, *, elog, reset_wedge=None,
     if reason is None:
         ok = write_anchor(st, frames, who, captured_at,
                           elog=elog, reset_wedge=reset_wedge)
-        if ok and who == "game_new":
+        if (ok or not frames) and who == "game_new":
             # The game_start publish that follows this write repaints the strip (idle colour ->
             # green / player colour) a few ms after these frames were grabbed, and the trainer
             # cannot know when its LED consumer has landed. Keep this anchor so the game has one
@@ -160,7 +160,7 @@ def request_transition_anchor(st, frames, who: str, *, elog, reset_wedge=None,
             st.seat_anchor_pending = {
                 "who": who, "requested_at": now,
                 "reason": "game_start_lighting", "policy": "recapture_quiet",
-                "provisional": frames,       # the anchor this recapture belongs to
+                "provisional": st.empty_anchor,   # the anchor this recapture belongs to
             }
             elog("anchor_recapture_scheduled", who=who, reason="game_start_lighting",
                  policy="recapture_quiet")
@@ -226,6 +226,8 @@ def maybe_commit_seat_anchor(st, *, capture_fn, monitor, elog, reset_wedge=None,
         return False
     frames = capture_fn() if capture_fn else None
     if not frames:
+        # Asked again after the same wait, not at the next tick: without the monitor each try opens the cameras.
+        pending["requested_at"] = time.time() if now is None else float(now)
         return False
     who = pending.get("who") or "tournament_resume"
     # A recapture re-photographs the SAME boundary: the wedge/streak reset belongs to the
@@ -257,6 +259,13 @@ def write_anchor(st, frames, who: str, captured_at=None, *, elog, reset_wedge=No
         elog("anchor_write_skipped", who=who, reason="verdict_flash",
              since_flash_ms=round((float(captured_at)
                                    - float(st.verdict_flash_at or 0.0)) * 1000.0, 1))
+        return False
+    if not frames:
+        # No camera answered. Stored, it would make every later look read "not empty"; the
+        # moment itself (a pull, a new game) still ends the old dispute.
+        elog("anchor_write_skipped", who=who, reason="no_frames")
+        reset_wedge()
+        st.dirty_new_streak = 0
         return False
     st.empty_anchor = frames
     from trainer.pipeline import round_ref
@@ -372,6 +381,11 @@ def capture_clean_board(st, frames=None, *, tries=None, wait_s=None, who="clean_
         cur = frames if (attempt == 0 and frames is not None) else (
             capture_fn() if capture_fn else None)
         if not cur:
+            if monitor is None:
+                # The capture was tried just now: there are no cameras to wait for, and without a
+                # picture nothing says the board is not empty.
+                elog(who, ok=False, verified=False, attempts=attempt + 1, reason="no_frames")
+                return {}, None, None, resid_hist
             if attempt + 1 < n_try and pause > 0:
                 time.sleep(pause)
             continue

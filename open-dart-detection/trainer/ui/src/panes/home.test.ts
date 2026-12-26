@@ -23,7 +23,7 @@ function fakeDom() {
     return node
   }
   for (const id of ['home-who-line', 'resume-card', 'home-again', 'home-again-title', 'home-again-sub', 'home-again-past',
-    'home-again-go', 'home-firstrun', 'home-recents', 'modes', 'calib-start']) {
+    'home-again-go', 'home-firstrun', 'home-firstrun-sub', 'firstrun-calib', 'show-guide', 'home-recents', 'modes', 'calib-start']) {
     const n = mk('div'); if (['resume-card', 'home-again', 'home-firstrun'].includes(id)) n.classList.add('hidden'); els.set(id, n)
   }
   ;(globalThis as any).document = { getElementById: (id: string) => els.get(id) || null, createElement: mk }
@@ -48,6 +48,18 @@ test('first run shows the steps and hides Resume and Play again', () => {
   assert.equal(els.get('resume-card').classList.contains('hidden'), true)
   assert.equal(els.get('home-again').classList.contains('hidden'), true)
   assert.equal(els.get('home-who-line').textContent, '501 average 54.2 · last 10 games')
+})
+
+test('a board without a calibration is asked to calibrate first, then to read the guide', () => {
+  const els = fakeDom()
+  renderHome({ ...base, calibrate: 'needed' }, noop)
+  assert.equal(els.get('firstrun-calib').classList.contains('hidden'), false)
+  assert.equal(els.get('show-guide').classList.contains('home-step-2'), true)
+  assert.match(els.get('home-firstrun-sub').textContent, /Two steps/)
+  renderHome(base, noop)
+  assert.equal(els.get('firstrun-calib').classList.contains('hidden'), true)
+  assert.equal(els.get('show-guide').classList.contains('home-step-2'), false)
+  assert.doesNotMatch(els.get('home-firstrun-sub').textContent, /Two steps/)
 })
 
 test('every game tile has a D-handle rules key, small groups share one row', () => {

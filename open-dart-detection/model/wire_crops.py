@@ -174,7 +174,7 @@ def _project_board_to_px(H_inv: np.ndarray, x_mm: float, y_mm: float) -> np.ndar
     return np.array([v[0] / v[2], v[1] / v[2]], dtype=np.float64)
 
 
-def board_ward_dir_px_from_H(H_board: np.ndarray, H_inv: np.ndarray, p_board_mm: Sequence[float]) -> np.ndarray:
+def board_ward_dir_px_from_H(H_board: np.ndarray, H_inv: np.ndarray, p_board_mm: Sequence[float] | np.ndarray) -> np.ndarray:
     """Unit pixel vector at `p_board_mm` pointing toward the camera on the board plane (= toward tip end)."""
     # Camera azimuth in board frame from projective depth gradient of H_inv
     az = math.atan2(-float(H_inv[2, 1]), -float(H_inv[2, 0]))
@@ -236,7 +236,7 @@ def extract_native_crops(
     cur_frames: dict[int, np.ndarray],
     prev_frames: dict[int, np.ndarray],
     H_boards: dict[int, np.ndarray],
-    p0_board_mm: Sequence[float],
+    p0_board_mm: Sequence[float] | np.ndarray,
     ud_specs: dict[int, dict | None] | None = None,
     crop_size: int = CROP_STORE_SIZE,
     cams: Sequence[int] = (0, 1, 2),
@@ -637,7 +637,7 @@ def extract_cam_vert_crops(
     cur_frames: dict[int, np.ndarray] | None,
     prev_frames: dict[int, np.ndarray] | None,
     H_boards: dict[int, np.ndarray] | Sequence[np.ndarray] | np.ndarray,
-    p0_board_mm: Sequence[float],
+    p0_board_mm: Sequence[float] | np.ndarray,
     ud_specs: dict[int, dict | None] | None = None,
     *,
     crop_size: int = PERCAM_IN_SIZE,
@@ -743,7 +743,7 @@ def percam_point(
     H_boards,
     min_conf: float = 0.5,
     *,
-    p0: Sequence[float] | None = None,
+    p0: Sequence[float] | np.ndarray | None = None,
     p0_multiview: bool = False,
     soft_conf: float = 0.20,
     split_mm: float = 12.0,

@@ -32,12 +32,13 @@ import uvicorn
 
 from trainer import capture
 from trainer.backup import RESTORED_RIG_ID
+from trainer.board_model import BoardModel
 from trainer.central_client import AlreadyEnrolled, CentralClient, Submitter
 from trainer.outbox import Outbox
 from trainer.params import env_flag, env_num
 from trainer.routes.calibrate import sync_calibration
 from trainer.server import create_app
-from trainer.throw_source import ManualThrowSource, ModelThrowSource
+from trainer.throw_source import ManualThrowSource
 
 
 def rig_id_is_auto(val: str) -> bool:
@@ -231,26 +232,6 @@ def _resolve_stage_dir(preferred: str, fallback: str) -> str:
     return fallback
 
 
-def bundled_model_version(weights_path: str) -> str:
-    """The registry version of the model shipped in the deb, from the MODEL.json beside it
-    (writes it at package time). "unknown" unless the file says
-    the model IS the central stable head with that sha256: a build that fell back to the repo
-    pin has no registry version, and a throw must never be stamped with a version it was not
-    scored by — unknown is kept apart by training, a wrong stamp is trained on silently."""
-    import hashlib
-    import json
-    try:
-        with open(os.path.join(os.path.dirname(weights_path), "MODEL.json")) as f:
-            meta = json.load(f)
-        with open(weights_path, "rb") as f:
-            digest = hashlib.sha256(f.read()).hexdigest()
-    except (OSError, ValueError):
-        return "unknown"
-    if meta.get("source") != "central stable head" or meta.get("sha256") != digest:
-        return "unknown"
-    return str(meta.get("version") or "unknown")
-
-
 def serve_kwargs(config_cls, port: int, host: str = "127.0.0.1") -> dict:
     """uvicorn.Config kwargs, with the graceful-drain cap included only if this uvicorn
     knows it. Pure so it can be tested against a stand-in Config.
@@ -314,14 +295,6 @@ def main(argv=None) -> None:
     stage_dir = _resolve_stage_dir(_stage_pref, args.out_dir) if _stage_pref else args.out_dir
     os.makedirs(stage_dir, exist_ok=True)
 
-    # OTA writes to a WRITABLE path (the deb's /opt model dir is root-owned, service runs as a
-    # normal user); load from there once it exists, else fall back to the deb's bundled model.
-    ota_path = os.path.join(args.out_dir, "tipnet.onnx") if args.model_weights else ""
-    load_path = ota_path if (ota_path and os.path.exists(ota_path)) else args.model_weights
-    # tolerate a missing model file (a fresh apt install ships no model): start manual-tap; if
-    # central is set, the OTA poller downloads a model and hot-swaps it in.
-    have_model = bool(load_path) and os.path.exists(load_path)
-
     # calibration lives in a WRITABLE dir (the deb's /opt calibration is root-owned). Seed it from
     # the bundled copy on first run; the in-app /calibrate button rewrites it and ModelThrowSource
     # reads it, so a re-calibrated board takes effect without touching the read-only package.
@@ -335,47 +308,28 @@ def main(argv=None) -> None:
             os.makedirs(os.path.join(cal_dir, "cam%d" % n), exist_ok=True)
             shutil.copy(os.path.join(bundled_cal, "cam%d" % n, "calibration.json"),
                         os.path.join(cal_dir, "cam%d" % n, "calibration.json"))
-    if not _have(cal_dir):
-        # No usable writable calibration. The old code set cal_dir=None to "fall back to the bundled
-        # read-only calibration" — but the deb SHIPS NO SUCH THING (nfpm packages calibration/, the
-        # python module, not data/calibration). So the fallback pointed at a missing file and the
-        # process died in ModelThrowSource -> rig_geometry -> FileNotFoundError, before FastAPI ever
-        # bound a port. ocd-dartswitch saw the exit and flipped the board back to autodarts.
-        # That is a DEADLOCK: you must calibrate to start, and start to reach Calibrate. It bites a
-        # brand-new rig, and it bit a board the moment a calibration attempt left cam0/cam1 missing
-        # while cam2 succeeded and the process had already exited.
-        # Degrade instead: run WITHOUT the model. The trainer serves, /calibrate works, and
-        # ModelThrowSource.reload() already picks the geometry up live once a calibration lands —
-        # no restart needed. Manual-tap scoring meanwhile, which is honest: with no calibration
-        # there is no geometry to score with, and inventing one would silently mislabel every dart.
+    calibrated = _have(cal_dir)
+    if not calibrated:
+        # Start all the same: /calibrate is on the page this process serves, so a board that could not
+        # start without a calibration could never get one. It takes taps meanwhile. There is no geometry
+        # to score with, and inventing one would mislabel every dart.
         missing = [n for n in (0, 1, 2)
                    if not os.path.exists(os.path.join(cal_dir, "cam%d" % n, "calibration.json"))]
         print("[trainer] NO USABLE CALIBRATION (missing cam%s) — starting in manual-tap mode. "
               "Open the trainer and press Calibrate; the model activates as soon as it succeeds."
               % ", cam".join(str(n) for n in missing), flush=True)
-        cal_dir = None
-        have_model = False
 
-    if have_model:
-        from trainer.model_sync import load_model
-        throw_source, load_path = load_model(lambda p: ModelThrowSource(p, cal_dir=cal_dir),
-                                             load_path, args.model_weights)
-    else:
-        throw_source = ManualThrowSource()
-    if args.model_weights and not have_model:
+    # OTA writes to a WRITABLE path (the deb's /opt model dir is root-owned, service runs as a
+    # normal user); load from there once it exists, else fall back to the deb's bundled model.
+    # A missing model file is no error: start manual-tap; if central is set, the OTA poller
+    # downloads a model and hot-swaps it in.
+    ota_path = os.path.join(args.out_dir, "tipnet.onnx") if args.model_weights else ""
+    board_model = BoardModel(cal_dir, args.model_weights, ota_path, calibrated)
+    model = board_model.installed() if calibrated else None
+    throw_source, model_version = model or (ManualThrowSource(), "unknown")
+    if args.model_weights and calibrated and model is None:
         print("[trainer] no model file yet — manual-tap mode (OTA fetches one if --central-url is set)",
               flush=True)
-
-    model_version = "unknown"
-    if ota_path and load_path == ota_path:
-        try:
-            model_version = open(ota_path + ".version").read().strip() or "unknown"
-        except OSError:
-            pass
-    if model_version == "unknown" and have_model and load_path == args.model_weights:
-        # The model that came in the deb (no OTA model on this board yet): the package says
-        # which registry version it is, so its throws are not stamped "unknown".
-        model_version = bundled_model_version(load_path)
 
     # Resolve which token (if any) this rig uploads with: an explicit --central-token always wins
     # (our own hand-provisioned rigs); otherwise reuse a previously-enrolled token, or enroll now
@@ -451,8 +405,7 @@ def main(argv=None) -> None:
         monitor.start()
         capture_fn = monitor.snapshot
     else:
-        def capture_fn():
-            return capture.capture_frames(devices, settle_ms=args.settle_ms)
+        capture_fn = capture.manual_capture(devices, settle_ms=args.settle_ms)
 
     control = not args.no_autodarts_control
     if control:
@@ -476,6 +429,7 @@ def main(argv=None) -> None:
     )
     # A key backup import may only move the id when it was derived, never over a configured one.
     app.state.ctx.rig_id_auto = rig_id_is_auto(args.rig_id)
+    app.state.ctx.board_model = board_model     # the first calibration brings its model in
     if submitter is not None and not central_status.get("locked"):
         # Every start: prove the player keys to central, ahead of any queued upload — central files a
         # player's uploads under their ID only for a board that signed for it. Only now does the
@@ -555,7 +509,7 @@ def main(argv=None) -> None:
         _ctx = app.state.ctx
         sync = ModelSync(args.central_url, central_token, ota_path,
                          on_ready=app.state.set_pending_model,
-                         make_source=lambda p: ModelThrowSource(p, cal_dir=cal_dir),
+                         make_source=board_model.source,
                          interval_s=poll_s, pinned=model_pin_enabled(),
                          pref=_ctx.model_pref)
         _ctx.model_sync = sync      # /models/select wakes it instead of waiting out the interval
@@ -566,7 +520,7 @@ def main(argv=None) -> None:
         from trainer.fieldab_client import FieldabClient, fieldab_enabled
         if fieldab_enabled():
             fc = FieldabClient(args.central_url, central_token, rig_id,
-                               make_source=lambda p: ModelThrowSource(p, cal_dir=cal_dir),
+                               make_source=board_model.source,
                                cache_dir=os.path.join(args.out_dir, "fieldab-models"),
                                pref=_ctx.model_pref, pinned=model_pin_enabled(),
                                interval_s=poll_s)

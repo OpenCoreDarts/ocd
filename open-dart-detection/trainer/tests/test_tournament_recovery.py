@@ -33,8 +33,8 @@ class _Sub(NullCentral):
     def submit_throw(self, *a, **k):
         pass
 
-    def post_highscore(self, p):
-        self.highscores.append(p)
+    def post_highscore(self, payload):
+        self.highscores.append(payload)
 
     def post_elo(self, *a, **k):
         pass

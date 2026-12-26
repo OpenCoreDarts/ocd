@@ -256,6 +256,9 @@ class SessionState:
     pull_window_shadow: dict | None = None
     # {"drift", "t", "field", "score"}: the after-pull shadow scored a quiet dart and is waiting
     # for the next detection (or the pull) so the pair can be logged. Never a held dart.
+    pull_window_second: dict | None = None
+    # {"base", "noted"}, then {"frames", "scored"}: that detection held two darts, and the next quiet
+    # tick reads the other one against the check's picture. Dropped at the pull. Never a held dart.
     dart_sizes: Any = None
     # multi_dart.SizeTrack: the rig's own median dart, for the dart-sized floor and poll_throw's
     # size_ratio. Built on first use; lives as long as the process.

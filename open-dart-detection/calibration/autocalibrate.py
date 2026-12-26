@@ -24,6 +24,14 @@ from calibration.orientation import resolve_orientation
 from calibration.undistort import prepare_board_image
 
 
+class CalibrationError(RuntimeError):
+    """The solver found no answer in this picture. `code` says where it stopped, `wires` how many it had by then."""
+
+    def __init__(self, message: str, code: str = "solver_failed", wires: int | None = None):
+        super().__init__(message)
+        self.code, self.wires = code, wires
+
+
 def calibrate_camera_from_image(
     img: np.ndarray,
     cam: int,
@@ -60,7 +68,8 @@ def calibrate_camera_from_image(
         pixel_space=pixel_space,
     )
     if not bp.get("ok"):
-        raise RuntimeError(f"cam{cam}: blueprint failed: {bp.get('why')}")
+        raise CalibrationError(f"cam{cam}: blueprint failed: {bp.get('why')}",
+                               bp.get("code") or "solver_failed", bp.get("n_wires"))
 
     H_rot = bp["H"]
     err = float(bp["reproj_mm"])
@@ -79,7 +88,7 @@ def calibrate_camera_from_image(
     except Exception as e:      # a debug picture must never fail a calibration
         print("[calibration] cam%s: blueprint overlay not written (%s)" % (cam, e), flush=True)
 
-    from calibration.wire_color_check import ring_gate_summary
+    from calibration.wire_color_check import ring_gate_summary, wire_color_flips
     colors = check_homography_colors(work, H_final)
     ring_summary = ring_gate_summary(colors.get("rings") or {})
 
@@ -101,6 +110,7 @@ def calibrate_camera_from_image(
             "phase_deg": bp.get("phase_deg"),
         },
         "rings_gate": ring_summary,
+        "wire_colors": wire_color_flips(colors.get("radial") or {}),
         "pixel_space": pixel_space,
         "undistort_gate": ud_gate,
     }

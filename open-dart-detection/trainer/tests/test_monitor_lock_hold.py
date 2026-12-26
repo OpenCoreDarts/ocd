@@ -17,6 +17,7 @@ alive for the duration of the computation.
 """
 import threading
 import time
+from unittest import mock
 
 import numpy as np
 
@@ -52,9 +53,7 @@ def _lock_free_during(fn, m) -> bool:
         time.sleep(0.25)                          # the expensive numpy work, stood in for
         return frames[-1]
 
-    orig = monitor_mod.median_burst
-    monitor_mod.median_burst = _slow_median
-    try:
+    with mock.patch.object(monitor_mod, "median_burst", _slow_median):
         def _grabber():
             time.sleep(0.05)                      # let fn get into the median
             if m._lock.acquire(timeout=0.10):     # must NOT be held by the median
@@ -65,8 +64,6 @@ def _lock_free_during(fn, m) -> bool:
         t.start()
         fn()
         t.join()
-    finally:
-        monitor_mod.median_burst = orig
     return got.is_set()
 
 

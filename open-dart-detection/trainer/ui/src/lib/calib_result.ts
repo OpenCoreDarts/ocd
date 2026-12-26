@@ -43,3 +43,64 @@ export function calibPhase(rejected: boolean, orientationConfirmed: boolean | nu
   if (rejected) return 'rejected'
   return orientationConfirmed === true ? 'done' : 'confirm'
 }
+
+// --- why a camera failed ---
+
+type Trouble = { what: string, todo: string }
+
+const TROUBLE: Record<string, Trouble> = {
+  no_picture: { what: 'no picture', todo: "Check this camera's cable at both ends, then try again." },
+  no_board: { what: 'board not found',
+    todo: 'Point it so the whole board is in the picture, from edge to edge, and switch the board light on.' },
+  no_double_ring: { what: 'outer ring not found',
+    todo: 'The double ring has to be in the picture all the way round, and evenly lit.' },
+  reproj: { what: 'does not fit the board',
+    todo: 'What it found does not look like a dartboard. Check that the whole board is in the picture, sharp and evenly lit.' },
+  rings: { what: 'the rings lie beside the wires',
+    todo: 'Check that the camera sits tight and its picture is sharp, then try again.' },
+}
+const OTHER: Trouble = { what: 'could not be calibrated',
+  todo: 'Check that the whole board is in the picture, sharp and evenly lit, then try again.' }
+const WIRES = 'Turn the lens until the wires look sharp, light the board evenly and take away what hides a wire. '
+  + 'The other cameras cannot fill them in.'
+
+/** The board measured this in the picture, so it comes before the general advice.*/
+const HINT: Record<string, string> = {
+  dark: 'The picture is too dark: switch the board light on, or make it brighter.',
+  bright: 'The picture is washed out: turn the light down, or keep lamps and windows from shining into the camera.',
+  blurred: 'The picture is blurred: turn the lens until the wires look sharp.',
+}
+
+/** What is wrong with a camera and what to do about it. A code this page does not know (a newer board, or an older
+ *  one that only said "failed") gets the general advice, never the engine's own words.*/
+export function cameraTrouble(r: { code?: string, hint?: string, wires?: number | string }, needed?: number): Trouble {
+  const code = r.code || ''
+  let t = TROUBLE[code] || OTHER
+  if (code === 'wires' || code === 'few_wires' || code === 'interp') {
+    const n = r.wires === undefined || r.wires === '' || code === 'interp' ? NaN : Number(r.wires)
+    t = { what: Number.isFinite(n) ? 'only ' + n + ' of the 20 wires found' + (needed ? ', ' + needed + ' are needed' : '')
+      : 'too few wires found', todo: WIRES }
+  } else if (code.startsWith('ring_') || code === 'no_ring_report') t = TROUBLE.rings
+  const hint = code === 'no_picture' ? '' : HINT[r.hint || '']
+  return hint ? { what: t.what, todo: hint } : t
+}
+
+/** How far a rejected attempt got.*/
+export function attemptLine(labels: CamLabels | null | undefined,
+  cams: { cam: string | number, ok?: boolean, why?: unknown }[]): string {
+  const left = cams.filter(c => c.why || !c.ok)
+  const done = cams.length - left.length
+  if (!done) return 'No camera is done yet.'
+  return done + ' of ' + cams.length + ' cameras ' + (done === 1 ? 'is' : 'are') + ' done. Still to do: '
+    + left.map(c => camLabel(labels, c.cam)).join(', ') + '.'
+}
+
+/** The live view's one line: when to stop adjusting, else what is still wrong. `retry` = a rejected attempt waits
+ *  behind it.*/
+export function liveLine(name: string, r: { ok: boolean, why?: string | null, hint?: string | null,
+  wires?: string | null, reproj?: string | null, rings?: string | null }, retry = false): { text: string, ok: boolean } {
+  if (r.ok) return { text: name + ' fits ✓' + (retry ? ' Close this and press Try again.' : ''), ok: true }
+  if (!r.why && r.reproj) return { text: name + ': ' + r.reproj + ' mm · ' + (r.rings || ''), ok: false }
+  const t = cameraTrouble({ code: r.why || 'no_board', hint: r.hint || undefined, wires: r.wires || undefined })
+  return { text: name + ': ' + t.what + '. ' + t.todo, ok: false }
+}

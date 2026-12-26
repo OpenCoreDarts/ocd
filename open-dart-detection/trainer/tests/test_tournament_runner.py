@@ -1,5 +1,6 @@
 """Runner lifecycle vs the journal — no HTTP, no cameras: a stub ctx/pipe is enough."""
 import types
+from typing import Any
 import pytest
 
 from trainer.tournament.runner import TournamentRunner
@@ -8,9 +9,10 @@ from trainer.tournament.runner import TournamentRunner
 class StubPipe:
     def __init__(self):
         self.started = []
+        self.st: Any = None
     def start_game(self, mode, player, config, elog_extra=None):
         self.started.append((mode, player, config, elog_extra))
-        st = getattr(self, "st", None)
+        st = self.st
         if st is not None:               # the board now runs this game, like Pipeline.start_game
             st.game = types.SimpleNamespace()
             st.run_id = "rig-s-%d" % len(self.started)
@@ -62,9 +64,9 @@ def test_list_orders_open_first(tmp_path):
     assert rows and rows[0]["name"] == "open one" and rows[0]["completed"] is False
 
 
-def test_cancel_marks_completed_and_blocks_mutations(tmp_path):
+def test_cancel_marks_completed_and_blocks_mutations(tmp_path, monkeypatch):
     pipe = StubPipe()
-    pipe.abandon_game = lambda reason="abandon": {"ok": True}  # type: ignore[attr-defined]
+    monkeypatch.setattr(pipe, "abandon_game", lambda reason="abandon": {"ok": True}, raising=False)
     r = TournamentRunner(stub_ctx(tmp_path), pipe)
     tid = r.create("leftover", "single_elim", legs_to_win=1)["tournament_id"]
     r.add_entrant(tid, "ann")

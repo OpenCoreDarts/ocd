@@ -46,7 +46,7 @@ class _Monitor(MonitorBase):
     def snapshot(self):
         return _frames()
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
     def fps(self):
@@ -188,3 +188,32 @@ def test_write_anchor_rejects_an_unknown_who(client, app_state):
     client.post("/game/new", json={"mode": "count_up", "player": "ann"})
     with pytest.raises(ValueError, match="unknown anchor writer"):
         pipe.write_anchor(app_state.empty_anchor, "not_a_writer")
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_a_new_calibration_ends_the_picture_a_moved_camera_took(tmp_path, monkeypatch, running):
+    """A camera was moved and the board calibrated again, which needs it empty. Judged by the picture from
+    before, the next game would ask "board not empty?" and wait for a pull that has nothing to pull.
+    A game that is running keeps its picture."""
+    from trainer import params as _params
+    from trainer.tests.test_calibrate import _fake_calibrate
+    monkeypatch.setattr(_params, "_CLEAN_BOARD_WAIT_S", 0.0)
+    cal_root = tmp_path / "calib"
+    _fake_calibrate(monkeypatch, cal_root, [])
+    sees = {"now": _frames()}
+    app = create_app(str(tmp_path), capture_fn=lambda: sees["now"], ts_fn=lambda: "1", submitter=_Sub(),
+                     monitor=_Monitor(), calibrate_fn=lambda: sees["now"], calibrate_out_root=cal_root)
+    c, st = TestClient(app), app.state.test_hooks["st"]
+    c.post("/game/new", json={"mode": "count_up", "player": "ann"})
+    before = st.empty_anchor
+    if not running:
+        assert c.post("/game/abandon").status_code == 200
+    sees["now"] = _busy_frames()                       # the same empty board from another place
+    assert c.post("/calibrate").status_code == 200
+    if running:
+        assert st.empty_anchor is before
+        return
+    r = c.post("/game/new", json={"mode": "count_up", "player": "ann"})
+    assert r.status_code == 200 and r.json().get("warning") in (None, "")
+    assert st.awaiting_pull is False
+    assert board_change(st.empty_anchor, _busy_frames()) < _EMPTY_THRESH

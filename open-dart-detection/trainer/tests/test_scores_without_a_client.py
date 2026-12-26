@@ -83,7 +83,7 @@ class _Mon(MonitorBase):
         return _board(0)
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
-    def suppress(self, s):
+    def suppress(self, seconds):
         self._events.clear()
     def pop_flight(self):
         return None

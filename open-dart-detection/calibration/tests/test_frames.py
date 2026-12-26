@@ -56,13 +56,25 @@ def test_pure_k_gauge_is_18_deg_n():
             assert abs(d - expected) < 0.5, f"cam{n} dk={dk} got {d} want ~{expected}"
 
 
+def test_every_rotation_matrix_comes_from_one_function():
+    """The board turn applied at calibrate time, the one composed at read time and the colour check's
+    must be the same numbers to the last bit: a calibration is named by a hash of its numbers."""
+    from calibration import frames, wire_color_check
+    H = np.array([[0.51, 0.02, -320.0], [0.01, -0.49, 280.0], [1e-5, 2e-5, 1.0]])
+    for k in range(-20, 21):
+        R = frames.rot(math.radians(18 * k))
+        assert np.array_equal(frames.rot_mm(18.0 * k), R)
+        assert np.array_equal(apply_rotation(H, k), R @ H)
+        assert np.array_equal(wire_color_check._board_rot(H, 18.0 * k), R @ H)
+
+
 def test_apply_rotation_parity():
     """De-duped apply_rotation in frames matches old behavior and re-export from orientation."""
     H = np.eye(3)
     h1 = apply_rotation(H, 1)
     h2 = orientation_apply_rotation(H, 1)
     assert np.allclose(h1, h2)
-    # also matches manual _rot3 style
+    # and turns the board by +18 degrees
     p = np.array([170.0, 0.0, 1.0])
     out = h1 @ p
     out = out[:2] / out[2]

@@ -82,6 +82,124 @@ def test_send_with_no_words_still_asks_for_one_line(board, page):
     assert central.reports == []
 
 
+@pytest.mark.parametrize("view", ["trainer", "play", "tournaments"])
+def test_a_report_from_the_start_page_is_thanked_for_there(board, page, view):
+    """The thanks used to go to the game screen's line only, which nobody sees from the start page."""
+    url, sub, central = board
+    _start(page, url)
+    page.click("#view-" + view)
+    page.click("#home-fb")
+    expect(page.locator("#fb-pane")).to_be_visible()
+    expect(page.locator("#fb-preview")).to_be_visible(timeout=10_000)
+    page.fill("#fb-text", "Where do I start?")
+    page.click("#fb-send")
+    expect(page.locator("#fb-pane")).to_be_hidden()
+    expect(page.locator("#home-bar #msg-start")).to_be_visible()
+    expect(page.locator("#home-bar #msg-start")).to_contain_text("feedback sent (#")
+    sub.flush()
+    report = central.reports[0]
+    assert report["text"] == "Where do I start?" and report["context"]["client"]["home"] == view
+
+
+@pytest.fixture
+def offline_board(tmp_path):
+    app = create_app(str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1", monitor=StubMonitor(),
+                     batch_review=True, telemetry_start=False)
+    yield from _serve(app)
+
+
+@pytest.mark.parametrize("size", [(390, 844), (1280, 800)], ids=["phone", "tablet"])
+def test_an_offline_board_says_so_before_anybody_types(offline_board, page, size):
+    """A fresh board is offline. It used to take the words first and refuse them at Send."""
+    _start(page, offline_board)
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.click("#home-fb")
+    expect(page.locator("#fb-offline")).to_be_visible()
+    expect(page.locator("#fb-offline")).to_contain_text("not connected to ocdarts.com")
+    for text, href in (("hello@ocdarts.com", "mailto:hello@ocdarts.com"),
+                       ("github.com/opencoredarts/ocd/discussions", "https://github.com/opencoredarts/ocd/discussions")):
+        link = page.locator("#fb-offline a", has_text=text)             # the address is readable, not only a link
+        expect(link).to_have_attribute("href", href)
+        box = link.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= size[0], (text, box)
+    for gone in ("#fb-text", "#fb-shot", "#fb-voice", "#fb-quick", "#fb-send"):
+        expect(page.locator(gone)).to_be_hidden()
+    page.click("#fb-close")
+    expect(page.locator("#fb-pane")).to_be_hidden()
+    expect(page.locator("#start")).to_be_visible()
+
+
+def test_the_form_is_back_once_the_board_is_connected(offline_board, page):
+    _start(page, offline_board)
+    page.click("#home-fb")
+    expect(page.locator("#fb-offline")).to_be_visible()
+    page.click("#fb-close")
+    page.route("**/feedback/connected", lambda r: r.fulfill(json={"connected": True}))
+    page.click("#home-fb")
+    expect(page.locator("#fb-text")).to_be_visible()
+    expect(page.locator("#fb-send")).to_be_visible()
+    expect(page.locator("#fb-offline")).to_be_hidden()
+
+
+@pytest.mark.parametrize("answer", ["404", "silence"])
+def test_no_clear_answer_opens_the_form(board, page, answer):
+    """Only a plain "no" takes the form away: a report is worth more than a wrong guess."""
+    url, _, _ = board
+    _start(page, url)
+    page.route("**/feedback/connected", lambda r: r.fulfill(status=404, json={"detail": "Not Found"}) if answer == "404" else None)
+    page.click("#home-fb")
+    expect(page.locator("#fb-text")).to_be_visible(timeout=8_000)
+    expect(page.locator("#fb-offline")).to_be_hidden()
+
+
+def test_a_second_tap_while_it_opens_does_not_open_it_again(board, page):
+    """It would clear the first words and photograph the feedback screen itself."""
+    url, _, _ = board
+    _start(page, url)
+    asked: list = []
+    page.route("**/feedback/connected", lambda r: asked.append(r))
+    page.click("#home-fb")
+    page.click("#home-fb")
+    page.wait_for_timeout(200)
+    asked[0].fulfill(json={"connected": True})
+    expect(page.locator("#fb-preview")).to_be_visible(timeout=10_000)
+    page.fill("#fb-text", "The first words")
+    page.wait_for_timeout(2_000)                   # a second question would have given up by now
+    expect(page.locator("#fb-text")).to_have_value("The first words")
+    assert len(asked) == 1
+    page.click("#fb-close")
+    page.unroute("**/feedback/connected")
+    page.click("#home-fb")
+    expect(page.locator("#fb-text")).to_be_visible(timeout=8_000)
+
+
+def test_a_report_from_a_screen_over_the_start_page_is_thanked_for_there(board, page):
+    url, sub, central = board
+    _start(page, url)
+    page.click("#show-stats")
+    page.click("#stats-fb")
+    expect(page.locator("#fb-preview")).to_be_visible(timeout=10_000)
+    page.fill("#fb-text", "What does this figure count?")
+    page.click("#fb-send")
+    expect(page.locator("#fb-pane")).to_be_hidden()
+    expect(page.locator("#msg-start")).to_contain_text("feedback sent (#")
+
+
+def test_a_report_from_a_game_is_still_thanked_for_in_the_game(board, page):
+    url, sub, central = board
+    page.request.post(url + "/game/new", data={"mode": "x01", "player": "Ann"})
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(url, wait_until="domcontentloaded")
+    expect(page.locator("#fb")).to_be_visible(timeout=10_000)
+    page.click("#fb")
+    page.fill("#fb-text", "It scored my T20 as a 5")
+    page.click("#fb-send")
+    expect(page.locator("#msg")).to_contain_text("feedback sent (#")
+    assert (page.locator("#msg-start").text_content() or "") == ""
+    sub.flush()
+    assert "home" not in central.reports[0]["context"]["client"]
+
+
 def test_on_a_pc_the_words_are_added_to_the_report_at_feedback(board, page, browser):
     url, sub, central = board
     _start(page, url)

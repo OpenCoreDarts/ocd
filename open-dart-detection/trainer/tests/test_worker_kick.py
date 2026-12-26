@@ -85,10 +85,12 @@ def test_no_kick_keeps_legacy_behavior():
 def test_stop_is_prompt_with_kick():
     w = DecisionWorker(_ctx(), _Pipe(), interval=0.2, kick=threading.Semaphore(0))
     w.start()
+    thread = w._t
+    assert thread is not None
     t0 = time.monotonic()
     w.stop()
     assert time.monotonic() - t0 < 1.5
-    assert not w._t.is_alive()
+    assert not thread.is_alive()
 
 
 def test_monitor_emit_releases_kick():

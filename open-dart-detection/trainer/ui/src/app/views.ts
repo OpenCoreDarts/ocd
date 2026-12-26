@@ -137,13 +137,16 @@ function shownEl(el: HTMLElement | null): boolean {
  *  tournament's own step (New, a cup), any full-screen pane over a home (setup, Settings, the
  *  cameras… — every registered screen), or the hosted page (it has no home).*/
 export function homeBarShown(): boolean {
+  return homeOpen() && !SCREENS.some(s => shownEl($(s.pane)))
+}
+
+/** One of the three home views is open, also while a full-screen pane covers it.*/
+export function homeOpen(): boolean {
   if (isHostedSession()) return false
   const v = getView()
-  const home = v === 'play' ? rootVisible('play-root')
+  return v === 'play' ? rootVisible('play-root')
     : v === 'tournaments' ? rootVisible('tournaments-root') && shownEl($('t-screen-list'))
     : shownEl($('start'))
-  if (!home) return false
-  return !SCREENS.some(s => shownEl($(s.pane)))
 }
 
 export function updateHomeBar(): void {

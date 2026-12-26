@@ -20,7 +20,7 @@ class _Sub(NullCentral):
     configured = True               # stands in for a real central
     def __init__(self): self.highscores = []
     def submit_throw(self, *a, **k): pass
-    def post_highscore(self, p): self.highscores.append(p)
+    def post_highscore(self, payload): self.highscores.append(payload)
     def post_elo(self, *a, **k): pass
     def post_events(self, *a, **k): pass
     def post_feedback(self, *a, **k): pass

@@ -89,7 +89,7 @@ def test_a_failing_job_does_not_block_the_ones_behind_it(tmp_path):
     assert "0001" not in outbox.removed, "the failing job must stay queued for retry"
 
 
-def test_giving_up_spills_every_ramdisk_job_still_queued(tmp_path):
+def test_giving_up_spills_every_ramdisk_job_still_queued(tmp_path, monkeypatch):
     """The data-safety property, in the case that actually stranded 146 MB: central is
     DOWN, so every job fails. The flush gives up after a few attempts — and before it
     does, every ramdisk-staged job STILL QUEUED must be made durable. Data safety must
@@ -108,10 +108,9 @@ def test_giving_up_spills_every_ramdisk_job_still_queued(tmp_path):
     sub.outbox = outbox
     sub.client = DeadCentral()
     sub.rejected = ""
-    sub.root = str(tmp_path)
 
     spilled = []
-    sub._spill_to_disk = lambda job, path: spilled.append(job["payload"]["throw_dir"])
+    monkeypatch.setattr(sub, "_spill_to_disk", lambda job, path: spilled.append(job["payload"]["throw_dir"]))
 
     sub.flush()
 

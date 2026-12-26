@@ -105,7 +105,7 @@ def test_the_cache_keeps_at_most_its_cap(tmp_path, monkeypatch):
     from trainer.routes import big_photos
     monkeypatch.setattr(big_photos, "CACHE_MAX", 2)
     central = _Central()
-    central.get_big_photo = lambda c, cam: JPEG
+    central.get_big_photo = lambda capture_id, camera: JPEG
     cl, _ = _app(tmp_path, central)
     for i in range(4):
         assert cl.get("/leaderboard/180s/photo/session-%d-r0001-t03/cam0" % i).status_code == 200

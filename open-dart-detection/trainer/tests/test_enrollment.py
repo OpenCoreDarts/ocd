@@ -15,6 +15,7 @@ the board comes up local-only.
 import os
 import stat
 
+import httpx
 import pytest
 
 from trainer.__main__ import _resolve_central_token
@@ -224,18 +225,8 @@ def test_no_central_url_configured_is_local_only(tmp_path, monkeypatch):
 
 # --- CentralClient.enroll() itself: the wire format expects, now OPEN --------------------
 
-class _FakeResponse:
-    def __init__(self, status_code, body):
-        self.status_code = status_code
-        self._body = body
-
-    def json(self):
-        return self._body
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            import httpx
-            raise httpx.HTTPStatusError(str(self.status_code), request=None, response=self)
+def _answer(status, body):
+    return httpx.Response(status, json=body, request=httpx.Request("POST", "http://central.test/v1"))
 
 
 def test_enroll_posts_rig_id_and_label_with_no_auth(monkeypatch):
@@ -243,12 +234,12 @@ def test_enroll_posts_rig_id_and_label_with_no_auth(monkeypatch):
     happens to have been constructed with (there usually isn't one yet -- that's the whole point)."""
     captured = {}
 
-    def fake_post(url, json=None, headers=None, timeout=None):
+    def fake_post(url, json, headers=None, timeout=None):
         captured["url"] = url
         captured["json"] = json
         captured["headers"] = headers
-        return _FakeResponse(200, {"rig_id": json["rig_id"], "token": "tok-abc",
-                                    "trusted": False, "note": "shown once"})
+        return _answer(200, {"rig_id": json["rig_id"], "token": "tok-abc",
+                             "trusted": False, "note": "shown once"})
 
     monkeypatch.setattr("httpx.post", fake_post)
 
@@ -262,7 +253,7 @@ def test_enroll_posts_rig_id_and_label_with_no_auth(monkeypatch):
 
 
 def test_enroll_409_raises_already_enrolled(monkeypatch):
-    monkeypatch.setattr("httpx.post", lambda *a, **kw: _FakeResponse(409, {"detail": "already enrolled"}))
+    monkeypatch.setattr("httpx.post", lambda *a, **kw: _answer(409, {"detail": "already enrolled"}))
 
     client = CentralClient("https://ocdarts.com/dataset", "")
     with pytest.raises(AlreadyEnrolled):
@@ -270,7 +261,7 @@ def test_enroll_409_raises_already_enrolled(monkeypatch):
 
 
 def test_enroll_500_raises_but_is_not_already_enrolled(monkeypatch):
-    monkeypatch.setattr("httpx.post", lambda *a, **kw: _FakeResponse(500, {"detail": "boom"}))
+    monkeypatch.setattr("httpx.post", lambda *a, **kw: _answer(500, {"detail": "boom"}))
 
     client = CentralClient("https://ocdarts.com/dataset", "")
     with pytest.raises(Exception) as ei:

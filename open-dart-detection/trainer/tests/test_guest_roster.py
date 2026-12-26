@@ -23,7 +23,7 @@ class _Sub(_CentralStub):
         super().__init__()
         self.throws, self.highscores = [], []
 
-    def submit_throw(self, meta, td):
+    def submit_throw(self, meta, throw_dir):
         self.throws.append(meta)
 
     def post_highscore(self, payload):

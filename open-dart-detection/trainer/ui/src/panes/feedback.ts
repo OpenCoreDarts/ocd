@@ -11,7 +11,8 @@
 import { picStats } from '../lib/online/pic_stats'
 import { $ } from '../lib/dom'
 import { hideScreen, showScreen } from '../app/panes'
-import { req } from '../lib/api'
+import { getView, homeOpen } from '../app/views'
+import { boardJson, req } from '../lib/api'
 import { st } from '../lib/state'
 import { themeColor } from '../lib/theme'
 import { boardFetch } from '../lib/transport'
@@ -297,15 +298,37 @@ function clientState(){
   if($('cameras-pane') && !$('cameras-pane').classList.contains('hidden')){
     snap.cameras=camerasFeedbackSnap();
   }
+  if(onHome()) snap.home=getView();   // the score and mode above are then those of the last game
   return snap;
 }
+/** Is one of the start page's views the open screen? Its bottom bar shows there and nowhere else.*/
+const onHome=()=>!!$('home-bar') && !$('home-bar').classList.contains('hidden');
 let _SHOT=null, _STATE=null;   // LAST_CALIB → st.LAST_CALIB (written by the calibrate pane)
+let _SAY='msg';                // the status line of the screen the report was opened from
+/** Can a report leave this board at all? Only a plain "no" counts: an older board, or one that does
+ *  not answer within a moment, gets the form, and Send still says what happened.*/
+async function canSend(): Promise<boolean>{
+  if(isHostedSession()) return true;                   // that page reached the board through ocdarts.com
+  const gone=new AbortController(), t=setTimeout(()=>gone.abort(), 1500);
+  const out=await boardJson<{ connected?: boolean }>('/feedback/connected', { signal: gone.signal });
+  clearTimeout(t);
+  return !(out.ok && out.body && out.body.connected===false);
+}
+let _opening=false;
+/** One at a time: a second tap while the board is asked would clear the first words typed and
+ *  photograph this screen instead of the one the report is about.*/
 async function openFb(){
+  if(_opening) return;
+  _opening=true;
+  try{ await openForm(); } finally{ _opening=false; }
+}
+async function openForm(){
   if(!$('claim-pane').classList.contains('hidden')){
     alert('Finish the player-ID step first — no screenshots while your words are on screen.');
     return;                       // hard refusal: the ceremony must never be captured
   }
   $('fb-msg').textContent=''; ($('fb-text') as HTMLInputElement).value='';
+  if(!await canSend()){ showPart('offline'); showScreen('fb-pane'); return; }
   showDone(null);
   void resetVoice();
   // Quick snap is for the tablet at the board: its words are added on a PC on the board's Wi-Fi.
@@ -314,6 +337,8 @@ async function openFb(){
   $('fb-quick').classList.toggle('hidden', !quickOk);
   $('fb-quick-note').classList.toggle('hidden', !quickOk);
   _STATE=clientState();                                // capture BOTH before anything covers the screen
+  // The thanks waits on the page under Calibrate, Cameras and Statistics: the start page or the game.
+  _SAY=homeOpen() ? 'msg-start' : 'msg';
   $('fb-shot-note').textContent='(capturing…)';
   $('fb-preview').classList.add('hidden');
   _SHOT=await captureScreen();                         // <-- the screen as it is RIGHT NOW
@@ -327,14 +352,20 @@ async function openFb(){
 }
 function hideFb(){ void discardVoice(); hideScreen('fb-pane'); }
 
+/** The one card the screen shows. Only the form has something to send.*/
+function showPart(part: 'form' | 'done' | 'offline'){
+  $('fb-text').closest('.su-card')?.classList.toggle('hidden', part!=='form');
+  for(const id of ['fb-send','fb-quick']) $(id).classList.toggle('hidden', part!=='form');
+  $('fb-done').classList.toggle('hidden', part!=='done');
+  $('fb-offline').classList.toggle('hidden', part!=='offline');
+  $('fb-close').textContent=part==='done' ? 'Done' : 'Cancel';
+}
+
 /** After a quick snap the screen stays, showing the reference and where to finish it, and its
  *  way out reads Done. null puts the form back.*/
 function showDone(ref: string | null){
   const done=ref!==null;
-  $('fb-done').classList.toggle('hidden', !done);
-  for(const id of ['fb-send','fb-quick']) $(id).classList.toggle('hidden', done);
-  $('fb-text').closest('.su-card')?.classList.toggle('hidden', done);
-  $('fb-close').textContent=done ? 'Done' : 'Cancel';
+  showPart(done ? 'done' : 'form');
   if(done){
     $('fb-done-ref').textContent='#'+ref;
     const link=finishLink(location.origin);
@@ -348,6 +379,7 @@ function showDone(ref: string | null){
 
 export function init(): void {
   $('fb').onclick=openFb;
+  $('home-fb').onclick=openFb;                             // the start page: something is wrong before a game runs
   $('calib-fb').onclick=openFb;
   $('orient-fb').onclick=openFb;
   const cfb=$('cam-fb'); if(cfb) cfb.onclick=openFb;       // cameras pane — drift/verify + all feeds
@@ -392,8 +424,8 @@ async function submit(quick: boolean): Promise<void>{
       $('fb-msg').textContent=v.held ? 'Saved on this board; it goes out once ocdarts.com accepts this board again.' : '';
       showDone(v.ref);
     }
-    else if(v && v.ok && v.held){ hideFb(); $('msg').textContent='✓ thanks — saved on this board'+tag+'. It goes out once ocdarts.com accepts this board again (see the red line on the scoreboard).'; }
-    else if(v && v.ok){ hideFb(); $('msg').textContent='✓ thanks — feedback sent'+tag; }
+    else if(v && v.ok && v.held){ hideFb(); $(_SAY).textContent='✓ thanks — saved on this board'+tag+'. It goes out once ocdarts.com accepts this board again (see the red line on the scoreboard).'; }
+    else if(v && v.ok){ hideFb(); $(_SAY).textContent='✓ thanks — feedback sent'+tag; }
     else if(v && v.no_central) $('fb-msg').textContent='this board is not connected to ocdarts.com, so the report cannot be sent from here.';
     else $('fb-msg').textContent=isHostedSession()
       ? 'could not reach your board through ocdarts.com — try again, or send from the tablet at the board'

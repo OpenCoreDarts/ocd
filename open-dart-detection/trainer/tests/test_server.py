@@ -25,12 +25,12 @@ class FakeSub(NullCentral):
         self.highscores = []
         self.elos = []
 
-    def submit_throw(self, meta, td):
-        self.throws.append((meta, td))
+    def submit_throw(self, meta, throw_dir):
+        self.throws.append((meta, throw_dir))
         return {"ok": True}
 
-    def post_highscore(self, p):
-        self.highscores.append(p)
+    def post_highscore(self, payload):
+        self.highscores.append(payload)
         return {"ok": True}
 
     def post_elo(self, payload):
@@ -43,7 +43,7 @@ class FakeSub(NullCentral):
     def post_events(self, *a, **k):
         return None
 
-    def get_leaderboard(self, mode, limit=20, tag=None):
+    def get_leaderboard(self, mode, limit=20, tag=None, scope=None, since=None):
         return [{"player": "ace", "metric": 180}]
 
     def get_insights(self, player, mode=None):

@@ -21,6 +21,13 @@ def ui(live_server, page):
 
 
 @pytest.fixture
+def can_send(page):
+    """The board says a report can leave it. The boards of these fixtures are offline, and an offline
+    board shows a card in place of the form; use this where a test is about the form or its picture."""
+    page.route("**/feedback/connected", lambda r: r.fulfill(json={"connected": True}))
+
+
+@pytest.fixture
 def ui_auto(live_server_auto, page):
     """`ui` against an auto-commit rig (AUTO=true, no batch review)."""
     page.set_viewport_size({"width": 1280, "height": 800})

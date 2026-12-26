@@ -217,15 +217,71 @@ class StubMonitor(MonitorBase):
     def stop(self):
         pass
 
-    def debug_jpeg(self):
+    def debug_jpeg(self, cam=None):
         return None
 
-    def calibration_frames(self, n=30, period_s=0.05):
+    def calibration_frames(self, n=30, timeout_s=6.0, period_s=0.01):
         return _blank_frames()
 
 
+class _SwitchApp:
+    """One ASGI entry for a worker's one uvicorn; each test plugs its own fresh app in.
+    The app and its data dir are still per test: only the server is shared."""
+    app = None
+    last = None
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":           # create_app has no lifespan hooks
+            while True:
+                msg = await receive()
+                if msg["type"] == "lifespan.startup":
+                    await send({"type": "lifespan.startup.complete"})
+                elif msg["type"] == "lifespan.shutdown":
+                    await send({"type": "lifespan.shutdown.complete"})
+                    return
+        app = self.app
+        if app is None:                           # between tests: nothing is plugged in
+            if scope["type"] == "http":
+                await send({"type": "http.response.start", "status": 503, "headers": []})
+                await send({"type": "http.response.body", "body": b""})
+            return
+        await app(scope, receive, send)
+
+
+SHARED_SERVER = os.environ.get("DT_TEST_SHARED_SERVER", "0") == "1"
+
+
+@pytest.fixture(scope="session")
+def _worker_server():
+    """The worker's one uvicorn (DT_TEST_SHARED_SERVER=1). Yields (switch, base_url)."""
+    switch = _SwitchApp()
+    gen = _serve(switch, wake=lambda: switch.last)
+    url = next(gen)
+    yield switch, url
+    switch.app = None
+    for _ in gen:
+        pass
+
+
+def _serve_per_test(request, app):
+    """A live_server's body: its own uvicorn (default), or the worker's shared one."""
+    if not SHARED_SERVER:
+        yield from _serve(app)
+        return
+    switch, url = request.getfixturevalue("_worker_server")
+    if switch.last is not None:                   # a stream whose socket closed late: wake it now
+        switch.last.state.test_hooks["events"].publish("test_teardown", {})
+    switch.app = switch.last = app
+    LIVE_APPS[url] = app
+    yield url
+    switch.app = None
+    # The page closed before this teardown: wake its /events handler (parked in bus.wait for up
+    # to 15 s on a threadpool thread) so it sees the dead socket and frees the thread.
+    app.state.test_hooks["events"].publish("test_teardown", {})
+
+
 @pytest.fixture
-def live_server(tmp_path):
+def live_server(tmp_path, request):
     """A REAL uvicorn on a free port — Playwright cannot drive TestClient.
 
     Data dir is tmp_path, so every test starts from an empty rig: no calibration,
@@ -236,42 +292,42 @@ def live_server(tmp_path):
       - StubMonitor        (AUTO=true; poller runs; /poll rev-resync works)
       - telemetry_start=False (quiet tests)
     """
-    yield from _serve(create_app(str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
-                                 monitor=StubMonitor(),
-                                 batch_review=True, telemetry_start=False))
+    yield from _serve_per_test(request, create_app(
+        str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
+        monitor=StubMonitor(), batch_review=True, telemetry_start=False))
 
 
 @pytest.fixture
-def live_server_manual(tmp_path):
+def live_server_manual(tmp_path, request):
     """live_server in MANUAL correction mode: no monitor (so /status.auto is false and the
     UI runs AUTO=false) and no batch review. A board tap then only places the marker and
     previews its score in the visit total; Save commits it. This is the rig shape without
     --model-weights."""
-    yield from _serve(create_app(str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
-                                 monitor=None,
-                                 batch_review=False, telemetry_start=False))
+    yield from _serve_per_test(request, create_app(
+        str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
+        monitor=None, batch_review=False, telemetry_start=False))
 
 
 @pytest.fixture
-def live_server_auto(tmp_path):
+def live_server_auto(tmp_path, request):
     """live_server in AUTO-COMMIT mode: the poller runs (StubMonitor, AUTO=true) but there is no
     batch review, so every dart commits at once and reaches the tab through /poll + /status."""
-    yield from _serve(create_app(str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
-                                 monitor=StubMonitor(),
-                                 batch_review=False, telemetry_start=False))
+    yield from _serve_per_test(request, create_app(
+        str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
+        monitor=StubMonitor(), batch_review=False, telemetry_start=False))
 
 
 @pytest.fixture
-def live_server_attached(tmp_path):
+def live_server_attached(tmp_path, request):
     """live_server with a stats server set. The stand-in is `_Sub`: configured, answers nothing.
 
     The default live_server is detached (NullCentral), and then hides Restore. Player ID
     tests about an attached board (/) use this instead. Telemetry is built because
     a server is set, and not started."""
     from trainer.tests.test_server_boards import _Sub
-    yield from _serve(create_app(str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
-                                 monitor=StubMonitor(), submitter=_Sub(),
-                                 batch_review=True, telemetry_start=False))
+    yield from _serve_per_test(request, create_app(
+        str(tmp_path), capture_fn=_blank_frames, ts_fn=lambda: "1",
+        monitor=StubMonitor(), submitter=_Sub(), batch_review=True, telemetry_start=False))
 
 
 # base URL -> the app a live server runs, for tests that set the board up in-process (the server
@@ -279,41 +335,43 @@ def live_server_attached(tmp_path):
 LIVE_APPS: dict = {}
 
 
-def _serve(app):
-    """Run `app` on a real uvicorn on a free port; yield its base URL, then shut it down."""
-    port = _free_port()
-    LIVE_APPS["http://127.0.0.1:%d" % port] = app
+def _run_server(app, port) -> tuple[uvicorn.Server, threading.Thread]:
+    """Start uvicorn on `port` and wait until it serves or has given up (up to 10 s)."""
     server = uvicorn.Server(uvicorn.Config(
-        app, host="127.0.0.1", port=port, log_level="warning"))
+        app, host="127.0.0.1", port=port, log_level="warning",
+        timeout_graceful_shutdown=1))         # a page still open holds its /events stream
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    for _ in range(200):                      # up to 10 s for startup
+    deadline = time.monotonic() + 10
+    while not server.started and thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return server, thread
+
+
+def _serve(app, wake=None):
+    """Run `app` on a real uvicorn on a free port; yield its base URL, then shut it down.
+    `wake`: names the app whose /events streams to end at the shutdown (default: `app`)."""
+    # Another worker can take a free port before uvicorn binds it: uvicorn then exits without
+    # starting, so take the next one.
+    for _attempt in range(5):
+        port = _free_port()
+        server, thread = _run_server(app, port)
         if server.started:
             break
-        time.sleep(0.05)
     else:
         raise RuntimeError("uvicorn did not start")
+    LIVE_APPS["http://127.0.0.1:%d" % port] = app
     yield "http://127.0.0.1:%d" % port
     server.should_exit = True
-    # Every UI test's page holds an open GET /events (EventSource, poll.ts) whose
-    # handler is parked in asyncio.to_thread(bus.wait, ..., 15s) — a worker thread
-    # blocked on a threading.Condition. asyncio cannot cancel a task that is inside
-    # an already-running executor call, so without this, should_exit's task.cancel()
-    # is a no-op and the handler only unblocks when that 15s heartbeat elapses on its
-    # own — measured: every UI test's teardown then burns the full 5s join below.
-    #
-    # By fixture teardown order the Playwright page/context (`ui`'s `page` dependency)
-    # closes before this fixture runs, so publishing a throwaway event wakes bus.wait()
-    # immediately; the generator's next write lands on the now-dead connection, the
-    # handler exits, and should_exit's own shutdown (already in flight) completes in a
-    # fraction of a second. But context.close() returning doesn't guarantee the socket
-    # is torn down at the OS level yet (observed once in 9 runs) — a publish that races
-    # ahead of that just gets written successfully and the handler goes back to sleep
-    # for another 15s. Poll-publish for up to 2s so a late socket teardown still gets
-    # caught by the next wake-up instead of falling through to the join timeout.
-    events = app.state.test_hooks["events"]
-    deadline = time.monotonic() + 2.0
+    # Every UI test's page holds an open GET /events (EventSource, poll.ts) whose handler is
+    # parked in asyncio.to_thread(bus.wait, ..., 15s): a worker thread blocked on a
+    # threading.Condition, which asyncio cannot cancel. The server's thread ends only after that
+    # worker thread does, so publish throwaway events until it is gone. One event is not enough:
+    # a stream whose socket is still open takes it and goes back to sleep.
+    served = wake() if wake else app
+    events = served.state.test_hooks["events"] if served is not None else None
+    deadline = time.monotonic() + 7.0
     while thread.is_alive() and time.monotonic() < deadline:
-        events.publish("test_teardown", {})
+        if events is not None:
+            events.publish("test_teardown", {})
         thread.join(timeout=0.05)
-    thread.join(timeout=5)

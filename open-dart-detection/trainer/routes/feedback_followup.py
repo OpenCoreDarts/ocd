@@ -54,6 +54,12 @@ def mount(app, ctx, history: FeedbackHistory, mic: BoardMic):
     # returned. GET /feedback/mic opens nothing, and stays open so that screen can see it.
     # Every POST needs JSON first: a page the tablet visits must not be able to form-post this,
     # and that 415 stays ahead of the admin gate.
+    @app.get("/feedback/connected")
+    def feedback_connected():
+        """Can a report leave this board at all? The screen asks before it shows the form, so nobody
+        types a report that has nowhere to go. No PIN: it says no more than the refusal at Send."""
+        return {"connected": bool(getattr(submitter, "configured", False))}
+
     @app.get("/feedback/mic")
     def feedback_mic():
         """Whether this board has a microphone it can use, and what it is doing. Opens nothing."""

@@ -85,7 +85,7 @@ def test_ignore_path_bounce_is_suppressed_inside_the_lockout(tmp_path, monkeypat
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0, 1: 30.0, 2: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
         def reset_peak(self): pass
         def reset_states(self): pass

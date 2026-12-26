@@ -5,11 +5,12 @@ shipped tablet path: /status|/poll → renderView → #match-ui-root.
 """
 import json
 import re
+from typing import Any
 
 from playwright.sync_api import expect
 
 
-_BOUND = {
+_BOUND: dict[str, Any] = {
     "rev": 1,
     "mode": "match501",
     "player": "ann",
@@ -412,3 +413,32 @@ def test_a_three_seat_match_paints_three_cards_on_the_board(ui):
     state["body"] = json.dumps({**_BOUND, "rev": 2})
     expect(root.locator("[data-mu-seat]")).to_have_count(2, timeout=10_000)
     expect(grid).to_have_class(re.compile(r"\bgrid-cols-2\b"))
+
+
+def _tap_mode(open_visit, **over):
+    online = {**_BOUND["online"], "is_my_turn": False, "open_visit": open_visit}
+    return _bound_with(**{"held": [], "batch": False, "auto": False, "online": online, **over})
+
+
+def test_a_board_played_by_tapping_shows_the_opponents_visit(ui_manual):
+    """Its own darts are saved one by one; the opponent's still come from the match, as on every board."""
+    bodies = [_tap_mode({"seat": 1, "darts": [
+        {"score": "T20", "ring": "triple", "sector": 20, "x": 0, "y": 103},
+        {"score": "S5", "ring": "single", "sector": 5, "x": -40, "y": 130}]})]
+
+    def _ok(route):
+        route.fulfill(status=200, content_type="application/json", body=bodies[-1])
+
+    ui_manual.route("**/status", _ok)
+    ui_manual.route("**/poll*", _ok)
+    ui_manual.reload(wait_until="domcontentloaded")
+    slots = ui_manual.locator("#darts .slot-val")
+    expect(slots.nth(0)).to_have_text("T20", timeout=10_000)
+    expect(slots.nth(1)).to_have_text("S5")
+    expect(ui_manual.locator("#prev-darts circle:not(.opp-pin-ripple)")).to_have_count(2)
+    expect(ui_manual.locator("#dart-score")).to_have_text("65")
+
+    bodies.append(_tap_mode({"seat": None, "darts": []}, rev=99))      # their pull: the board is empty again
+    expect(slots.nth(0)).not_to_have_text("T20", timeout=10_000)
+    expect(ui_manual.locator("#prev-darts circle")).to_have_count(0)
+    expect(ui_manual.locator("#dart-score")).to_be_hidden()

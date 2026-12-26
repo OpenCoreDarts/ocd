@@ -8,6 +8,8 @@ from model.constants import (  # torch-free shared constants
     CAL_MIN_RING_FLIPS,
     CAL_MAX_COLORED_SAME,
     CAL_MIN_WIRES,
+    CAL_MIN_WIRES_CONFIRMED,
+    CAL_CONFIRM_FLIPS,
     CAL_MAX_INTERP,
 )
 
@@ -378,7 +380,21 @@ _CAL_MAX_REPROJ_MM = CAL_TRUST_REPROJ_MM    # 12.0 — /calibrate rejects + keep
 _CAL_MIN_RING_FLIPS = CAL_MIN_RING_FLIPS    # shared with Phase-A reclassify (model.constants)
 _CAL_MAX_COLORED_SAME = CAL_MAX_COLORED_SAME
 _CAL_MIN_WIRES = CAL_MIN_WIRES
+# 16 or 17 wires pass when both rings and the wire colours agree (model.constants). Set the first to 18 to switch
+# that off.
+_CAL_MIN_WIRES_CONFIRMED = env_num("DT_CAL_MIN_WIRES_CONFIRMED", CAL_MIN_WIRES_CONFIRMED, int)
+_CAL_CONFIRM_FLIPS = env_num("DT_CAL_CONFIRM_FLIPS", CAL_CONFIRM_FLIPS, int)
 _CAL_MAX_INTERP = CAL_MAX_INTERP
+# What a camera that failed is told about its picture (trainer.calib_attempt.picture_facts). Good pictures measure
+# 200-250 / under 5 % / 0.27-0.40; the solver starts to fail near 125 / 20 % / 0.70. Only a clear case gets a hint.
+CAL_HINT_DARK = env_num("DT_CAL_HINT_DARK", 150.0)
+CAL_HINT_WASHED_OUT_PCT = env_num("DT_CAL_HINT_WASHED_OUT_PCT", 20.0)
+CAL_HINT_BLUR = env_num("DT_CAL_HINT_BLUR", 0.65)
+# A camera done in an earlier attempt still counts while the board sits within this many pixels of where it was, and
+# the two pictures match at least this well. One pixel is at most 2 mm on the board; an untouched camera measured
+# 0.9 and more, a board turned by two fields (which looks almost the same) 0.73 at best.
+CAL_KEEP_MOVED_PX = env_num("DT_CAL_KEEP_MOVED_PX", 1.0)
+CAL_KEEP_MATCH = env_num("DT_CAL_KEEP_MATCH", 0.8)
 # The reconcile net is OFF unless asked for. See _reconcile() for why: motion-based new-dart and
 # pull-out detection was reported 100% correct over weeks; a net that second-guesses it can only add
 # darts, never remove them. It invented phantoms on both rigs within hours of being switched on.
@@ -467,8 +483,6 @@ GEOM_ARB_TIP_SHARE = env_num("DT_GEOM_ARB_TIP_SHARE", 1.0)
 GEOM_ARB_TIP_AGREE_MM = env_num("DT_GEOM_ARB_TIP_AGREE_MM", 15.0)
 # A MISS from the head moves an on-board dot past the ring only at this much mass (0.9.138).
 GEOM_ARB_HEAD_MISS_MIN_MASS = env_num("DT_GEOM_ARB_HEAD_MISS_MIN_MASS", 0.5)
-# Shadow stamp on two-line answers (0.9.139): served point + dot + tip-end mean averaged within this gate.
-GEOM_ARB_WITNESS_GATE_MM = env_num("DT_GEOM_ARB_WITNESS_GATE_MM", 6.0)
 GEOM_ARB_BIAS_MIN_N = env_num("DT_GEOM_ARB_BIAS_MIN_N", 200, int)
 GEOM_ARB_GUARD_N = env_num("DT_GEOM_ARB_GUARD_N", 40, int)
 GEOM_ARB_GUARD_SHARE = env_num("DT_GEOM_ARB_GUARD_SHARE", 0.30)

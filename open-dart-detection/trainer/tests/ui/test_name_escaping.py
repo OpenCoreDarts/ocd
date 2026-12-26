@@ -67,13 +67,14 @@ def test_a_hostile_group_label_renders_as_text(ui):
 
 
 def test_a_hostile_calibration_verdict_renders_as_text(ui):
-    """A rejected calibration lists the server's per-camera reasons and errors verbatim."""
+    """The board's words for a camera and its picture's name go into the page's markup."""
     ui.route("**/calibrate", _json({"detail": {
-        "cams": [{"cam": 0, "ok": False, "error": HOSTILE, "why": {"code": HOSTILE, "text": HOSTILE}}],
+        "cams": [{"cam": HOSTILE, "ok": False, "error": HOSTILE, "hint": HOSTILE, "overlays": [HOSTILE],
+                  "wires": HOSTILE, "why": {"code": HOSTILE, "text": HOSTILE}}],
         "limits": {"max_reproj_mm": 12},
     }}, status=422))
     ui.click("#calib-start")                              # empty rig: the wizard, not the viewer
-    expect(ui.locator("#calib-body")).to_contain_text("rejected", timeout=10_000)
+    expect(ui.locator("#calib-body")).to_contain_text("could not be calibrated", timeout=10_000)
     expect(ui.locator("#calib-body")).to_contain_text("<img src=x")
     _assert_inert(ui)
 

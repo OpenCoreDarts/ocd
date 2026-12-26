@@ -5,6 +5,7 @@
 Open-source, offline-first automatic dart scoring from three USB cameras — on a Raspberry Pi 5,
 existing 3-camera Autodarts hardware, or a Linux PC. Measures every dart to the millimetre across
 25 **Trainer, Play and Tournament** modes.
+
 Open Core Darts board software is open source (MIT OR Apache-2.0) and runs free and offline on your own rig, with optional online rooms, free during the test phase, on `ocdarts.com`.
 
 **Start here: [`open-dart-detection/README.md`](open-dart-detection/README.md)** — what OCD is, how

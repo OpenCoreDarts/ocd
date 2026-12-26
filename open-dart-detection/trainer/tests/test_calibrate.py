@@ -37,7 +37,7 @@ class FakeModelSource:
 def _fake_calibrate(monkeypatch, out_root, recorder):
     """Patch the calibration engine the endpoint imports lazily. Records (img, cam) and
     writes a stub calibration.json so the on-disk write is exercised too."""
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         recorder.append({"cam": cam, "shape": img.shape, "mean": float(img.mean()),
                          "out_root": str(out_root)})
         d = (Path(out_root) / f"cam{cam}") if out_root else None
@@ -78,10 +78,12 @@ def test_calibrate_averages_writes_reloads_and_reports(tmp_path, mk_app, monkeyp
     assert captures["n"] == 1                       # the injected capture was used
     assert src.reloads == 1                         # live geometry reloaded once
 
-    # called once per camera, on the averaged image (mean ~100), writing to cal_root
+    # called once per camera, on the averaged image (mean ~100); an attempt is solved apart from the live files
     assert [c["cam"] for c in rec] == [0, 1, 2]
     assert all(abs(c["mean"] - 100) < 1 for c in rec)
-    assert all(c["out_root"] == str(cal_root) for c in rec)
+    assert all(c["out_root"] != str(cal_root) for c in rec)
+    assert not any(Path(c["out_root"]).exists() for c in rec)      # and nothing of it is left behind
+    assert all((cal_root / f"cam{c}" / "calibration.json").is_file() for c in (0, 1, 2))
 
     # per-cam report
     cams = {c["cam"]: c for c in d["cams"]}
@@ -104,11 +106,11 @@ def test_calibrate_default_capture_uses_monitor(tmp_path, mk_app, monkeypatch):
             self.suppressed = 0
             self.calib_called = 0
 
-        def calibration_frames(self, n=30):
+        def calibration_frames(self, n=30, timeout_s=6.0, period_s=0.01):
             self.calib_called += 1
             return {c: np.full((720, 1280, 3), 50, np.uint8) for c in (0, 1, 2)}
 
-        def suppress(self, s):
+        def suppress(self, seconds):
             self.suppressed += 1
 
         # the rest of the monitor API used by /status & /poll (unused here)
@@ -167,7 +169,7 @@ def test_calibrate_partial_failure_rejects_and_does_not_reload(tmp_path, mk_app,
     geometry is NOT reloaded — never go live on a half-derived board."""
     cal_root = tmp_path / "calib"
 
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         if cam == 1:
             raise RuntimeError("ring detection failed")
         return {"camera": cam, "reproj_error_mm": 8.0,
@@ -184,9 +186,9 @@ def test_calibrate_partial_failure_rejects_and_does_not_reload(tmp_path, mk_app,
     cams = {c["cam"]: c for c in r.json()["detail"]["cams"]}
     assert cams[0]["ok"] is True and cams[1]["ok"] is False
     assert "ring detection failed" in cams[1]["error"]
-    # first calibration: nothing to roll back to, so the 422 must not claim it kept one
+    # a first calibration: there is no earlier one, so the 422 must not claim it kept one
     err = r.json()["detail"]["error"]
-    assert "kept the previous calibration" not in err and "no previous calibration" in err
+    assert "previous calibration" not in err and "no calibration yet" in err
 
 
 def test_calibrate_rejects_poor_fit_and_rolls_back(tmp_path, mk_app, monkeypatch):
@@ -198,7 +200,7 @@ def test_calibrate_rejects_poor_fit_and_rolls_back(tmp_path, mk_app, monkeypatch
         d.mkdir(parents=True)
         (d / "calibration.json").write_text(json.dumps({"camera": c, "reproj_error_mm": 8.0, "good": True}))
 
-    def fake(img, cam, out_root=None, overlay_root=None):                   # poor fit (reproj over the limit) overwriting
+    def fake(img, cam, out_root, overlay_root=None):                   # poor fit (reproj over the limit) overwriting
         res = {"camera": cam, "reproj_error_mm": 25.0,
                "orientation": {"k": 0, "confidence": 0.0, "resolved": False},
                "wires": {"n_detected": 19, "n_interpolated": 1}, "rings": {}, "rings_gate": {"triple_outer": {"flips": 20, "same": 0, "mean_score": 0.5}, "double_outer": {"flips": 20, "same": 0, "mean_score": 0.5}}}
@@ -228,7 +230,7 @@ def test_calibrate_rejects_the_bad_solver_mode(tmp_path, mk_app, monkeypatch):
         d.mkdir(parents=True)
         (d / "calibration.json").write_text(json.dumps({"camera": c, "reproj_error_mm": 8.1, "good": True}))
 
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         good = {"reproj_error_mm": 8.0, "wires": {"n_detected": 20, "n_interpolated": 0}}
         bad = {"reproj_error_mm": 15.26, "wires": {"n_detected": 19, "n_interpolated": 1}}
         res = {"camera": cam, "orientation": {"k": 0, "confidence": 0.9, "resolved": True},
@@ -259,7 +261,7 @@ def test_calibrate_rejects_interpolated_wire_even_with_good_reproj(tmp_path, mk_
         d.mkdir(parents=True)
         (d / "calibration.json").write_text(json.dumps({"camera": c, "good": True}))
 
-    def fake(img, cam, out_root=None, overlay_root=None):
+    def fake(img, cam, out_root, overlay_root=None):
         res = {"camera": cam, "reproj_error_mm": 8.5,      # under the reproj bar...
                "orientation": {"k": 0, "confidence": 0.9, "resolved": True},
                "wires": {"n_detected": 19, "n_interpolated": 1}, "rings": {}, "rings_gate": {"triple_outer": {"flips": 20, "same": 0, "mean_score": 0.5}, "double_outer": {"flips": 20, "same": 0, "mean_score": 0.5}}}  # ...but invented a wire
@@ -340,14 +342,14 @@ def test_orientation_failed_write_leaves_the_old_file(tmp_path, mk_app, monkeypa
     app = mk_app(_frames, throw_source=FakeModelSource(), calibrate_out_root=cal)
     cl = TestClient(app, raise_server_exceptions=False)
 
-    def boom(obj, fh, **kw):
-        fh.write("{")
+    def boom(fd):
         raise OSError("disk full")
 
-    monkeypatch.setattr("trainer.routes.calibrate.json.dump", boom)
+    monkeypatch.setattr("trainer.calib_attempt.os.fsync", boom)
     r = cl.post("/calibrate/orientation", json={"cams": {"0": 5}})
     assert r.status_code >= 400
     assert path.read_bytes() == before
+    assert [p.name for p in path.parent.iterdir()] == ["calibration.json"]
 
 
 def test_orientation_preview_returns_warps_and_current_k(tmp_path, mk_app):

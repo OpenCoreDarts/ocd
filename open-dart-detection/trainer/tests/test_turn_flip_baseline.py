@@ -10,6 +10,8 @@ is scored as dart 1. Two halves, both required and both tested here:
       when the drift is lighting-sized (0 < drift < _REF_ADOPT_MAX) and no darts are
       down, re-arming exactly once for the AE tail.
 """
+from typing import Any
+
 from trainer.monitor_port import MonitorBase
 import json
 import time
@@ -25,9 +27,14 @@ from trainer.pipeline.events import pub_turn as _pub_turn
 from trainer.server import create_app
 
 
+def _host(**kw) -> Any:
+    """The slice of the pipeline that the stage under test reads."""
+    return SimpleNamespace(**kw)
+
+
 def pub_turn(st, last_turn, pub, **kw):
     """The pure stage call with a stand-in TurnHost (the slice of Pipeline it reads)."""
-    return _pub_turn(SimpleNamespace(st=st, last_turn=last_turn, pub=pub), **kw)
+    return _pub_turn(_host(st=st, last_turn=last_turn, pub=pub), **kw)
 from trainer.pipeline import decide as pipeline_decide
 from trainer.tests._clock import FakeClock
 from trainer.throw_source import Proposal
@@ -175,7 +182,7 @@ def test_the_two_pull_clocks_stay_separate(monkeypatch):
         st.held = []
         return []
 
-    host = SimpleNamespace(
+    host: Any = SimpleNamespace(
         st=st, ctx=SimpleNamespace(elog=lambda *_a, **_k: None),
         commit_held=commit_held, pub=lambda *_a, **_k: None, takeout_stats={"n": 0},
         begin_visit=lambda *_a: None, request_transition_anchor=lambda *_a, **_k: None,
@@ -229,7 +236,7 @@ class _Mon(MonitorBase):
     def fps(self):
         return {0: 30.0, 1: 30.0, 2: 30.0}
 
-    def suppress(self, s):
+    def suppress(self, seconds):
         pass
 
     def snapshot(self):

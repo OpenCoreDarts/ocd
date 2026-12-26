@@ -22,12 +22,73 @@ import {
 import { isXhair } from '../lib/prefs'
 import { reviewHint, visitText } from '@ocd/matchview'
 import { countedLead, visitIsLocal } from '../lib/visit_slots'
+import {
+  createOppArrivals, createOppZoom, isDramaticOpponentDart, oppSeatColor,
+} from '../lib/online/opp_pin_fx'
 import { successfulDoubleHit, DOUBLE_HIT_SLOT_CLS } from '../lib/double_hit'
 import { reassertOnlineTurn } from './online_turn'
 import { closedVisitMsg, pullMsg } from '../lib/turn_view'
 import { catchUpMsg } from '../lib/labels'
 import { icon, type IconName } from '../lib/icons'
 import { choiceOpen, missedOffered } from '../lib/bounce_choice'
+
+// Opponent pin FX: one tracker for the standing visit, one brief zoom hold.
+const oppArrivals = createOppArrivals({ now: () => performance.now() })
+const oppZoom = createOppZoom({
+  zoomToDart, zoomReset,
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (id) => { clearTimeout(id as ReturnType<typeof setTimeout>) },
+})
+
+export function oppZoomHolding(): boolean { return oppZoom.holding() }
+export function cancelOppZoom(): void { oppZoom.cancel() }
+
+function oppVisitKey(v: typeof st.VIEW): string {
+  const o = v && v.online
+  const ov = o && o.open_visit
+  const state = v && v.state
+  const leg = (v && v.chalk && v.chalk.leg != null) ? v.chalk.leg
+    : (state && state.leg != null) ? state.leg : ''
+  return `${(o && o.match_id) || ''}:${ov && ov.seat != null ? ov.seat : ''}:${leg}`
+}
+
+function boardCoverVisible(): boolean {
+  if (typeof document === 'undefined') return false
+  const crops = document.getElementById('dart-crops')
+  if (crops && !crops.classList.contains('hidden')) return true
+  const cam = document.getElementById('opp-cam')
+  return !!(cam && !cam.classList.contains('hidden') && !cam.classList.contains('opp-warm'))
+}
+
+function oppPinFill(): string {
+  const v = st.VIEW
+  const o = v && v.online
+  const seat = o && o.open_visit ? o.open_visit.seat : null
+  return oppSeatColor(o && o.player_colors, seat, themeColor('board-dart'))
+}
+
+let lastOppArrival: { index: number, x: number, y: number } | null = null
+let oppVisitSeen = ''
+
+/** After the visit is painted: zoom to a dramatic opponent dart that just landed. */
+export function syncOppPinFx(held: Array<{ ring?: string | null, confirmed_mm?: { x: number, y: number } | null }>): void {
+  const v = st.VIEW
+  if (visitIsLocal(v)) {
+    oppZoom.reset()
+    lastOppArrival = null
+    return
+  }
+  if (!held || !held.length) { oppZoom.reset(); lastOppArrival = null; return }
+  if (boardCoverVisible() && oppZoom.holding()) oppZoom.reset()
+  const arrived = lastOppArrival
+  lastOppArrival = null
+  if (!arrived) return
+  oppZoom.onArrival(arrived, isDramaticOpponentDart(held[arrived.index], st.G), {
+    localVisit: false,
+    crosshair: !!bd.XH,
+    coverVisible: boardCoverVisible(),
+  })
+}
 
 // placeMarker → lib/board
 // this visit's darts: the current (just-thrown) is the red #marker, earlier ones are transparent blue pins
@@ -48,6 +109,7 @@ export function setCurrentDart(x,y){                                            
 }
 export function clearDarts(){
   if(bd.XH) cancelCrosshairEdit('clear');
+  oppArrivals.reset(); oppZoom.reset();
   st.VISIT_DARTS=[]; $('prev-darts').innerHTML=''; $('marker').style.display='none';
   setVisitTotal(''); st.BUST_IDX=null; clearSelection(); st.HELD_N=0; st.SAID_UNTIL=0;  st.HOLD_MSG='';   // any reset (new game, pull, new visit) ends a held line
   renderSlots([], st.PLAN); syncBounce([]); }               // slots back to the suggested route
@@ -81,7 +143,9 @@ export function selectDart(held,i){
   // Selecting a dart is the ONE gesture: pick the slot, then act on it (tap the board to place or
   // move it, or press Bounce-out). Works on an EMPTY slot too — that is how you add a dart the
   // cameras never saw, which is why there is no "＋ add dart" button any more.
+  if(!st.BATCH) return;      // no review: a field only shows its dart, nothing can be picked
   if(bd._zoomOutT){ clearTimeout(bd._zoomOutT); bd._zoomOutT=null; }
+  if(!visitIsLocal(st.VIEW)) cancelOppZoom();
   // Leading COUNTED darts (the hub kept them across a board restart) are
   // display-only; everything after them is the local visit, addressed by LOCAL index.
   const full = held, lead = countedLead(held);
@@ -264,7 +328,7 @@ export function renderSlots(held, plan, planKind = st.PLAN_KIND){
     if(!h && !suggest && !bust && !dead && st.EMPTY_NOTE) main = st.EMPTY_NOTE.toUpperCase();
     // no "suggested" caption — yellow + dashed border already say that.
     // Keep notes only for states the border does not carry (bust / dead / low-conf).
-    let note = bust?'💥 BUST' : dead?'dead' : lowconf?'⚠' : counted?'counted' : '';
+    let note = bust?'💥 BUST' : dead?'dead' : lowconf?'⚠' : (counted && !h.saved)?'counted' : '';
     let noteCls = bust?'text-danger-text': lowconf?'text-warn-text font-bold' :'text-accent-text/70';
     // Dirty crosshair + button confirm: selected slot becomes Confirm → pending bed.
     if(isXhair() && st.CORR.confirm==='button' && on && bd.XH && bd.XH.idx===li && isPendingDirty(bd.XH)){
@@ -442,12 +506,23 @@ if (typeof document !== 'undefined' && document.fonts) {
 export function renderHeld(held){
   const g=$('prev-darts'); g.innerHTML=''; $('marker').style.display='none';
   const lead=countedLead(held);                 // labels count the whole visit, SEL is local
+  const local=visitIsLocal(st.VIEW);
+  const oppFill=local ? null : oppPinFill();
+  if(local){ oppArrivals.reset(); lastOppArrival=null; oppVisitSeen=''; }
+  else if(!held.length){
+    oppArrivals.reset(); lastOppArrival=null; oppVisitSeen=''; oppZoom.reset();
+  } else {
+    const key=oppVisitKey(st.VIEW);
+    if(key!==oppVisitSeen){ oppVisitSeen=key; oppZoom.reset(); }
+    const arrived=oppArrivals.note(key, held);
+    if(arrived) lastOppArrival=arrived;
+  }
   held.forEach((h,i)=>{
     if(!h.confirmed_mm) return;   // bounce: no position — slot chip still shows BO via fmtScore
     const x=h.confirmed_mm.x, y=h.confirmed_mm.y, on=(i>=lead && i-lead===st.SEL);
     const c=document.createElementNS(NS,'circle');
     c.setAttribute('cx',String(x)); c.setAttribute('cy',String(-y)); c.setAttribute('r',on?'2.2':'1.6');
-    c.setAttribute('fill',on?themeColor('board-dart-hot'):themeColor('board-dart')); c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width','0.5');
+    c.setAttribute('fill',on?themeColor('board-dart-hot'):(oppFill || themeColor('board-dart'))); c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width','0.5');
     c.style.cursor='pointer'; c.onclick=(e)=>{ e.stopPropagation(); selectDart(held,i); };
     g.appendChild(c);
     const t=document.createElementNS(NS,'text'); t.setAttribute('x',String(x)); t.setAttribute('y',String(-y-4));
@@ -458,6 +533,21 @@ export function renderHeld(held){
     t.setAttribute('fill-opacity','0.33');
     t.textContent=(i+1)+'·'+fmtScore(h); g.appendChild(t);
   });
+  // One ripple per landing: a poll re-render keeps the same ring with a negative delay
+  // so wiping #prev-darts does not restart the pulse.
+  if(!local){
+    const rip=oppArrivals.ripple();
+    if(rip){
+      const ring=document.createElementNS(NS,'circle');
+      ring.setAttribute('class','opp-pin-ripple');
+      ring.setAttribute('cx',String(rip.x)); ring.setAttribute('cy',String(-rip.y));
+      ring.setAttribute('r','2.2'); ring.setAttribute('fill','none');
+      ring.setAttribute('stroke', oppFill || themeColor('board-dart'));
+      ring.setAttribute('stroke-width','1.2');
+      if(rip.ageMs>0) ring.style.animationDelay = (-rip.ageMs)+'ms';
+      g.appendChild(ring);
+    }
+  }
 }
 /** How long the bounce-out confirmation owns #msg before the review hint may replace it.*/
 const BOUNCE_LINE_HOLD_MS = 20000;

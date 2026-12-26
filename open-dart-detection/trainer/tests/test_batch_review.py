@@ -376,7 +376,7 @@ def test_forced_takeout_commits_full_held_visit(tmp_path, mk_app):
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return _frames()
 
     app = mk_app(_frames,
@@ -418,7 +418,7 @@ def test_full_visit_blip_is_ignored_but_real_pull_commits(tmp_path):
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
 
     mon = BlipMonitor()
@@ -463,7 +463,7 @@ def test_bounce_candidate_flagged_on_big_impact_without_board_change(tmp_path):
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
 
     mon = PeakMonitor()
@@ -511,7 +511,7 @@ def test_residual_settle_peak_does_not_hint_or_auto_bounce(tmp_path, monkeypatch
             return ev
         def pop_flight(self): return None
         def fps(self): return {0: 30.0}
-        def suppress(self, s): pass
+        def suppress(self, seconds): pass
         def snapshot(self): return cap()
 
     mon = PeakMonitor()

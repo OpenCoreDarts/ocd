@@ -134,7 +134,7 @@ alone do not say the board turned.
 | `ignore` | `inc`, `inc_cams`, `empty_change`, `motion`, `peak`, `bounce_candidate`, both trigger arms |
 | `poll_throw` | the THROW verdict, **before** `propose()`. A model that fails to localise logs this and commits nothing. It is not a committed dart. Also `recheck_drift`, `recheck_ratio`, `recheck_age_s`, `size_ratio` (null for the first 20 darts of a run) |
 | `recheck_dart` | the after-pull check saw a dart-sized change on a quiet board and no dart of the visit was recorded. `drift`, `floor` |
-| `pull_window_shadow` | log-only. `phase=recheck`: the after-pull check saw a quiet dart-sized change on at least two cameras; the board scored that change against the visit reference and recorded the would-be field, score, position, per-camera increments, drift, time since the pull, and a reason. Nothing is held or committed. `phase=pair`: the next detection (or the pull, if none came) and whether that detection held two darts. `DT_PULL_WINDOW_SHADOW=0` turns the rows off |
+| `pull_window_shadow` | log-only. `phase=recheck`: the after-pull check saw a quiet dart-sized change on at least two cameras; the board scored that change against the visit reference and recorded the would-be field, score, position, per-camera increments, drift, time since the pull, and a reason. Nothing is held or committed. `phase=pair`: the next detection (or the pull, if none came) and whether that detection held two darts. `phase=second`: it did, and this is the other dart, read from that detection's picture minus the check's; `lost` says which of the two was not recorded (`second` = the one after the noted dart, `noted` = the noted one). `DT_PULL_WINDOW_SHADOW=0` turns the rows off |
 | `multi_dart_suspect` | this detection likely held two new darts. One was recorded. `arm`, `inc`, `drift`, `ratio`, `age_s`, `size_ratio` |
 | `takeout_suppressed` | a DISPUTED verdict: the prompt is up, nothing changed. Full number set, including `source` |
 | `gate_defer` | every camera under the floor; no classification. The floor is unset, so this row does not occur |
@@ -186,7 +186,11 @@ reference and logs `pull_window_shadow`; the visit, the held darts and the stats
 they are. The next detection logs whether it held one dart or two, so a later reading of
 the log can count a dart the motion path then scored itself. The shadow runs once per
 pull, on the frames the check already has, and only when the change is dart-sized on at
-least two cameras and under the obstruction floor. Code:
+least two cameras and under the obstruction floor.
+
+A detection with two darts often scores the noted one, so the noted score alone would not
+bring the lost dart back. On the next quiet tick the board therefore reads the other dart,
+from the detection's picture minus the check's, and logs it (`phase=second`). Code:
 `trainer/pipeline/pull_window_shadow.py`.
 
 ## The round reference has to read empty

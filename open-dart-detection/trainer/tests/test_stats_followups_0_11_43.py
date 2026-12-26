@@ -8,6 +8,7 @@ a dart that missed the board is its own origin (`missed_board_by_player`).
 """
 import json
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -573,12 +574,8 @@ def _unpaired_revert(cl):
     cl.app.state.ctx.st.last_flushed = {k: dict(v) for k, v in cl.app.state.ctx.st.last_flushed.items()}
     # an unpaired revert: the card darts carry no stamp (restore_record_ids found no match)
     import trainer.routes.game as g
-    real = g._restore_record_ids
-    g._restore_record_ids = lambda st, snap: False
-    try:
+    with mock.patch.object(g, "_restore_record_ids", lambda st, snap: False):
         assert cl.post("/visit/resume").status_code == 200
-    finally:
-        g._restore_record_ids = real
 
 
 def test_clear_after_an_unpaired_revert_voids_every_original(tmp_path):

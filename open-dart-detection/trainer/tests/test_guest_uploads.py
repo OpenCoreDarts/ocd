@@ -95,7 +95,6 @@ def test_the_result_says_ranked_on_this_board():
 def test_central_down_all_evening_changes_nothing_for_a_guest(tmp_path):
     """Review Focus 5: nothing about the pass needs central; the guest's games wait and go later."""
     client = _Client(fail={"prove": 503})
-    client.up = False
 
     def down(*a, **k):
         raise RuntimeError("offline")

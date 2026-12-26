@@ -13,7 +13,7 @@ import { setBoardTransport } from '../lib/transport.ts'
 import { relayTransport, stillQueue, type RpcPort } from '../lib/online/relay_transport.ts'
 import { setHostedRoomId } from '../lib/online/hosted_player.ts'
 import { BOARD_NOT_ANSWERING, isTunnelDown, statusOf, tunnelWatch } from '../lib/online/hub_errors.ts'
-import { initCropStrip, noteBoardTick, noteVisitWarp, offerCrop } from './dart_crop_strip.ts'
+import { initCropStrip, noteBoardTick, noteVisitWarp, offerCrop, type VisitPictures } from './dart_crop_strip.ts'
 import { initBullPics, offerBullCrop } from './bull_screen.ts'
 // The MatchView's pure crop-wire parser, by path: relay_boot.test.ts runs under bare node, which
 // cannot resolve the @ocd/matchview alias (vite and tsc can). The module has no imports.
@@ -193,6 +193,8 @@ export type RelayDeps = {
             onDown: () => void) => Promise<LaneConn>
   matchId: string
   connId: string
+  /** Pictures for a visit that has no camera.*/
+  visitPictures?: VisitPictures | null
   /** Called when rev moves (or on the safety interval) so the UI re-reads.*/
   onTick: () => void
   onError: (msg: string, extra?: RelayErrorInfo) => void
@@ -207,6 +209,7 @@ export type RelayDeps = {
 export type RelayProvider = {
   connect: RelayDeps['connect']
   connIdFromStorage(s: Storage): string
+  visitPictures?: VisitPictures | null
 }
 
 /** Extra chrome for the hosted error overlay (leave / retry / end).*/
@@ -432,7 +435,7 @@ export async function relayBoot(d: RelayDeps): Promise<boolean> {
   // Close-ups do NOT use that filter: it passes this page's own board, and the thrower
   // must never see their own darts. Who may paint is decided in lib/online/dart_crops.ts
   // (own board refused, own seat refused, opponent's visit only).
-  initCropStrip(identity)
+  initCropStrip(identity, { visitPictures: d.visitPictures })
   initBullPics(identity)
 
   // One lane at a time. `epoch` fences a dead connection's callbacks: a room that

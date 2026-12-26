@@ -13,6 +13,7 @@ import {
   wireDrawHooks,
 } from './lib/board'
 import { startPolling } from './app/poll'
+import { cancelOppZoom, oppZoomHolding } from './app/visit'
 import { boardFetch } from './lib/transport'
 import { isHostedSession } from './lib/online/hosted_player'
 import { withCountedPrefix, visitForSlots } from './lib/visit_slots'
@@ -77,6 +78,7 @@ bindRenderHooks({ tournamentView, refreshResumable })
 wireDrawHooks({ setVisitTotal: (s) => setVisitTotal(s) })
 wirePanHooks({
   place: (ev) => place(ev),
+  onUserBoardTouch: () => cancelOppZoom(),
 })
 
 // RUNTIME ERROR CANARY. An undefined identifier passes node --check and dies only in the browser —
@@ -161,7 +163,7 @@ function startCore(): void {
       announce(s.events);
     }
     renderView(s);
-    zoomReset();
+    if(!oppZoomHolding()) zoomReset();
     // The visit as /poll's resync reads it: an online board's counted hub darts lead it.
     renderReviewHint(visitForSlots(s));
   });

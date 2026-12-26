@@ -41,6 +41,9 @@ _PAIRS = (
     ("plugins-mine", "DT_PLUGINS=mine=my_addon:register"),
     ("entry-points", "[ocd_core.plugins]"),
     ("ai-prompt", "You are helping a hobby developer"),
+    ("listen-run", "python3 listen.py"),
+    ("restart", "sudo systemctl try-restart"),
+    ("sfx-install", "sudo apt install ocd-sfx"),
 )
 
 
