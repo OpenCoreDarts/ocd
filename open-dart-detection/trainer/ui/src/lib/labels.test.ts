@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { catchUpMsg, gamesLabel, playedLabel, recapHeading } from './labels.ts'
+import { catchUpMsg, gamesLabel, placeLabel, playedLabel, rankFigure, recapHeading, winText } from './labels.ts'
 
 test('gamesLabel says "1 game", never "1 games"', () => {
   assert.equal(gamesLabel(1), '1 game')
@@ -72,6 +72,74 @@ test('playedLabel names the lives of Beat the Score and the numbers of Scram', (
   assert.equal(playedLabel('beat_score', { game: 'beat_score', max_lives: 5 }), 'Beat the Score · 5 lives')
   assert.equal(playedLabel('scram', { game: 'scram' }), 'Scram')
   assert.equal(playedLabel('scram', { game: 'scram', target_label: '1–20' }), 'Scram · 1–20')
+})
+
+test('winText names one winner, or everybody who shares the win', () => {
+  assert.equal(winText({ winner: 'ann' }), 'ann wins')
+  assert.equal(winText({ winner: 'ann', winners: ['ann', 'cat'] }), 'ann and cat share the win')
+  assert.equal(winText({ winner: 'ann', winners: ['ann', 'bob', 'cat'] }), 'ann, bob and cat share the win')
+  for (const s of [null, undefined, {}, { winner: null }]) assert.equal(winText(s), '')
+  const s = { game: 'party501', multiplayer: true, winner: 'ann', winners: ['ann', 'cat'], standings: [{ player: 'ann' }] }
+  assert.equal(recapHeading('party501', s).title, '🏆 ann and cat share the win!')
+})
+
+test('catchUpMsg counts at most the three darts of the visit in Party 501', () => {
+  const line = (thrown: number) => catchUpMsg({ game: 'party501', is_over: false, current: 1, current_player: 'bob',
+    darts: [15, thrown], catch_up_by: { player: 'ann', darts: 15 } })
+  assert.equal(line(12), 'ann finished (15) — bob can win in ≤2 or tie in 3')
+  assert.equal(line(11), 'ann finished (15) — bob can win in ≤3')      // a turn was skipped or bust early
+  assert.equal(line(9), 'ann finished (15) — bob can win in ≤3')
+  assert.equal(line(14), 'ann finished (15) — bob can tie in 1 dart')
+})
+
+// ann, bob, cat and dan; the state as the board sends it while places are played for
+const placeState = (over: Record<string, unknown>) => ({
+  game: 'party501', is_over: false, players: ['ann', 'bob', 'cat', 'dan'], winner: 'ann',
+  current: 1, current_player: 'bob', counted: [6, 6, 6, 6],
+  standings: [{ player: 'ann', rank: 1, finished: true }, { player: 'bob', rank: 2, finished: false }], ...over })
+
+test('the status line says who won and which place is played for, then place and round', () => {
+  const at = (place: number, round: number, decided: unknown[], more = {}) =>
+    catchUpMsg(placeState({ playing_for: { place, round, rounds: 3, decided }, ...more }))
+  const ann = [{ place: 1, players: ['ann'] }]
+  assert.equal(at(2, 1, ann), 'ann wins — now for 2nd place, round 1 of 3')
+  assert.equal(at(2, 2, ann), 'Playing for 2nd place, round 2 of 3')
+  assert.equal(at(3, 1, [{ place: 2, players: ['bob'] }]), 'bob is 2nd — now for 3rd place, round 1 of 3')
+  assert.equal(at(3, 1, [...ann, { place: 2, players: ['bob'] }]),
+    'ann wins, bob is 2nd — now for 3rd place, round 1 of 3')
+  assert.equal(at(3, 1, [{ place: 1, players: ['ann', 'cat'] }], { winners: ['ann', 'cat'] }),
+    'ann and cat share the win — now for 3rd place, round 1 of 3')
+  // the win is settled, and the round it fell in is still played out
+  assert.equal(at(2, 0, ann), 'ann wins — bob still throws, then 2nd place')
+})
+
+test('the player who has just won or taken a place is told to pull the darts', () => {
+  const on = { current: 0, current_player: 'ann' }
+  assert.equal(catchUpMsg(placeState({ ...on, playing_for: { place: 2, round: 0, rounds: 3, pull: true,
+    decided: [{ place: 1, players: ['ann'] }] } })), 'ann wins — pull the darts, then 2nd place')
+})
+
+test('in a place round the line says what the others need for that place', () => {
+  const line = (cat: number, chance = true) => catchUpMsg(placeState({ current: 2, current_player: 'cat',
+    counted: [6, 9, cat, 6], playing_for: { place: 2, round: 1, rounds: 3, decided: [] },
+    catch_up_by: { player: 'bob', darts: 9, chance } }))
+  assert.equal(line(6), 'bob finished (9) — cat can be 2nd in ≤2 or tie in 3')
+  assert.equal(line(7), 'bob finished (9) — cat can be 2nd in 1 or tie in 2')
+  assert.equal(line(8), 'bob finished (9) — cat can tie in 1 dart')
+  assert.equal(line(6, false), 'bob finished (9) — cat still throws this round')
+})
+
+test('a skipped or bust turn counts as three darts in the line too', () => {
+  assert.equal(catchUpMsg({ game: 'party501', is_over: false, current: 1, current_player: 'bob',
+    darts: [6, 3], counted: [9, 6], catch_up_by: { player: 'ann', darts: 9, chance: true } }),
+  'ann finished (9) — bob can win in ≤2 or tie in 3')
+})
+
+test('a place is written as people say it, and an open player shows the points left', () => {
+  assert.deepEqual([1, 2, 3, 4].map(placeLabel), ['1st place', '2nd place', '3rd place', '4th place'])
+  assert.equal(rankFigure({ metric: 9 }), '9')
+  assert.equal(rankFigure({ metric: 9, left: 40 }), '40 left')
+  assert.equal(rankFigure({ metric: 9, left: 0 }), '0 left')
 })
 
 test('catchUpMsg explains who finished and how many darts the chaser has to win or tie', () => {

@@ -17,17 +17,12 @@ not carry it). Pure apart from what the caller hands in.
 """
 from __future__ import annotations
 
-from trainer.stats.x01_metrics import high_finish, live
+from trainer.stats.x01_metrics import high_finish, is_x01, live
 
 # Earlier finished games of the same mode and variant before a result can be a personal best.
 PB_MIN_GAMES = 3
 # A checkout this high is a strong game.
 BIG_CHECKOUT = 100
-
-
-def _is_x01(mode: str | None) -> bool:
-    m = str(mode or "")
-    return m in ("x01", "match501") or m.startswith("x01_")
 
 
 def _fmt(v) -> str:
@@ -47,7 +42,7 @@ def strong_game(player: str, game: dict, throws: list[dict], hero: dict,
     mode = game.get("mode") or ""
     kinds: list[str] = []
     parts: list[str] = []
-    if _is_x01(mode):
+    if is_x01(mode):
         owner = str(game.get("player") or "").strip().lower()   # big_scores' own name rule
         n180 = sum(1 for who, total, _ts in visit_marks(throws, owner) if who == player and total == 180)
         if n180:

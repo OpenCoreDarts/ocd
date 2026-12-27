@@ -102,6 +102,21 @@ def is_x01_finish(g: Game) -> TypeGuard[X01Finish]:
     return g.name == "x01"
 
 
+def winner_facts(g: Game) -> dict:
+    """Who won, for the `game_over` event of a game with players. Empty while it runs, and for a
+    solo game or a draw. `winners` is there when players share the win."""
+    if not g.is_over:
+        return {}
+    state = g.state()
+    return {k: state[k] for k in ("winner", "winners") if state.get(k)}
+
+
+def decided_places(g: object) -> list[dict]:
+    """The places a game that is played for places has given away so far; [] for every other game."""
+    places = getattr(g, "decided_places", None)
+    return places() if callable(places) else []
+
+
 def won_x01(sub: object) -> TypeGuard[X01Finish]:
     """An x01 sub-game of a per-player composite that won its leg (the caller checked `base`)."""
     return bool(getattr(sub, "won", False))

@@ -25,9 +25,12 @@ from trainer.stats.x01_metrics import (
     dist_mm as _dist_mm,
     first9 as x01_first9,
     high_finish as _high_finish,
+    is_x01 as _is_x01,
     legs_of as _legs_of,
     live as _live,
     match_avg as x01_match_avg,
+    seat_config,
+    stats_mode,
     visit_points as _visit_points,
     visit_totals as _visit_totals,
 )
@@ -555,7 +558,7 @@ def _career_rows(store, player: str, mode: str, exclude_runs: set[str]) -> list[
     games = [g for g in store.games()
              if g.get("status") == "finished"
              and norm_player(g.get("player")) == player
-             and (g.get("mode") or "") == mode
+             and stats_mode(g.get("mode")) == mode
              and g.get("run_id") not in exclude_runs
              and not player_stats_off(g.get("config") or {}, player)]
     if mode not in ("x01", "match501"):
@@ -662,7 +665,7 @@ def _start_score(game: dict | None, summary: dict | None) -> int | None:
     """config.start, else summary.start, else 501. None when the stored start is not a number."""
     raw = None
     if game:
-        raw = (game.get("config") or {}).get("start")
+        raw = (seat_config(game) or {}).get("start")
     if raw is None and summary:
         raw = summary.get("start")
     if raw is None:
@@ -1263,11 +1266,6 @@ def _player_card_newest(store, player: str, n: int) -> list[dict]:
 DIAGNOSIS_GAMES = 200
 
 
-def _is_x01(mode: str | None) -> bool:
-    m = str(mode or "")
-    return m in ("x01", "match501") or m.startswith("x01_")
-
-
 def _diagnosis_due(game: dict) -> bool:
     """Whether a diagnosis line can exist for this game at all: a finished X01 game."""
     return _is_x01(game.get("mode")) and game.get("status") == "finished"
@@ -1343,9 +1341,14 @@ def _pressure_for(store, player: str, game: dict) -> dict | None:
     return pressure_for(store, player, game)
 
 
-def _x01_kind(config: dict) -> tuple:
-    """An x01 game's start and out rule: a 170 straight-out average is another game than 501's."""
-    return (config.get("start", 501), bool(config.get("double_out", True)))
+def _x01_kind(game: dict) -> tuple | None:
+    """The start, out and in rule this row's player had: a 170 straight-out average is another
+    game than 501's. None when the row does not say whose rules are whose."""
+    config = seat_config(game)
+    if config is None:
+        return None
+    return (config.get("start", 501), bool(config.get("double_out", True)),
+            config.get("double_in") is True)
 
 
 def _best_basis(rows: list[tuple[dict, Callable]], mode: str, game: dict,
@@ -1355,8 +1358,8 @@ def _best_basis(rows: list[tuple[dict, Callable]], mode: str, game: dict,
     (`_career_rows` for this mode), so x01 reuses its averages rather than reading the history
     again."""
     if mode == "x01" or mode.startswith("x01_"):
-        want = _x01_kind(game.get("config") or {})
-        return _career_from(rows, keep=lambda g: _x01_kind(g.get("config") or {}) == want
+        want = _x01_kind(game)
+        return _career_from(rows, keep=lambda g: want is not None and _x01_kind(g) == want
                             ).get("values") or []
     return career.get("values") or []
 
@@ -1397,7 +1400,7 @@ def _block_for(store, player: str, display: str, run_id: str, game: dict,
     card read "accepted · 0" for everyone — a player asked "Different model?".
     This board's own darts in stats.db carry the proposal and the correction; they are
     the model's record for THIS player on THIS board. The opponent's stay empty."""
-    mode = game.get("mode") or (game.get("summary") or {}).get("game") or "unknown"
+    mode = stats_mode(game.get("mode")) or (game.get("summary") or {}).get("game") or "unknown"
     hero, companions = _hero_companions(mode, game, throws, player, streams=streams)
     # Total darts thrown, on the hero for EVERY mode. The x01 companion tile shows it only when the
     # leg did not finish on a double (otherwise that tile is the checkout) — so on a won leg the

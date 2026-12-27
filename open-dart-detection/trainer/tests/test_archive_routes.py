@@ -357,6 +357,82 @@ def test_import_then_export_roundtrip(tmp_path: Path) -> None:
     assert "nsec1" not in plain
 
 
+def _x01_line(run_id: str, start: int, double_out: bool, darts: int, **over: object) -> dict[str, object]:
+    """One finished x01 as an archive carries it, with the state the game ended in."""
+    config = {"start": start, "double_out": double_out}
+    summary = {**X01(start, double_out).state(), "won": True, "is_over": True, "score": 0,
+               "finish": 40, "darts": darts}
+    line = _legacy_line()
+    game = _event(line["game"])
+    game.update({"run_id": run_id, "config": config, "metric": float(darts), "summary": summary, **over})
+    return {**line, "game": game}
+
+
+def _lists(client: TestClient) -> dict[str, list[tuple[object, object, object]]]:
+    rows = client.app.state.ctx.local_lb._data
+    return {mode: [(r["run_id"], r["metric"], r["ts"]) for r in entries] for mode, entries in rows.items()}
+
+
+def test_restored_games_go_to_the_list_of_their_own_rules(tmp_path: Path) -> None:
+    """A 301 needs fewer darts than any 501: on that list it would lead for good."""
+    ident = from_mnemonic(WORDS)
+    lines = [_manifest(_holder(ident), 4), _x01_line("r-long", 501, True, 24), _x01_line("r-short", 301, True, 12),
+             _x01_line("r-open", 501, False, 18), _x01_line("r-lost", 501, True, 9, summary={
+                 **X01(501, True).state(), "is_over": True, "score": 321, "darts": 9})]
+    blob = seal(("\n".join(json.dumps(one, sort_keys=True, separators=(",", ":")) for one in lines) + "\n").encode(),
+                1, archive_sk_from_mnemonic(WORDS), created_ts=CREATED)
+    client = _app(tmp_path)
+    for _again in range(2):                      # the same archive a second time adds nothing
+        done = _import(client, blob, {"X-OCD-Player": "ada", "X-OCD-Words": WORDS})
+        assert done.status_code == 200, done.text
+        lists = _lists(client)
+        assert lists == {
+            "x01": [("r-long", 24.0, "1780001000")], "x01_301": [("r-short", 12.0, "1780001000")],
+            "x01_501_so": [("r-open", 18.0, "1780001000")],
+            "x01_finish": [("r-long-fin", 40.0, "1780001000"), ("r-short-fin", 40.0, "1780001000")]}
+
+
+def test_one_damaged_game_does_not_cost_the_others_their_scores(tmp_path: Path) -> None:
+    ident = from_mnemonic(WORDS)
+    lines = [_manifest(_holder(ident), 2),
+             _x01_line("r-bad", 501, True, 24, started_ts=1779000000.0,
+                       summary={"won": True, "is_over": True, "out": "double", "start": "?"}),
+             _x01_line("r-good", 301, True, 12)]
+    blob = seal(("\n".join(json.dumps(one, sort_keys=True, separators=(",", ":")) for one in lines) + "\n").encode(),
+                1, archive_sk_from_mnemonic(WORDS), created_ts=CREATED)
+    client = _app(tmp_path)
+    done = _import(client, blob, {"X-OCD-Player": "ada", "X-OCD-Words": WORDS})
+    assert done.status_code == 200 and done.json()["legacy_inserted"] == 2, done.text
+    assert set(_lists(client)) == {"x01_301", "x01_finish"}
+
+
+def test_a_signed_game_comes_back_with_its_averages_and_its_day(tmp_path: Path) -> None:
+    ident = from_mnemonic(WORDS)
+    blob, _event_id = _signed_fixture(tmp_path, ident)
+    board = tmp_path / "board"
+    board.mkdir()
+    client = _app(board)
+    done = _import(client, blob, {"X-OCD-Player": "ada", "X-OCD-Words": WORDS})
+    assert done.status_code == 200, done.text
+    assert _lists(client) == {"x01": [(GID, 9.0, str(ENDED))], "x01_finish": [(GID + "-fin", 141.0, str(ENDED))]}
+    row = client.get("/leaderboard", params={"mode": "x01"}).json()["entries"][0]
+    assert row["player"] == "ada" and row["details"]["avg"] == 167.0
+
+
+def test_a_restore_leaves_the_games_already_on_the_board_alone(tmp_path: Path) -> None:
+    """Their scores were filed when they were played, or left out for a reason."""
+    ident = from_mnemonic(WORDS)
+    client = _app(tmp_path)
+    ctx = client.app.state.ctx
+    ctx.stats.new_game("r-here", "x01", {"start": 501, "double_out": True}, "bob", RIG, 1.0)
+    ctx.stats.finish_game("r-here", 2.0, 15.0, "lower_better", {
+        **X01(501, True).state(), "won": True, "is_over": True, "score": 0, "finish": 40, "darts": 15})
+    blob = _seal(_holder(ident), archive_sk_from_mnemonic(WORDS), 1, legacy=True)
+    done = _import(client, blob, {"X-OCD-Player": "ada", "X-OCD-Words": WORDS})
+    assert done.status_code == 200, done.text
+    assert "r-here" not in json.dumps(_lists(client))
+
+
 def test_export_headers_carry_the_report_counts(tmp_path: Path) -> None:
     board = tmp_path / "board"
     board.mkdir()

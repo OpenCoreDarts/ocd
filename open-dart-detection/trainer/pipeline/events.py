@@ -17,7 +17,7 @@ from trainer.colors import resolve as resolve_color
 from trainer.model_sync import model_pin_enabled
 from trainer.pipeline.pause import view as pause_view
 from trainer.session import SessionState
-from trainer.visit_band import band_for_scores
+from trainer.visit_band import band_for_scores, held_scores
 
 if TYPE_CHECKING:
     from trainer.context import TrainerContext
@@ -126,7 +126,7 @@ def visit_edit_payload(pv: dict, facts, action: str, idx, *, mode: str | None = 
                "preview_success": bool(pv.get("preview_success")),
                "preview_over": bool(pv.get("preview_over"))}
     payload["visit_band"] = band_for_scores(
-        [r.get("score") for r in rows],
+        held_scores(pv),
         busted=bool(pv.get("preview_busted")),
         checkout=bool(pv.get("preview_success")),
         mode=mode)
@@ -546,6 +546,9 @@ def game_view(p: GameViewHost, *, score_parts: Callable) -> dict:
         # Resume asked for, and how long it has been paused. `pause_detection` says this board has the
         # key at all — a hosted page newer than the board's trainer must not offer one that 404s.
         "pause_detection": True,
+        # This board publishes `board_wake` before it photographs itself: only then may a light go
+        # dark by itself between games.
+        "board_wake": True,
         "detection_pause": pause_view(st, g is None or bool(getattr(g, "is_over", False))),
         # Settle-path health (0.9.5 ship-gate): p50 timings + stuck-FSM counter,
         # so a settle regression or the v1 stuck-episode class is visible

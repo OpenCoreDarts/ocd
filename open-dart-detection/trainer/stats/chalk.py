@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from trainer.games.base import points
+from trainer.games.base import dart_points
 
 MAX_ROWS = 12            # per player on the wire — the hosted page's /poll rides a 15 KiB tunnel
 _P = re.compile(r"-p(\d+)$")
@@ -43,13 +43,17 @@ def _seat(t: dict, names: list[str]) -> int:
     return names.index(who) if who in names else 0
 
 
-def columns(throws: list[dict], names: list[str], start: int, *,
+def _start_of(start: int | list[int], seat: int) -> int:
+    return start[seat] if isinstance(start, list) else start
+
+
+def columns(throws: list[dict], names: list[str], start: int | list[int], *,
             leg: int | None = None, open_round: int | None = None) -> list[dict]:
     """One column per player: {"name", "start", "n", "rows": [[scored, left, bust], …]}.
 
     `throws` are live rows of the game's run family, oldest first. `leg` keeps one leg of a
     legged match (context.leg); `open_round` is the visit still on the board, which is left out
-    until it is pulled. `n` counts every visit of the leg, `rows` holds the last MAX_ROWS.
+    until it is pulled. `start`: one for everybody, or one per player. `n` counts every visit of the leg, `rows` holds the last MAX_ROWS.
     """
     visits: list[dict[int | None, list[dict]]] = [dict() for _ in names]   # keyed by round_idx
     for t in throws:
@@ -66,8 +70,9 @@ def columns(throws: list[dict], names: list[str], start: int, *,
             continue
         visits[seat].setdefault(ri, []).append(t)
     out = []
-    for name, by in zip(names, visits):
-        rows, left, first = [], start, None
+    for i, (name, by) in enumerate(zip(names, visits)):
+        begin = _start_of(start, i)
+        rows, left, first = [], begin, None
         per_dart: list[int] = []                         # each dart's points, a bust's as 0
         at_dbl = hit_dbl = 0
         for darts in by.values():                       # dicts keep the insert (= throw) order
@@ -80,9 +85,10 @@ def columns(throws: list[dict], names: list[str], start: int, *,
             if first is None:
                 first = left
             bust = any((d.get("context") or {}).get("bust") for d in darts)
-            scored = 0 if bust else sum(points(d["score"]) for d in darts)
+            worth = [0 if bust else dart_points(d["score"], d.get("context")) for d in darts]
+            scored = sum(worth)
             left -= scored
-            per_dart.extend(0 if bust else points(d["score"]) for d in darts)
+            per_dart.extend(worth)
             for d in darts:
                 c = d.get("context") or {}
                 if c.get("at_double"):
@@ -92,7 +98,7 @@ def columns(throws: list[dict], names: list[str], start: int, *,
             rows.append([scored, left, 1 if bust else 0, [label(d) for d in darts]])
         n = len(per_dart)
         f9 = per_dart[:9]
-        out.append({"name": name, "start": start if first is None else first,
+        out.append({"name": name, "start": begin if first is None else first,
                     "n": len(rows), "rows": rows[-MAX_ROWS:],
                     "darts": n,
                     "avg": round(sum(per_dart) / n * 3, 1) if n else None,
@@ -101,7 +107,7 @@ def columns(throws: list[dict], names: list[str], start: int, *,
     return out
 
 
-def stamp_prior(cols: list[dict], throws: list[dict], names: list[str], start: int,
+def stamp_prior(cols: list[dict], throws: list[dict], names: list[str], start: int | list[int],
                 leg: int | None) -> None:
     """Earlier legs of a legged match, one summary each, on the column that has one.
 
@@ -128,7 +134,7 @@ def stamp_prior(cols: list[dict], throws: list[dict], names: list[str], start: i
     for n in seen:
         for i, col in enumerate(columns(throws, names, start, leg=n)):
             rows = col.get("rows") or []
-            left = int(rows[-1][1]) if rows else int(col.get("start") or start)
+            left = int(rows[-1][1]) if rows else int(col.get("start") or _start_of(start, i))
             # `won`: this player checked the leg out. A leg they did not is LOST (a leg only
             # ends on a checkout) with `left` to go — its darts were thrown, never a finish.
             # `avg` is the leg's Ø.
@@ -143,8 +149,12 @@ def stamp_prior(cols: list[dict], throws: list[dict], names: list[str], start: i
 def out_rule(game) -> str:
     """The x01 out rule, "double" or "straight": it says which numbers have a checkout, and there
     the board strikes the last score so the number left stands alone."""
-    sub = (getattr(game, "games", None) or [game])[0]
-    return "double" if getattr(sub, "double_out", True) else "straight"
+    return _outs(game)[0]
+
+
+def _outs(game) -> list[str]:
+    return ["double" if getattr(sub, "double_out", True) else "straight"
+            for sub in (getattr(game, "games", None) or [game])]
 
 
 def label(t: dict) -> str:
@@ -266,11 +276,15 @@ def view(game, stats, run_id: str | None, round_idx: int) -> dict | None:
                 if c.get("leg") is not None]
         # a finished match keeps its last leg on the board; a running one shows the leg in play
         leg = (max(legs) if legs else 1) if over else sum(game.legs) + 1
-    start = int(getattr(subs[0], "start", 501))
+    start = [int(getattr(sub, "start", 501)) for sub in subs]
     who = names[:len(subs)]
     cols = columns(throws, who, start, leg=leg, open_round=None if over else round_idx)
     if legged:
         stamp_prior(cols, throws, who, start, leg)
+    outs = _outs(game)
+    if len(set(outs)) > 1:                 # each player their own out rule: their column says it
+        for col, out in zip(cols, outs):
+            col["out"] = out
     return {"leg": leg, "cols": cols, "out": out_rule(game)}
 
 

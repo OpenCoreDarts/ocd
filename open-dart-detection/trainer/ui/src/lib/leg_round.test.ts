@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { legRound, seatRound } from './leg_round.ts'
+import { legRound, seatRound, doubleInLine } from './leg_round.ts'
 
 test('a round is one visit each: the slower counter names it', () => {
   assert.equal(legRound([0, 0]), 1)
@@ -72,4 +72,11 @@ test('the whole match goes in brackets after this leg, only once there is one', 
   assert.equal(matchPart(60), ' (60.0)')
   assert.equal(matchPart(null), '')
   assert.equal(matchPart(undefined), '')
+})
+
+test('a card says Double in until that player has hit one, and never once the game is over', () => {
+  assert.equal(doubleInLine(true), 'Double in')
+  assert.equal(doubleInLine(false), '')
+  assert.equal(doubleInLine(undefined), '')
+  assert.equal(doubleInLine(true, true), '')
 })

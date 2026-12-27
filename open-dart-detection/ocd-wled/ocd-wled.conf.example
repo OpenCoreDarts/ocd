@@ -4,6 +4,8 @@
 #WLED_URL=http://localhost
 #BRIGHTNESS=128
 #IDLE_COLOR=255,140,0
+# Minutes without a game until the strip goes dark. 0 = it stays lit.
+#IDLE_OFF_MIN=10
 # Zone layout for REAL WLED devices only (ocd-wled-shim advertises its own via /json/cfg
 # and wins). All three must be set to take effect; unset = whole-strip single zone.
 #SEGMENTS=2

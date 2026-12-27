@@ -89,6 +89,7 @@ the contract stays `v1`.
 | `dart_landed` | instantly at detection — **ephemeral**, see below | `score`, `sector`, `ring` (preview), `outcome` (preview), `confidence`, `held_idx`, `throw_in_visit`, pre-apply facts when the game has them; batch holds also `target`, `target_ring` and the landing verdict |
 | `throw` | dart committed (final truth) | `score`, `sector`, `ring`, `x_mm`, `y_mm`, `target`, `target_ring`, `outcome`, `bounce`, `throw_in_visit`, `source`, the same pre-apply facts |
 | `bust` `game_over` `leg_complete` `round_complete` `target_change` `halved` `decider` `gotcha` `life_lost` `bar_set` `half_complete` `phase_change` `step_back` | forwarded game events, **after** the `throw` that caused them | the game's own payload (+ identity defaults) — see the table below |
+| `place_decided` | somebody has won or taken a place while the others play on (Party 501 with "Play for 2nd and 3rd place") | `place` (1-based), `players[]` (more than one when they share it) |
 | `turn` | the oche changes hands — **before** the next dart (added 0.9.19) | identity: `player`, `player_color`; online only `remote` (bool, 0.9.153): the coming throw is on the OTHER board — this board waits |
 | `takeout` | board cleared | `reason` |
 | `visit_edited` | a batch-review edit stood (correct, remove, bounce, add, missed, clear) | `action`, `idx`, `held[]` (the whole card), visit verdict — see below |
@@ -104,7 +105,14 @@ the contract stays `v1`.
 | `motion_start` | the motion FSM enters its moving phase (dart leaving the hand / any board activity) | `peak` |
 | `impact` | the FSM emits a settled event — the dart has physically landed, **before** the decision path runs | `peak`, `settled_s` (how long the settle took) |
 | `visit_full` | the visit's last dart is on the card — waiting for the pull | `n` (+ identity defaults) |
-| `call` | the trainer chose one phrase to speak; tablet and Pi play this and do not choose their own | `cid` (increasing int), `clips` (pack stems, in order; a player's name from a Soundpack v2 voice is `players/<stem>` — its clip lives in the voice's `players/` folder, `GET /caller/clips/players/<stem>`), `sinks` (`tablet` / `pi`), `volume` (0..1), `reason`, `player`, `visit`, `replaces` (an earlier `cid`, or null), `run_id` |
+| `board_wake` | the board is about to photograph itself (added in 26.12.13): just before a new game's first picture, when a game goes on, when an online match takes the board, and for a calibration. At most one every 30 s | `for`: why, e.g. `"game_new"`, `"game_resume"`, `"online_seat"`, `"calibrating"`. No identity fields |
+| `call` | the trainer chose one phrase to speak; tablet and Pi play this and do not choose their own | `cid` (increasing int), `clips` (pack stems, in order; a player's name from a Soundpack v2 voice is `players/<stem>` — its clip lives in the voice's `players/` folder, `GET /caller/clips/players/<stem>`; a player's own recording is `callouts/<clip>`, `GET /caller/callouts/<clip>`), `sinks` (`tablet` / `pi`), `volume` (0..1), `reason`, `player`, `visit`, `replaces` (an earlier `cid`, or null), `run_id` |
+
+`board_wake` is for lights that go dark between games: turn them back on when it arrives. The
+board compares its next picture with the empty board of the last game, and it looks again about
+a second later when the first look was still dark. A light may only go dark by itself if
+`GET /status` says `"board_wake": true` and no game is open; an older board does not announce
+its pictures.
 
 `visit_full` is **not** always the third dart: a bull-off round is two darts and one
 pull (a bull-off round), so `n` is the visit's own cap. Consumers must read `n`
@@ -230,7 +238,7 @@ null — the checkout is its own moment and takes precedence, including when the
 add to 180. A count-up game ending is not a checkout: its last visit can still be a 180.
 
 The total is the face value of the darts (T20 is 60). That is meaningful in x01
-(including `x01_*` and `match501`), count-up, high score 3, Gotcha, Beat the Score,
+(including `x01_*`, `match501` and `party501`), count-up, high score 3, Gotcha, Beat the Score,
 checkout and finishing 50. It is not meaningful where the visit is marks, hits on a
 target, or lives, and those modes send null so a listener does not turn three T20s
 into a 180: cricket, scram, tic-tac-toe, around the clock, around the world, shanghai,
@@ -247,7 +255,8 @@ game's own, then the identity defaults; a payload's own `player` wins.
 | type | modes | payload |
 |---|---|---|
 | `bust` | x01 family, checkout, Gotcha | `score` (as restored); some modes add `player`, `from`, `dart`, `darts`, `made`, `checkout` |
-| `round_complete` `leg_complete` `game_over` | most modes | the game's own (scores, winner, made) |
+| `round_complete` `leg_complete` | most modes | the game's own (scores, winner, made) |
+| `game_over` | every mode | the game's own, plus `winner` when several players played one, and `winners[]` when players share the win |
 | `target_change` | target games | `target` |
 | `halved` | Bermuda | `from`, `to`, `target` |
 | `decider` | legged matches | `legs[]` — the next leg decides the match |
@@ -257,6 +266,16 @@ game's own, then the identity defaults; a payload's own `player` wins.
 | `half_complete` | Scram | `half`, `scores[]`, `blocker` |
 | `phase_change` | JDC challenge | `phase` (1-based) |
 | `step_back` | Around the Clock (step-back rule) | `target`, `step_backs` |
+
+A finished game publishes `game_over` once, always before the `takeout`. In a catch-up round it can
+end without a finishing dart: the last player misses, pulls early or is skipped. The event is the
+same then and names the winner, who is not the `player` that threw last. Older trainers published
+nothing in that case.
+
+In Party 501 the setup can let the others play on for 2nd and 3rd place. Then `place_decided` tells
+the win and each place that somebody finishes for, right after the `throw`, the pull or the skip that
+decided it. `game_over` still comes once, at the end of the game, and names the winner again. Places
+nobody finished for go by the points left; they get no `place_decided`.
 
 Older trainers kept the last six internal.
 

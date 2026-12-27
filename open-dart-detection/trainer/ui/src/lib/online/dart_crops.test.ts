@@ -521,6 +521,70 @@ test('their NEXT visit\'s pictures, then a late envelope of MY earlier visit: he
   assert.deepEqual(s.tiles(), [{ score: 'S1', url: 'v2a' }, { score: 'S1', url: 'v2b' }])
 })
 
+test('their next visit\'s pictures, then an envelope that still shows their last visit: all kept', () => {
+  // A slow page never saw my turn in between. The score list it reads next is still the one of
+  // their last visit, and the list after that is shorter: another visit, not a renumbered one.
+  const { s, revoked } = strip()
+  s.onOnline({ ...opp(D('S1'), D('S1'), D('S1')), last_seq: 11 })
+  s.onCrop(meta(2, { visit: 'm1:1', seat: OPP }), 'old2')
+  s.onCrop(meta(0, { visit: 'm1:2', seat: OPP }), 'new0')
+  s.onCrop(meta(1, { visit: 'm1:2', seat: OPP }), 'new1')
+  s.onOnline({ ...opp(D('S1'), D('S1'), D('S1')), last_seq: 11 })
+  assert.deepEqual(s.tiles(), [{ score: null, url: 'new0' }, { score: null, url: 'new1' }],
+    'the last visit\'s scores came back over the new pictures')
+  s.onOnline({ ...opp(D('S1'), D('S1')), last_seq: 18 })
+  assert.deepEqual(s.tiles(), [{ score: 'S1', url: 'new0' }, { score: 'S1', url: 'new1' }])
+  assert.equal(s.onCrop(meta(2, { visit: 'm1:2', seat: OPP }), 'new2'), true)
+  assert.ok(!revoked.some((u) => u.startsWith('new')))
+})
+
+test('...also when the page had only seen the first dart of their last visit', () => {
+  const { s, revoked } = strip()
+  s.onOnline({ ...opp(D('S1')), last_seq: 9 })
+  s.onCrop(meta(0, { visit: 'm1:1', seat: OPP }), 'old0')
+  s.onCrop(meta(0, { visit: 'm1:2', seat: OPP }), 'new0')
+  s.onCrop(meta(1, { visit: 'm1:2', seat: OPP }), 'new1')
+  s.onOnline({ ...opp(D('S1'), D('S1'), D('S1')), last_seq: 11 })
+  s.onOnline({ ...opp(D('S1'), D('S1')), last_seq: 18 })
+  assert.deepEqual(s.tiles(), [{ score: 'S1', url: 'new0' }, { score: 'S1', url: 'new1' }])
+  assert.equal(s.onCrop(meta(2, { visit: 'm1:2', seat: OPP }), 'new2'), true)
+  assert.ok(!revoked.some((u) => u.startsWith('new')))
+})
+
+test('...and when the new visit\'s scores come before its first picture', () => {
+  const { s } = strip()
+  s.onOnline({ ...opp(D('S1'), D('S1'), D('S1')), last_seq: 11 })
+  s.onCrop(meta(2, { visit: 'm1:1', seat: OPP }), 'old2')
+  s.onOnline({ ...opp(D('T20')), last_seq: 17 })
+  assert.equal(s.onCrop(meta(0, { visit: 'm1:2', seat: OPP }), 'new0'), true, 'refused for their last visit')
+  assert.deepEqual(s.tiles(), [{ score: 'T20', url: 'new0' }])
+})
+
+test('a dart taken out of their LAST visit does not cost the next one its pictures', () => {
+  const { s } = strip()
+  s.onOnline({ ...opp(D('S1')), last_seq: 9 })
+  s.onCrop(meta(0, { visit: 'm1:1', seat: OPP }), 'old0')
+  s.onCrop(meta(0, { visit: 'm1:2', seat: OPP }), 'new0')
+  s.onOnline({ ...opp(D('S1'), D('T5'), D('T7')), last_seq: 11 })
+  s.onOnline({ ...opp(D('T5'), D('T7')), last_seq: 12 })
+  s.onOnline({ ...opp(D('S1')), last_seq: 18 })
+  assert.equal(s.onCrop(meta(1, { visit: 'm1:2', seat: OPP }), 'new1'), true)
+  s.onOnline({ ...opp(D('S1'), D('S1')), last_seq: 19 })
+  assert.equal(s.tiles()?.[1]?.url, 'new1')
+})
+
+test('a dart taken out of their running visit still drops its pictures, right after a visit change too', () => {
+  const { s } = strip()
+  s.onOnline({ ...opp(D('S1'), D('S1'), D('S1')), last_seq: 11 })
+  s.onCrop(meta(2, { visit: 'm1:1', seat: OPP }), 'old2')
+  s.onCrop(meta(0, { visit: 'm1:2', seat: OPP }), 'new0')
+  s.onCrop(meta(1, { visit: 'm1:2', seat: OPP }), 'new1')
+  s.onOnline({ ...opp(D('T20', 1), D('T19', 2)), last_seq: 18 })
+  s.onOnline({ ...opp(D('T19', 2)), last_seq: 19 })                  // the first dart was no dart
+  assert.deepEqual(s.tiles(), [{ score: 'T19', url: null }])
+  assert.equal(s.onCrop(meta(1, { visit: 'm1:2', seat: OPP }), 'late'), false)
+})
+
 test('the last dart was at a double: a checkout, a miss on the finish, a bust — not a scoring visit', async () => {
   const { lastDartAtDouble } = await import('./dart_crops.ts')
   assert.equal(lastDartAtDouble(0, ['S20', 'S4', 'D8']), true)          // 32 → 16 → D8 out

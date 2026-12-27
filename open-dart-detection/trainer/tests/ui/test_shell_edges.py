@@ -157,6 +157,17 @@ def _open_play_options(ui):
     return "#play-opts-pane"
 
 
+def _open_callouts(ui):
+    from trainer.tests.conftest import LIVE_APPS
+    LIVE_APPS[ui.evaluate("location.origin")].state.ctx.recorder.port = 0      # no door for a picture
+    _ensure_players(ui, ["edgeann", "edgebob"])
+    ui.evaluate("() => localStorage.setItem('ocd-view', 'play')")
+    ui.reload(wait_until="domcontentloaded")
+    ui.click("#play-callouts")
+    expect(ui.locator("#callouts-list li")).to_have_count(2)
+    return "#callouts-pane"
+
+
 def _open_abandon(ui):
     """Its words do not depend on the game, so it is shown the way lib/screen shows it."""
     ui.evaluate("() => { const r = document.getElementById('abandon-pane'); r.classList.remove('hidden'); r.classList.add('flex') }")
@@ -199,7 +210,7 @@ SCREENS = {
     "how-to-train": _open_guide, "rules": _open_rules, "players": _open_players,
     "feedback": _open_feedback, "feedback-offline": _open_feedback_offline, "setup-501": _open_setup_501, "setup-one-card": _open_setup_one_card,
     "play-options": _open_play_options, "abandon": _open_abandon, "calibration": _open_calibration,
-    "orientation": _open_orientation, "cameras": _open_cameras, "result": _open_result,
+    "orientation": _open_orientation, "cameras": _open_cameras, "result": _open_result, "callouts": _open_callouts,
 }
 if identity.AVAILABLE:
     SCREENS["player-id"] = _open_player_id_screen

@@ -8,7 +8,7 @@
  * Keep mapping defensive — GameState is open-ended by contract.
 */
 
-import { first9 as first9FromHistory, legAvgs as legAvgsFromHistory } from "./match_stats.js";
+import { first9 as first9FromHistory, legAvgs as legAvgsFromHistory, markUnopened, visitPoints } from "./match_stats.js";
 import { asSeat, toVisitDart } from "./types.js";
 import type { LegHistory, MatchView, Seat, VisitDart } from "./types.js";
 
@@ -35,6 +35,8 @@ export type TrainerGameViewLike = {
   awaiting_pull?: boolean;
   waiting_turn?: boolean;
   preview_busted?: boolean;
+  /** Double-In: how many held darts came before the opening double.*/
+  preview_unopened?: number;
   preview_over?: boolean;
   /** Checkout labels for remaining darts this visit (GameView.plan).*/
   plan?: string[];
@@ -157,6 +159,8 @@ export function matchViewFromTrainer(
     (v.is_over ? "done" : "live");
 
   const open = heldToVisit(v.held);
+  // The board says how many of its held darts came before the opening double.
+  open.slice(0, v.preview_unopened || 0).forEach((d) => { d.unopened = true; });
   const openVisit: VisitDart[][] = perSeat(() => [] as VisitDart[]);
   // Held darts belong to whoever THREW them, which is display_current while
   // their darts still stand — not the seat whose turn it now is.
@@ -177,6 +181,15 @@ export function matchViewFromTrainer(
         y: typeof d.y === "number" ? d.y : null,
       }),
     );
+    // The score already includes these darts: still closed, or opened by one of them when
+    // everything the player has scored came from its double on.
+    const needs = Array.isArray(st.needs_double_in) ? st.needs_double_in[seat] : null;
+    if (typeof needs === "boolean") {
+      const marked = openVisit[seat].map((d) => ({ ...d }));
+      markUnopened(marked);
+      const scored = num(st.start) !== null && remaining[seat] != null ? num(st.start)! - remaining[seat]! : null;
+      if (needs || scored === visitPoints(marked)) openVisit[seat] = marked;
+    }
   }
 
   const history: LegHistory[] = Array.isArray(v.legsHistory) ? v.legsHistory : [];

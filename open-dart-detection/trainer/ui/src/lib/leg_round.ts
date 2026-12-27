@@ -62,6 +62,12 @@ export function first9Label(v: unknown): string {
   return typeof v === 'number' && isFinite(v) && v >= 0 ? 'F9 ' + v.toFixed(1) : ''
 }
 
+/** On the card of a player whose scoring has not opened yet (Double-In): it stands where the average
+ *  goes, which would only say 0. '' for everyone else.*/
+export function doubleInLine(waits: unknown, over?: boolean): string {
+  return waits === true && !over ? 'Double in' : ''
+}
+
 /** The whole match after this leg's number, in brackets (both the leg and the match stay visible). '' while there is none (leg 1: the match is this leg).*/
 export function matchPart(v: unknown): string {
   return typeof v === 'number' && isFinite(v) && v >= 0 ? ' (' + v.toFixed(1) + ')' : ''

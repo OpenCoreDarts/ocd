@@ -253,3 +253,25 @@ def test_the_action_screens_use_the_page_shell(ui):
                 .map(e => e.className)""", pane)
             assert not out, (pane, size, out)
             _hide(ui, pane)
+
+
+def test_plays_options_open_settings_and_close_back_to_them(ui):
+    """The cogwheel stands beside the cross; Settings closes back to the options, by its cross and by Escape."""
+    _start(ui)
+    for name in ("Ann", "Bob"):
+        ui.request.post(ui.url.split("#")[0].rstrip("/") + "/roster", data={"player": name})
+    ui.evaluate("""() => { localStorage.setItem('dt_play_lineup', '["Ann", "Bob"]')
+                           localStorage.setItem('ocd-view', 'play') }""")
+    ui.reload(wait_until="domcontentloaded")
+    ui.click("button.play-shelf-tile[data-mode='cricket']")
+    expect(ui.locator("#play-opts-pane")).to_be_visible()
+    cog = ui.locator("#play-opts-settings")
+    assert cog.inner_text().strip() == "⚙"
+    a, x = cog.bounding_box(), ui.locator("#play-opts-cancel").bounding_box()
+    assert a["height"] >= 46 and a["y"] == x["y"] and a["x"] + a["width"] <= x["x"]
+    for leave in (lambda: ui.click("#settings-close"), lambda: ui.keyboard.press("Escape")):
+        cog.click()
+        expect(ui.locator("#settings-pane")).to_be_visible()
+        leave()
+        expect(ui.locator("#settings-pane")).to_be_hidden()
+        expect(ui.locator("#play-opts-pane")).to_be_visible()

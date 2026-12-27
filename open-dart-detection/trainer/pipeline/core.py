@@ -202,6 +202,7 @@ class Pipeline:
         # monitor when it says so, and wakes it before anything captures.
         self.standby = CameraStandby(params.CAMERA_STANDBY_MIN, params.CAMERA_LEASE_S)
         self._cal_busy = 0
+        self._board_wake_at: float | None = None     # the last `board_wake`, on the standby's clock
         if ctx.monitor is not None:
             try:
                 ctx.monitor.on_wake_done = self._on_wake_done
@@ -660,6 +661,7 @@ class Pipeline:
         """Wake sleeping (or failed) cameras before a capture; returns the camera state. Never call
         it under scoring_lock with wait=True — a wake takes seconds."""
         self.standby.touch(trigger)
+        self._announce_wake(trigger)
         m = self.ctx.monitor
         if m is None:
             return "on"
@@ -669,6 +671,17 @@ class Pipeline:
         if wait and self.camera_state() == "waking":
             m.wait_ready()
         return self.camera_state()
+
+    def _announce_wake(self, trigger: str) -> None:
+        """Say that the board is about to photograph itself (docs/EVENTS_API.md, `board_wake`), so
+        that lights which went dark are back on in that picture."""
+        now, last = self.standby.clock(), self._board_wake_at
+        if last is not None and 0 <= now - last < params.BOARD_WAKE_REPEAT_S:
+            return
+        self._board_wake_at = now
+        bus = getattr(self.ctx, "events", None)
+        if bus is not None:
+            bus.publish("board_wake", {"for": trigger})
 
     def view_lease(self, name: str) -> None:
         """A view of live frames was asked for: keep awake cameras awake. Never wakes them — a
@@ -1041,6 +1054,11 @@ class Pipeline:
             sign_run.clear_quiet(st)
             self._seal_ending_card()
             self.flush_visit()
+            # Somebody has won and the others were playing for places: that result counts, so the
+            # game ends here with it and is not abandoned.
+            settle = getattr(st.game, "settle", None)
+            if not explicit_ids and not st.finished and callable(settle) and settle():
+                visit.end_without_a_dart(self)
         if not ids and st.run_id:
             base = st.run_id
             if st.game is not None and getattr(st.game, "per_player_stats", False):

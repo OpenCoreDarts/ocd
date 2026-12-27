@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 
 from trainer.games.base import Throw
+from trainer.games.multiplayer import MultiPlayer
 from trainer.games.registry import make_game
 from trainer.games.x01 import X01
+from trainer.pipeline.hold import is_success
 
 
 def _host(**kw) -> Any:
@@ -32,11 +34,12 @@ def _throw(score: str) -> Throw:
 def _preview(game, scores, *, run_id="run-1", visit_cap=3, player="ann"):
     """Apply score strings to a deepcopy the way trainer.pipeline.hold.preview does."""
     g = copy.deepcopy(game)
-    bust_idx = None
+    bust_idx, success = None, False
     for i, score in enumerate(scores):
         if g.is_over:
             break
         for ev in g.apply_throw(_throw(score)):
+            success = success or is_success(ev)
             if ev.type == "bust" and bust_idx is None:
                 bust_idx = i
     return {
@@ -44,6 +47,7 @@ def _preview(game, scores, *, run_id="run-1", visit_cap=3, player="ann"):
         "preview_over": bool(g.is_over),
         "preview_busted": bust_idx is not None,
         "preview_bust_idx": bust_idx,
+        "preview_success": success,
         "held": [{"score": score} for score in scores],
         "run_id": run_id,
         "visit_cap": visit_cap,
@@ -762,3 +766,98 @@ def test_the_same_seat_in_a_running_match_still_hears_its_number(tmp_path):
     _start(caller)
     caller.on_turn("ann", False)
     assert len(calls) == 1 and any(c.startswith("you_require") for c in calls[0]["clips"])
+
+
+# --- Party 501 -------------------------------------------------------------------------------
+FIVE = ["ann", "owen", "cat", "nia", "zoe"]
+
+
+def _party(tmp_path, **left):
+    game: Any = make_game("party501", {"players": FIVE})
+    for name, score in left.items():
+        game.games[FIVE.index(name)].score = score
+    caller, calls, _ = _caller(tmp_path, game=lambda: game)
+    _start(caller, "party501")
+    return game, caller, calls
+
+
+def test_party_501_calls_every_players_visit_total(tmp_path):
+    game, caller, calls = _party(tmp_path)
+    for scores, total in ((["T20", "T20", "T20"], "180"), (["S20", "S5", "S1"], "26")):
+        player = game.current_player
+        pv = _preview(game, scores, player=player)
+        caller.on_visit(pv, _scores(pv))
+        assert (calls[-1]["clips"], calls[-1]["reason"], calls[-1]["player"]) == ([total], "total", player)
+        for score in scores:
+            game.apply_throw(_throw(score))
+        game.new_visit()
+        caller.open_visit(game.current_player, False)
+    assert len(calls) == 2
+
+
+def test_party_501_says_a_bust_and_the_winning_dart(tmp_path):
+    game, caller, calls = _party(tmp_path, ann=40)
+    bust = _preview(game, ["T20"], player="ann")
+    caller.on_visit(bust, _scores(bust))
+    assert calls[-1]["reason"] == "bust" and _variant(calls[-1]["clips"][0], "busted")
+    won = _preview(game, ["D20"], player="ann")
+    caller.on_visit(won, _scores(won))
+    assert calls[-1]["reason"] == "checkout" and _variant(calls[-1]["clips"][0], "gameshot")
+
+
+def _say(caller, game, scores, player):
+    pv = _preview(game, scores, player=player)
+    caller.on_visit(pv, _scores(pv))
+
+
+@pytest.mark.parametrize("mode", ["party501", "x01"])
+def test_a_checkout_is_called_while_the_catch_up_round_goes_on(tmp_path, mode):
+    two = {"players": FIVE[:2], "start": 501, "catch_up": True}
+    game: Any = (make_game(mode, two) if mode == "party501" else MultiPlayer("x01", FIVE[:2], two))
+    game.games[0].score = game.games[1].score = 40
+    caller, calls, _ = _caller(tmp_path, game=lambda: game)
+    _start(caller, mode)
+    _say(caller, game, ["D20"], "ann")
+    assert calls[-1]["reason"] == "checkout" and _variant(calls[-1]["clips"][0], "gameshot")
+    game.apply_throw(_throw("D20"))
+    game.new_visit()
+    caller.open_visit(game.current_player, False)
+    # the last player misses: their score, never "game shot"
+    _say(caller, game, ["S1", "S1", "S1"], "owen")
+    assert (calls[-1]["clips"], calls[-1]["reason"]) == (["3"], "total")
+    _say(caller, game, ["T20"], "owen")
+    assert calls[-1]["reason"] == "bust" and len(calls[-1]["clips"]) == 1
+
+
+def test_party_501_names_the_next_player_and_what_they_need_also_after_a_skip(tmp_path):
+    game, caller, calls = _party(tmp_path, owen=40, cat=32)
+    game.new_visit()
+    caller.open_visit(game.current_player, False)
+    assert calls[-1]["clips"][0] == "owen" and calls[-1]["clips"][-1] == "c_40"
+    game.skip_turn()
+    caller.on_turn(game.current_player, False)
+    assert calls[-1]["clips"][0] == "cat" and calls[-1]["clips"][-1] == "c_32"
+
+
+def test_every_game_of_501_is_called_and_has_its_big_visits():
+    """A new game built on X01 is silent until somebody adds it here: this finds it."""
+    from trainer.caller.caller import _SCORING
+    from trainer.games.registry import modes
+    from trainer.visit_band import visit_points
+
+    def seated(mode):
+        for n in (2, 3, 1):                            # Killer wants three
+            try:
+                return make_game(mode, {"players": FIVE[:n]})
+            except ValueError:
+                pass
+        raise AssertionError("no game of %s" % mode)
+
+    def of_501(mode):
+        game = seated(mode)
+        return any(type(g) is X01 for g in (game, *(getattr(game, "games", None) or ())))
+
+    found = {m for m in modes() if of_501(m)}
+    assert {"x01", "party501"} <= found
+    assert found - _SCORING == set()
+    assert {m for m in found if not visit_points(m)} == set()

@@ -17,7 +17,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TypedDict
 
-from trainer.stats.x01_metrics import checked_out, live
+from trainer.stats.x01_metrics import checked_out, live, seat_config, stats_mode
 from trainer.stats.recap import comparable_variant, norm_player, player_stats_off
 
 X01_MODES = ("x01", "match501")
@@ -48,6 +48,8 @@ class Unit:
     # An online match (the game's summary says so): All X01's By setting table and
     # All Doubles' Context table tell it from a match on this board.
     online: bool = False
+    # Played as Party 501: its legs are x01 legs, but not solo ones.
+    party: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,8 +89,12 @@ def mode_key(mode: str, variant: str | None) -> str:
 
 
 def _units_from_game(game: dict, throws: list, player: str) -> list[Unit]:
-    mode = game.get("mode") or "unknown"
-    cfg = game.get("config") or {}
+    played = game.get("mode") or "unknown"
+    mode = stats_mode(played)
+    party = mode != played
+    cfg = seat_config(game)
+    if cfg is None:
+        return []                      # rules per player, and no telling which were theirs
     # Mixed match501 keeps one tracked row; skip seats marked stats_off so they
     # do not pollute player averages / All X01 / All Doubles.
     if player_stats_off(cfg, player):
@@ -136,7 +142,7 @@ def _units_from_game(game: dict, throws: list, player: str) -> list[Unit]:
         out.append(Unit(key=key, mode=mode,
                         variant=variant, throws=lts,
                         ended_ts=max(t.get("captured_ts") or 0.0 for t in lts),
-                        complete=done, online=online))
+                        complete=done, online=online, party=party))
     return out
 
 
@@ -182,7 +188,7 @@ def by_game(units: list[Unit]) -> list[Unit]:
             at[run] = len(out)
             out.append(Unit(key=run, mode=u.mode, variant=u.variant, throws=list(u.throws),
                             ended_ts=u.ended_ts, complete=u.complete, metric=u.metric,
-                            online=u.online))
+                            online=u.online, party=u.party))
             continue
         i = at[run]
         g = out[i]

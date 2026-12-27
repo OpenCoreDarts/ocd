@@ -23,7 +23,7 @@ export const MODE_DESC: Record<string, string> = {
   bermuda: "hit the target or LOSE HALF your score",
   cricket: "close 20–15 + bull (or Random / Hidden) · score, no-score, or cut-throat",
   cricket_noscore: "close 20–15 + bull · first to close wins",
-  party501: "501 free-for-all · no player limit · optional Skip player",
+  party501: "301 or 501 free-for-all · no player limit · own rules per player",
   gotcha: "count up · exact finish · land on their score to reset them",
   killer: "hit your double to arm · knock out rivals' lives · last standing",
   tictactoe: "3×3 board numbers · S/D/T marks · first 3-in-a-row",
@@ -153,6 +153,34 @@ export function gamesLabel(n: number): string {
   return n + (Number(n) === 1 ? ' game' : ' games');
 }
 
+/** Who won a finished game: "Ann wins", or "Ann and Cat share the win" when players needed the
+ *  same number of darts. '' when nobody is named (a solo game, a draw).*/
+export function winText(s: Record<string, any> | null | undefined): string {
+  const all: string[] = s && Array.isArray(s.winners) ? s.winners.map(String) : [];
+  if (all.length > 1) return namesText(all) + ' share the win';
+  return s && s.winner ? s.winner + ' wins' : '';
+}
+
+function namesText(all: string[]): string {
+  return all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : (all[0] || '');
+}
+
+function ordinal(n: number): string {
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return n + ((!teen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th');
+}
+
+/** "1st place", "2nd place", "4th place".*/
+export function placeLabel(n: number): string {
+  return ordinal(n) + ' place';
+}
+
+/** The figure behind a name in a ranking: what the finisher needed, or the points a 301/501
+ *  player had left.*/
+export function rankFigure(r: { metric?: unknown; left?: unknown }): string {
+  return typeof r.left === 'number' ? r.left + ' left' : String(r.metric ?? '');
+}
+
 /**
  * The recap card's two heading lines, as plain text. The game is named ONCE, on the line
  * under the title (stood there twice).
@@ -181,7 +209,7 @@ export function recapHeading(mode?: string | null, s?: Record<string, any> | nul
   }
   if (st.multiplayer) {
     const pod = st.standings || [];
-    return { title: '🏆 ' + ((pod[0] || {}).player || '') + ' wins!', sub: played };
+    return { title: '🏆 ' + (winText(st) || ((pod[0] || {}).player || '') + ' wins') + '!', sub: played };
   }
   return { title: 'Game over', sub: played };
 }
@@ -211,11 +239,30 @@ export function matchSettingsLine(
   return line
 }
 
+/** The status line while the others play for the places behind the winner: who has just won or
+ *  taken a place, what is played for now, and in which of its rounds. '' in any other game.
+ *  Short on purpose: the cell has three lines on a narrow tablet.*/
+function placeMsg(s: Record<string, any>): string {
+  const p = s.playing_for as { place: number; round: number; rounds: number; pull?: boolean
+    decided?: { place: number; players: string[] }[] } | undefined
+  if (!p) return ''
+  const now = placeLabel(p.place)
+  if (p.round > 1) return `Playing for ${now}, round ${p.round} of ${p.rounds}`
+  const news = (p.decided || []).map((d) => d.place === 1
+    ? winText({ winner: d.players[0], winners: d.players })
+    : namesText(d.players) + (d.players.length > 1 ? ' are ' : ' is ') + ordinal(d.place)).join(', ')
+  if (p.round === 1) return `${news} — now for ${now}, round 1 of ${p.rounds}`
+  return p.pull ? `${news} — pull the darts, then ${now}`
+    : `${news} — ${s.current_player} still throws, then ${now}`
+}
+
 /** Human-readable status line during an active casual catch-up round (when someone has already
- *  checked out and remaining players throw their equalizing visit). Returns '' outside catch-up.*/
+ *  checked out and remaining players throw their equalizing visit), and while places are played
+ *  for. Returns '' outside both.*/
 export function catchUpMsg(s: Record<string, any> | null | undefined): string {
-  if (!s || s.is_over || !s.catch_up_by) return ''
-  const cu = s.catch_up_by as { player?: string; darts?: number }
+  if (!s || s.is_over) return ''
+  if (!s.catch_up_by) return placeMsg(s)
+  const cu = s.catch_up_by as { player?: string; darts?: number; chance?: boolean }
   const who = String(cu.player || '')
   const fin = typeof cu.darts === 'number' ? cu.darts : null
   const cur = String(s.current_player || '')
@@ -226,13 +273,21 @@ export function catchUpMsg(s: Record<string, any> | null | undefined): string {
       : `${who} checked out — pull darts for catch-up round`
   }
   const idx = typeof s.current === 'number' ? s.current : -1
-  const curDarts = (Array.isArray(s.darts) && idx >= 0 && typeof s.darts[idx] === 'number')
-    ? Number(s.darts[idx]) : null
-  if (s.game === 'x01' && fin != null && curDarts != null) {
+  // `counted`: a turn that was skipped, bust or pulled early counts as three darts
+  const darts = Array.isArray(s.counted) ? s.counted : s.darts
+  const curDarts = (Array.isArray(darts) && idx >= 0 && typeof darts[idx] === 'number')
+    ? Number(darts[idx]) : null
+  if ((s.game === 'x01' || s.game === 'party501') && fin != null && curDarts != null) {
     const toTie = fin - curDarts
-    const toBeat = toTie - 1
-    if (toBeat >= 2) return `${who} finished (${fin}) — ${cur} can win in ≤${toBeat} or tie in ${toTie}`
-    if (toBeat === 1) return `${who} finished (${fin}) — ${cur} can win in 1 or tie in 2`
+    const toBeat = Math.min(toTie - 1, 3)      // one visit is left, whatever the count allows
+    // nothing to gain on this finish any more, or nothing left to finish with: only say who throws
+    if (s.game === 'party501' && (toTie < 1 || cu.chance === false)) {
+      return `${who} finished (${fin}) — ${cur} still throws this round`
+    }
+    const win = s.playing_for ? 'be ' + ordinal(s.playing_for.place) : 'win'
+    if (toTie > 3) return `${who} finished (${fin}) — ${cur} can ${win} in ≤${toBeat}`
+    if (toBeat >= 2) return `${who} finished (${fin}) — ${cur} can ${win} in ≤${toBeat} or tie in ${toTie}`
+    if (toBeat === 1) return `${who} finished (${fin}) — ${cur} can ${win} in 1 or tie in 2`
     if (toTie === 1) return `${who} finished (${fin}) — ${cur} can tie in 1 dart`
     return `Catch-up round · ${who} won (${fin} darts) — ${cur} plays out final visit`
   }

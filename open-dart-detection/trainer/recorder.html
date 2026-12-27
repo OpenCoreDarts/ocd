@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Callout</title>
+<style nonce="NONCE">
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d1117; color: #eeeeee;
+    font: 1.125rem/1.45 "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 30rem; margin: 0 auto; padding: 12vh 24px 24px; display: grid; gap: 18px; }
+  h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; color: #ffffff; overflow-wrap: anywhere; }
+  p, ol { margin: 0; }
+  ol { padding-left: 1.4em; display: grid; gap: 8px; }
+  #big { font-size: 6rem; line-height: 1; font-weight: 700; color: #fb923c; font-variant-numeric: tabular-nums; }
+  #big.words { font-size: 2.5rem; }
+  #bar { height: 12px; border-radius: 6px; background: #1f2733; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #f97316; }
+  button { min-height: 56px; border: 0; border-radius: 6px; padding: 0 20px; font: inherit; font-weight: 700;
+    color: #eeeeee; background: #2a3443; }
+  button.main { color: #0c0f14; background: #f97316; }
+  button:focus-visible { outline: 3px solid #fb923c; outline-offset: 2px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Callout</h1>
+  <div id="big" class="hidden" aria-live="assertive"></div>
+  <div id="bar" class="hidden"><div id="fill"></div></div>
+  <p id="say">Allow the microphone, then speak after 3, 2, 1.</p>
+  <ol id="steps" class="hidden">
+    <li data-where="browser">Tap the sign at the left of the address, at the top of this window.</li>
+    <li data-where="browser">Allow the microphone.</li>
+    <li data-where="browser">Tap Try again.</li>
+    <li data-where="app">Open the tablet’s settings, then Apps, OCD Board, Permissions.</li>
+    <li data-where="app">Allow the microphone.</li>
+    <li data-where="app">Come back and tap Record again.</li>
+  </ol>
+  <button id="stop" type="button" class="main hidden">Stop</button>
+  <button id="again" type="button" class="main hidden">Try again</button>
+  <button id="cancel" type="button">Cancel</button>
+</main>
+<script nonce="NONCE">
+'use strict'
+const MAX_MS = 3000
+// The board's page put this key into the address; the board takes a sound only with it.
+const KEY = new URLSearchParams(location.search).get('k') || ''
+const APP = /OCDBoard\//.test(navigator.userAgent)      // the board's app shows this page itself, without an address
+const el = id => document.getElementById(id)
+const show = (id, on) => el(id).classList.toggle('hidden', !on)
+const wait = ms => new Promise(done => setTimeout(done, ms))
+let who = ''
+try { who = decodeURIComponent(location.hash.slice(1)).slice(0, 40) } catch { /* a name is a nicety */ }
+document.querySelectorAll('[data-where]').forEach(li => li.classList.toggle('hidden', (li.dataset.where === 'app') !== APP))
+if (who) el('title').textContent = 'Callout for ' + who
+
+function say(text) { el('say').textContent = text }
+
+function big(text) {
+  show('big', text !== '')
+  el('big').textContent = text
+  el('big').classList.toggle('words', text.length > 1)
+}
+
+function failed(text, steps) {
+  big(''); show('bar', false); show('stop', false)
+  say(text); show('steps', !!steps); show('again', true)
+}
+
+function mime() {
+  for (const t of ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4']) {
+    if (MediaRecorder.isTypeSupported(t)) return t
+  }
+  return ''
+}
+
+async function record() {
+  show('again', false); show('steps', false)
+  if (!KEY || !who) {
+    say('Open this window from the board’s own page: Play, then Callouts.')
+    return
+  }
+  if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+    say('This browser cannot record. Try another browser on this tablet.')
+    return
+  }
+  say('Allow the microphone, then speak after 3, 2, 1.')
+  let mic
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: true } })
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') failed('No microphone was found on this tablet.', false)
+    else if (e && e.name === 'NotReadableError') failed('Another app is using the microphone. Close it and try again.', false)
+    else failed('The microphone is not allowed.', true)
+    return
+  }
+  const type = mime()
+  const rec = new MediaRecorder(mic, type ? { mimeType: type } : {})
+  const parts = []
+  rec.ondataavailable = e => { if (e.data.size) parts.push(e.data) }
+  const ended = new Promise(done => { rec.onstop = done })
+  say('Get ready.')
+  for (const n of ['3', '2', '1']) { big(n); await wait(700) }
+  big('Speak now'); say('Up to 3 seconds.'); show('bar', true); show('stop', true)
+  let stop
+  const early = new Promise(done => { stop = done })
+  el('stop').onclick = stop
+  rec.start()
+  const t0 = performance.now()
+  const tick = setInterval(() => { el('fill').style.width = Math.min(100, (performance.now() - t0) / MAX_MS * 100) + '%' }, 50)
+  await Promise.race([wait(MAX_MS), early])
+  clearInterval(tick)
+  rec.stop()
+  await ended
+  mic.getTracks().forEach(t => t.stop())
+  show('bar', false); show('stop', false)
+  let took = null
+  try {
+    took = await fetch('/?' + new URLSearchParams({ k: KEY, who }), { method: 'POST', body: new Blob(parts) })
+  } catch { /* the board is away or its door is shut: said below */ }
+  if (!took || !took.ok) {
+    failed('The board did not take the recording. Go back to its page and tap Record again.', false)
+    show('again', false)
+    return
+  }
+  big('Done'); say(APP ? '' : 'Now go back to the board’s page. It saves the recording there.')
+  show('cancel', false)
+  await wait(250)
+  window.close()
+}
+
+el('again').onclick = () => { void record() }
+el('cancel').onclick = () => { window.close(); say('Go back to the board’s page.') }
+void record()
+</script>
+</body>
+</html>

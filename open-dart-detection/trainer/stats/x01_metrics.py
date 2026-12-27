@@ -9,11 +9,59 @@ tests are the proof the move was clean.
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 
-from trainer.games.base import points
+from trainer.games.base import PER_SEAT, dart_points, player_config
+
+# Party games whose players each play an x01 of their own.
+_X01_PARTY = frozenset({"party501"})
+# A seat's own row of a pass-the-board game is `<base>-p<digits>`, at the very end.
+_SEAT = re.compile(r"-p([0-9]+)\Z")
 
 _CRICKET_NUMBERS = {20, 19, 18, 17, 16, 15}
+
+
+def stats_mode(mode: str | None) -> str:
+    """The mode a game counts under in a player's numbers: Party 501 is that player's x01."""
+    return "x01" if mode in _X01_PARTY else (mode or "")
+
+
+def is_x01(mode: str | None) -> bool:
+    """Any game made of x01 legs: solo at any start and out rule (`x01`, `x01_301`, `x01_so` ...),
+    the 501 match and Party 501."""
+    m = stats_mode(mode)
+    return m in ("x01", "match501") or m.startswith("x01_")
+
+
+def is_seat_row(game: dict) -> bool:
+    """One player's own row of a pass-the-board game. Its config names every player at the board,
+    but its darts and its average are that one player's."""
+    return _SEAT.search(str(game.get("run_id") or "")) is not None
+
+
+def seat_config(game: dict) -> dict | None:
+    """A game row's config with the rules its own player had. A game with rules per player stores
+    the whole lists on every seat's row; the seat is the end of the run id, else the player's name.
+    None when neither says it: a guessed rule would file the darts under another game."""
+    raw = game.get("config")
+    cfg = raw if isinstance(raw, dict) else {}
+    lists = [cfg[k] for k in PER_SEAT if isinstance(cfg.get(k), (list, tuple))]
+    if not lists:
+        return cfg
+    seat = None
+    if m := _SEAT.search(str(game.get("run_id") or "")):
+        seat = int(m.group(1))
+    else:
+        me = str(game.get("player") or "").strip().lower()
+        names = [str(p).strip().lower() for p in cfg.get("players") or []]
+        if names.count(me) == 1:
+            seat = names.index(me)
+        elif all(len(v) == 1 for v in lists):
+            seat = 0
+    if seat is None or any(seat >= len(v) for v in lists):
+        return None
+    return player_config(cfg, seat)
 
 
 def dist_mm(px, py, cx, cy) -> float | None:
@@ -29,6 +77,11 @@ def live(throws: list[dict]) -> list[dict]:
     return [t for t in throws if not t.get("voided")]
 
 
+def scored(t: dict) -> int:
+    """What this dart added to the score, its visit not busted."""
+    return dart_points(t["score"], t.get("context"))
+
+
 def busted_visits(live: list[dict]) -> set:
     """round_idx of every visit containing a bust. Visit-level, not dart-level: X01 bust reverts
     the WHOLE visit, but darts thrown before the busting dart were stamped counted=True at commit
@@ -40,7 +93,7 @@ def visit_points(live: list[dict]) -> int:
     """Label points with busted visits zeroed — the locked PDC rule: a busted visit contributes
     its darts and ZERO points. Summing raw labels credits points the game reverted."""
     busted = busted_visits(live)
-    return sum(0 if t.get("round_idx") in busted else points(t["score"]) for t in live)
+    return sum(0 if t.get("round_idx") in busted else scored(t) for t in live)
 
 
 def match_avg(throws: list[dict]) -> float | None:
@@ -58,7 +111,7 @@ def first9(throws: list[dict]) -> float | None:
     if not live_throws:
         return None
     busted = busted_visits(live(throws))          # visit membership judged on the full run
-    total = sum(0 if t.get("round_idx") in busted else points(t["score"]) for t in live_throws)
+    total = sum(0 if t.get("round_idx") in busted else scored(t) for t in live_throws)
     return round(total / len(live_throws) * 3, 1)
 
 
@@ -83,7 +136,7 @@ def leg_averages(throws: list[dict], start: int) -> dict:
         r = t.get("round_idx")
         if r != seen:                              # a new visit: does it start above 170?
             seen, scoring = r, left > 170
-        got = 0 if r in busted else points(t["score"])
+        got = 0 if r in busted else scored(t)
         left -= got
         if scoring:
             pts, n = pts + got, n + 1
@@ -162,7 +215,7 @@ def visit_totals(throws: list[dict]) -> list[int]:
     for t in throws:
         if t.get("round_idx") in busted:
             continue
-        by[t["round_idx"]] += points(t["score"])
+        by[t["round_idx"]] += scored(t)
     return list(by.values())
 
 
@@ -176,7 +229,7 @@ def high_finish(throws: list[dict]) -> int | None:
         ri = t.get("round_idx")
         if ri in busted:
             continue
-        visit = sum(points(x["score"]) for x in throws if x.get("round_idx") == ri)
+        visit = sum(scored(x) for x in throws if x.get("round_idx") == ri)
         best = visit if best is None else max(best, visit)
     return best
 

@@ -67,6 +67,12 @@ export function countedLead(slots: SlotDart[] | null | undefined): number {
   return n
 }
 
+/** How many leading slots scored nothing: `n` darts held here came before the opening double
+ *  (Double-In), so the counted ones in front of them did too.*/
+export function unopenedDarts(slots: SlotDart[], n: number | null | undefined): number {
+  return n ? countedLead(slots) + n : 0
+}
+
 /** Local held darts with this view's counted prefix in front (idempotent).*/
 export function withCountedPrefix(v: SlotView, held: SlotDart[]): SlotDart[] {
   if (countedLead(held)) return held

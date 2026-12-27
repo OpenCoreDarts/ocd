@@ -18,8 +18,8 @@ class ScaffoldTest {
         assertEquals(expectedBase + (if (BuildConfig.DEBUG) ".dev" else ""), BuildConfig.APPLICATION_ID)
         val expectedUpdateUrl = System.getProperty("ocdBoardUpdateBaseUrl")?.trim()?.trimEnd('/') ?: ""
         assertEquals(expectedUpdateUrl, BuildConfig.UPDATE_BASE_URL)
-        assertEquals("0.1.25", BuildConfig.VERSION_NAME)
-        assertEquals(26, BuildConfig.VERSION_CODE)
+        assertEquals("0.1.26", BuildConfig.VERSION_NAME)
+        assertEquals(27, BuildConfig.VERSION_CODE)
     }
 
     // Release shrinking stays on. An unshrunk sideload is what Play Protect rejects.

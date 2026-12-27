@@ -18,6 +18,9 @@ def test_calib_start_opens_cameras_when_already_calibrated(ui):
     """with a live calibration, the start-screen button must
     look first (cameras pane) — not POST /calibrate. Recalibrate lives inside the viewer.
     """
+    # The page shows this bar once it has read the board's first status. The fake below is not a
+    # whole status, so it may only answer after that.
+    expect(ui.locator("#calib-start")).to_be_visible(timeout=10_000)
     # live_server starts empty; inject a calibration id only for /status (the look-first probe).
     def _status(route):
         route.fulfill(

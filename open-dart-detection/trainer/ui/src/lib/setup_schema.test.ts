@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   SETUPS, setupFor, allOpts, OWN_TURN_ORDER, initialValues, shown, playerRows, coerce, parseRoutes, presetValues, presetSeats, openAs,
-  seatOpts, seatAnswers, seatChoices, shownChoices,
+  seatOpts, seatAnswers, seatChoices, shownChoices, recallSeats, rememberSeats,
 } from './setup_schema.ts'
 import type { Ctx, SeatValues } from './setup_schema.ts'
 
@@ -147,7 +147,81 @@ test('Play FFA ceiling is 4; ranked match501 stays at 2; Party 501 has no limit'
   assert.equal(setupFor('party501').players.max, Infinity)
   assert.equal(setupFor('party501').players.min, 2)
   assert.deepEqual(build('party501', ['ann', 'bob', 'cat', 'dan', 'eve']),
-    { mode: 'party501', cfg: { players: ['ann', 'bob', 'cat', 'dan', 'eve'], skip: true } })
+    { mode: 'party501', cfg: { players: ['ann', 'bob', 'cat', 'dan', 'eve'], start: 501, places: false, catch_up: true, skip: true } })
+})
+
+const party = setupFor('party501')
+const pc = (n: number, seats: SeatValues = {}, over = {}): Ctx => ({ n, values: vals('party501', over), seats })
+const partyCfg = (players: string[], c: Ctx) => (party.build('party501', players, c) as any).cfg
+
+test('Party 501: each player has their own 301 or 501, double in and double out', () => {
+  const c = pc(3, { start: [501, 301, 301], double_in: ['off', 'on', 'off'], double_out: ['on', 'on', 'off'] })
+  assert.deepEqual(seatOpts(party, c).map((o) => [o.id, o.kind]),
+    [['start', 'seg'], ['double_in', 'toggle'], ['double_out', 'toggle']])
+  assert.deepEqual(seatOpts(party, c)[0].choices.map((ch) => ch.v), [301, 501])
+  assert.deepEqual(shown(allOpts(party), c).map((o) => o.id), ['catch_up', 'places', 'handicap', 'skip'])
+  assert.deepEqual(partyCfg(['ann', 'bob', 'cat'], c), {
+    players: ['ann', 'bob', 'cat'], start: [501, 301, 301], double_in: [false, true, false],
+    double_out: [true, true, false], places: false, catch_up: true, skip: true })
+})
+
+test('Party 501: what everybody plays the same is one value, and nobody has to choose anything', () => {
+  assert.deepEqual(partyCfg(['ann', 'bob'], pc(2)), { players: ['ann', 'bob'], start: 501, catch_up: true, skip: true })
+  assert.deepEqual(partyCfg(['ann', 'bob'], pc(2, { start: [301, 301], double_out: ['off', 'off'] })),
+    { players: ['ann', 'bob'], start: 301, double_out: false, catch_up: true, skip: true })
+})
+
+test('Party 501 without Handicap: one start, double in and double out for everybody', () => {
+  const seats = { start: [301, 301], double_in: ['on', 'on'] }
+  const c = pc(2, seats, { handicap: false, double_out: false })
+  assert.deepEqual(seatOpts(party, c), [])
+  assert.deepEqual(shown(allOpts(party), c).map((o) => o.id), ['catch_up', 'start', 'double_in', 'double_out', 'handicap', 'skip'])
+  assert.deepEqual(partyCfg(['ann', 'bob'], c), { players: ['ann', 'bob'], start: 501, double_out: false, catch_up: true, skip: true })
+  // switched on again, everybody opens on what was chosen for all
+  const on = pc(2, {}, { handicap: true, start: 301, double_in: true, double_out: false })
+  assert.deepEqual(seatAnswers(party, on), { start: [301, 301], double_in: ['on', 'on'], double_out: ['off', 'off'] })
+})
+
+test('Party 501: the catch-up round is the first switch, on unless somebody switches it off', () => {
+  const sw = party.game[0]
+  assert.equal(sw.id, 'catch_up')
+  for (const handicap of [true, false]) assert.equal(shown(allOpts(party), pc(6, {}, { handicap }))[0], sw)
+  assert.equal(initialValues(party, () => null).catch_up, true)
+  assert.match(sw.note!(pc(2)), /still gets their turn/)
+  const off = pc(2, {}, { catch_up: false })
+  assert.match(sw.note!(off), /ends on the first finish/)
+  assert.equal(partyCfg(['ann', 'bob'], off).catch_up, false)
+  // a game played without it opens without it; one from before the switch opens like a new game
+  assert.equal(presetValues(party, { players: ['ann', 'bob'], catch_up: false }).catch_up, false)
+  assert.ok(!('catch_up' in presetValues(party, { players: ['ann', 'bob'] })))
+})
+
+test('Party 501: playing for 2nd and 3rd place is a switch of its own, off, from three players on', () => {
+  const sw = party.game[1]
+  assert.deepEqual([sw.id, sw.label], ['places', 'Play for 2nd and 3rd place'])
+  assert.equal(initialValues(party, () => null).places, false)
+  assert.ok(!shown(allOpts(party), pc(2)).includes(sw))
+  for (const n of [3, 8]) assert.ok(shown(allOpts(party), pc(n)).includes(sw))
+  const on = pc(3, {}, { places: true })
+  assert.match(sw.note!(on), /at most 3 rounds/)
+  assert.equal(partyCfg(['ann', 'bob', 'cat'], on).places, true)
+  assert.equal(partyCfg(['ann', 'bob', 'cat'], pc(3)).places, false)
+  // with two players there is nothing to choose, so nothing is sent
+  assert.ok(!('places' in partyCfg(['ann', 'bob'], pc(2, {}, { places: true }))))
+  assert.equal(presetValues(party, { players: ['ann', 'bob', 'cat'], places: true }).places, true)
+})
+
+test("each player's answers are remembered under their name, wherever they sit next time", () => {
+  const c = pc(2, { start: [301, 501], double_in: ['on', 'off'] })
+  const kept = rememberSeats({ by: { zoe: { start: 301 } } }, party, c, ['Ann', 'bob'])
+  assert.deepEqual(kept, { by: { zoe: { start: 301 }, ann: { start: 301, double_in: 'on', double_out: 'on' },
+    bob: { start: 501, double_in: 'off', double_out: 'on' } } })
+  const again = recallSeats(kept, party, ['bob', 'cat', 'ann'])
+  assert.deepEqual(seatAnswers(party, { ...c, n: 3, seats: again }),
+    { start: [501, 501, 301], double_in: ['off', 'off', 'on'], double_out: ['on', 'on', 'on'] })
+  // what a tablet kept before: one list per option, by seat
+  assert.deepEqual(recallSeats({ number: [20, 7] }, setupFor('killer'), ['ann', 'bob']), { number: [20, 7] })
+  assert.deepEqual(recallSeats(null, party, ['ann']), {})
 })
 
 // ── conformance: every entry is well-formed ──

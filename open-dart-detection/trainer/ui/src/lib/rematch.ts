@@ -12,7 +12,7 @@ export type LastGame = { mode: string; players: string[]; cfg?: Record<string, u
 
 /** Config entries that are one value PER PLAYER, in player order. Named, not guessed: a
  *  two-player Checkout Routes game also has a two-element `routes` list that is NOT per player.*/
-const PER_PLAYER = ['players', 'double_out', 'start', 'stats_off'] as const
+const PER_PLAYER = ['players', 'double_in', 'double_out', 'start', 'stats_off', 'numbers'] as const
 
 const up = <T>(a: T[]): T[] => a.length > 1 ? [...a.slice(1), a[0]] : a
 
@@ -29,4 +29,34 @@ export function nextRematch(g: LastGame): LastGame {
     if (Array.isArray(v) && v.length === n) cfg[k] = up(v)
   }
   return { mode: g.mode, players: up(g.players), cfg }
+}
+
+/** The game on the board, as a stored one names it: the mode and who plays. A solo game's state
+ *  carries no player list, so the view's own player is the one.*/
+export type ShownGame = { mode?: string | null; players?: unknown }
+
+export function shownGame(v: { mode?: string | null; player?: string | null; state?: any } | null | undefined): ShownGame | null {
+  if (!v) return null
+  const p = v.state && Array.isArray(v.state.players) && v.state.players.length ? v.state.players : (v.player ? [v.player] : [])
+  return { mode: v.mode, players: p }
+}
+
+/** Is this stored game the one shown? The order may have moved, so only who plays counts.*/
+export function isThatGame(g: LastGame | null, shown: ShownGame | null | undefined): g is LastGame {
+  if (!g || !shown || !shown.mode || g.mode !== shown.mode) return false
+  const key = (p: unknown) => (Array.isArray(p) ? p : []).map(x => String(x || '').trim().toLowerCase()).sort().join('|')
+  return key(g.players) === key(shown.players)
+}
+
+/** Which stored game 🔁 starts again. A tablet keeps one last game for Trainer and one for Play, so
+ *  a game from one tab never fills the other's cards. The one that IS the game on the board wins;
+ *  when both or neither are, the tab the game was started from decides.*/
+export function tabToRepeat(
+  stored: { trainer: LastGame | null; play: LastGame | null },
+  from: string,
+  shown: ShownGame | null | undefined,
+): 'trainer' | 'play' {
+  const t = isThatGame(stored.trainer, shown), p = isThatGame(stored.play, shown)
+  if (t !== p) return p ? 'play' : 'trainer'
+  return from === 'play' ? 'play' : 'trainer'
 }

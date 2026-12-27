@@ -322,15 +322,33 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
   .pcards[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset}
   .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn>.pcard-score{font-size:var(--card-fs,2.75rem)}
 }
-/* Party 501 with no player limit (data-many): 5+ cards become a compact two-column grid
-   that scrolls inside the board area, in both orientations. */
-#match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding-right:.1rem}
-#match-board .pcards[data-many="1"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:.3rem}
+/* Party 501 with no player limit (data-many): 5+ cards are a compact grid. On a tablet up to eight are
+   all in view: upright two rows (three or four columns), lying down three rows at most. The rest
+   scroll inside the board area, and the page brings the thrower's card into view.
+   The thrower's frame is thicker than on fewer cards: it has more colours to stand out from. It lies
+   in the gap, so it covers no other card, and the padding is its room at the edge: the scrolling box
+   would cut it. */
+#match-board{--many-ring:8px}
+@media (orientation:portrait) and (max-width:599px){#match-board{--many-ring:6px}}
+#match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding:var(--many-ring)}
+#match-board .pcards[data-many="1"]{grid-template-columns:repeat(var(--many-cols),minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:var(--many-ring);--many-cols:3}
+#match-board .pcards[data-many="1"]>.pcard.is-turn{box-shadow:0 0 0 var(--many-ring) rgb(var(--c-ok-text))}
+@media (orientation:portrait){#match-board .pcards[data-many="1"]:not([data-n="5"],[data-n="6"]){--many-cols:4}}
+@media (orientation:landscape){#match-board .pcards[data-many="1"]:is([data-n="5"],[data-n="6"]){--many-cols:2}}
 #match-board .pcards[data-many="1"]>.pcard{flex-direction:column;align-items:stretch;height:auto;min-height:calc(var(--card-row,2.75rem) + .4rem);
   padding:.25rem .45rem;text-align:center;gap:.05rem}
 #match-board .pcards[data-many="1"]>.pcard>.pcard-name{flex:none;font-size:.85rem;line-height:1.1}
 #match-board .pcards[data-many="1"]>.pcard>.pcard-score{font-size:1.75rem;line-height:1}
 #match-board .pcards[data-many="1"]>.pcard .mp-avg{font-size:.62rem;line-height:1.05;margin-top:.05rem}
+/* The visit so far sits in the name's row, clear of the score; the name gives it the room. */
+#match-board .pcards[data-many="1"]>.pcard>.sc-visit{font-size:.85rem;line-height:1;top:.1rem;right:.15rem;padding:.05rem .2rem}
+#match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:2.4rem}
+/* A narrow card (a phone, a small tablet lying down) has no room on both sides: the name starts at the
+   left, turn or not, so it does not move. */
+@media (orientation:portrait) and (max-width:599px),(orientation:landscape) and (max-width:1199px){
+  #match-board .pcards[data-many="1"]>.pcard>.pcard-name{text-align:left}
+  #match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:0 2.1rem}
+}
 
 /* THE SCORE CARD's shared layout lives in styles/match-ui.css (one rule set
    with ocdarts.com's match page). The trainer only sets --card-score per panel tier.
@@ -653,6 +671,8 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
   /* four pass-the-board players are two rows of cards (2×2 above): the board gives up that second
      row, or the dart row lay on the lower two cards (800x1280: board 800 → 672) */
   #game-shell[data-board="cards"]:has(.pcards[data-n="4"]) #board-col{--board-chrome:38rem}           /* the shared score card's size on this tier */
+  /* five and more: two rows of compact cards */
+  #game-shell[data-board="cards"]:has(.pcards[data-many="1"]) #board-col{--board-chrome:28rem}
   #game-shell:has(#online-banner:not(.hidden)) #board-col{--board-chrome:31.625rem} /* the card row is gone; the extra pixel keeps the cards off the dart row */
 }
 
@@ -904,7 +924,7 @@ html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
    releases inset-0's bottom so the explicit height wins. #glow lives inside
    #game-shell now (absolute inset 0), so it inherits that box.
    test_fullscreen_surfaces_are_dvh_sized_like_the_game_shell keeps this list complete. */
-#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
+#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#callouts-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
 
 /* Guest PIN pad (Play v2 Track D) */
 .pin-dots{font-variant-numeric:tabular-nums;letter-spacing:.35em;font-size:2rem;font-weight:700;
@@ -1143,6 +1163,21 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
     .roster-grid .roster-stats,.roster-grid .roster-global{justify-self:stretch;text-align:center}
     .roster-grid .roster-id-explainer{grid-column:1/-1}
   }
+  /* A tablet narrower than that: the keys' own widths leave the name a letter or two, so the name has the
+     first line (with its colour and the ✕) and the keys stand in columns on the line under it. */
+  @media (min-width:600px) and (max-width:767.98px){
+    #user-pane .players-list.roster-grid:not(.hidden),
+    #user-pane .players-list.roster-grid.roster-grid-nosettings:not(.hidden){
+      grid-template-columns:calc(36px + .75rem) max-content auto auto max-content max-content minmax(0,1fr)}   /* the colour, and the row's own left padding */
+    #user-pane .roster-swatch-wrap{grid-area:1/1}
+    #user-pane .roster-row .roster-name{grid-area:1/2/auto/6;width:0;min-width:100%}   /* a long name sizes no column */
+    #user-pane .roster-rm{grid-area:1/6/auto/-1;justify-self:end}
+    #user-pane .roster-idcell{grid-area:2/1/auto/3}
+    #user-pane .roster-id-act{grid-area:2/3}
+    #user-pane .roster-settings{grid-area:2/4}
+    #user-pane .roster-stats{grid-area:2/5}
+    #user-pane .roster-global{grid-area:2/6}
+  }
 }
 #user-pane .players-msg:empty{display:none}
 #user-pane .players-msg:not(:empty){font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink));text-align:left}
@@ -1217,6 +1252,27 @@ body:has(#fs-toggle:not([style*="display: none"])) .pg-head{padding-left:52px}
 /* inside a tablet app its ☰ takes that corner instead (36 dp + 8 dp margin): every screen's head
    row starts after it, so no title ever sits against the ☰ */
 html.in-app .pg-head{padding-left:52px}
+/* Callouts: a reading column on the title's edge, one row per player. The keys of a row stay
+   together and go under a long name instead of squeezing it. */
+.co-col{display:grid;gap:16px;max-width:46rem;line-height:1.45;overflow-wrap:anywhere}
+.co-col button{min-height:44px;padding:0 14px;border-radius:var(--radius);font-size:.875rem;font-weight:700;
+  background:rgb(var(--c-surface-3));color:rgb(var(--c-ink))}
+.co-col button:disabled{opacity:.5}
+.co-list{display:grid;gap:8px}
+.co-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:60px;padding:8px 8px 8px 14px;
+  background:rgb(var(--c-surface-1));border-radius:var(--radius)}
+.co-name{flex:1 1 8rem;min-width:0;font-weight:700;color:rgb(var(--c-ink-bright))}
+.co-keys{display:flex;flex-wrap:wrap;gap:8px}
+.co-keys button{display:inline-flex;align-items:center;gap:6px}
+.co-keys .co-del{background:transparent;color:rgb(var(--c-danger-text))}
+.co-off:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;
+  border:1px solid rgb(var(--c-line));border-radius:var(--radius)}
+.co-col .co-off button{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+.co-msg{color:rgb(var(--c-ink-bright));font-weight:700}
+.co-msg:empty{display:none}
+.co-steps summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:700;color:rgb(var(--c-ink))}
+.co-steps ol{list-style:decimal;padding-left:1.5rem;display:grid;gap:8px}
+.co-quiet{font-size:.875rem;color:rgb(var(--c-ink-muted))}
 /* the action screens in the shell: Abandon, Feedback, Orientation, Guest, Player
    ID. One card in a readable column, the bar under it as wide as the card; the action keeps its
    own colour (danger, feedback, calibration). */

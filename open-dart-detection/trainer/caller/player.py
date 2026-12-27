@@ -6,6 +6,7 @@ failure logs one line and the loop continues. The default sink is never changed.
 import json
 import os
 import subprocess
+import tempfile
 import time
 import urllib.request
 
@@ -16,6 +17,7 @@ def _port():
 
 EVENTS_URL = "http://127.0.0.1:%s/events" % _port()
 STATUS_URL = "http://127.0.0.1:%s/caller/pi-status" % _port()
+CALLOUTS_URL = "http://127.0.0.1:%s/caller/callouts/" % _port()
 REPORT_S = 60.0
 # The same rule as trainer.caller.voices.voice_dir, repeated here: this module imports nothing
 # of the trainer (a test holds it to the standard library).
@@ -119,6 +121,7 @@ def observe(env, queue, seen, now):
 _KEY_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
 _EXTS = ("mp3", "ogg", "wav")
 _PLAYERS = "players/"
+_CALLOUTS = "callouts/"
 
 
 def _voice_key(voice):
@@ -143,6 +146,24 @@ def _pack_ext(folder):
     except (OSError, ValueError, AttributeError):
         return None
     return ext if ext in _EXTS else None
+
+
+def fetch_callout(name):
+    """A player's own recording as a file of this user's, or None. The speaker runs as another user
+    than the board and cannot read its folder, so it asks the board, each time: once the player
+    deletes the recording, nothing of it is left here."""
+    if len(name) != 16 or not set(name) <= set("0123456789abcdef"):
+        return None
+    try:
+        with urllib.request.urlopen(CALLOUTS_URL + name, timeout=2) as resp:
+            data = resp.read(1_000_000)
+        fd, path = tempfile.mkstemp(suffix=".wav", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        return path
+    except OSError as e:
+        print("[caller] no callout: %s" % e, flush=True)
+        return None
 
 
 def clip_path(stem, voice=None):
@@ -177,10 +198,11 @@ def play(clips, volume, run=subprocess.run, voice=None):
     except (TypeError, ValueError):
         print("[caller] bad volume %r" % (volume,), flush=True)
         return
-    for stem in clips:
-        path = clip_path(str(stem), voice)
-        if not os.path.isfile(path):
-            print("[caller] missing clip %s" % path, flush=True)
+    for stem in map(str, clips):
+        fetched = stem.startswith(_CALLOUTS)
+        path = fetch_callout(stem[len(_CALLOUTS):]) if fetched else clip_path(stem, voice)
+        if path is None or not os.path.isfile(path):
+            print("[caller] missing clip %s" % (path or stem), flush=True)
             continue
         argv = ["pw-play", "--volume", vol, path]
         try:
@@ -188,6 +210,9 @@ def play(clips, volume, run=subprocess.run, voice=None):
         except Exception as e:
             print("[caller] pw-play failed: %s" % e, flush=True)
             continue
+        finally:
+            if fetched:
+                os.unlink(path)
         code = getattr(proc, "returncode", 0)
         if code:
             print("[caller] pw-play exited %s" % code, flush=True)

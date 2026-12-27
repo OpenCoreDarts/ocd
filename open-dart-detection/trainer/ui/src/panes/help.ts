@@ -157,13 +157,20 @@ const RULES: Record<string, {title: string, html: string}> = {
       <li>Not a doubles drill — for that play <b>Bob's 27</b>.</li>
     </ul>`},
   party501:{title:"Party 501",html:`
-    <p><b>Goal:</b> free-for-all <b>501</b> on one board, with as many players as you like.</p>
+    <p><b>Goal:</b> bring your score to exactly <b>0</b> with the fewest darts, on one board with as many players as you like.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">
-      <li><b>Players:</b> 2 or more — no player limit. Every player starts on <b>501</b>, double out.</li>
-      <li><b>Turn:</b> each player throws 3 darts, then pull the darts to pass the turn. The first player to check out exactly on a double <b>wins</b>.</li>
+      <li><b>Players:</b> 2 or more — no player limit.</li>
+      <li><b>Own rules:</b> at setup, each player picks <b>301</b> or <b>501</b>, <b>Double in</b> and <b>Double out</b>. Switch <b>Handicap</b> off to set them once for everybody.</li>
+      <li><b>Double in:</b> your score starts to count with your first double or inner bull. <b>Double out:</b> your last dart has to be one.</li>
+      <li><b>Turn:</b> each player throws 3 darts, then pull the darts to pass the turn.</li>
+      <li><b>Catch-up round</b> (at setup, on by default): when somebody finishes, everyone who has not thrown in that round still gets their turn. The <b>fewest darts</b> win, and the same number shares the win.</li>
+      <li>A turn that was skipped, bust or pulled early counts as <b>three darts</b>, so nobody gets ahead by leaving darts out.</li>
+      <li>The round ends early when nobody left can finish any more. With the switch off, the first player to finish <b>wins</b> at once.</li>
+      <li><b>Play for 2nd and 3rd place</b> (at setup, off by default, from 3 players): after the win the others play on. They have at most <b>3 rounds</b> for 2nd place and, if somebody takes it, 3 more for 3rd.</li>
+      <li>If nobody finishes in those rounds, the open places go by the <b>points left</b>, fewest first.</li>
       <li><b>Skip player</b> (optional at setup, on by default): before a player has thrown a dart in their turn, <b>Skip player</b> passes the turn straight to the next player.</li>
       <li>The skipped player stays in the game and comes up again on their next turn.</li>
-      <li>Party game — recorded in local stats, never on competitive boards.</li>
+      <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish.</li>
     </ul>`},
   gotcha:{title:"Gotcha",html:`
     <p><b>Goal:</b> count up from <b>0</b> to exactly <b>301</b> or <b>501</b> — and reset anyone whose score you match.</p>

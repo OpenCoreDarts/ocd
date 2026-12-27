@@ -40,7 +40,7 @@ def test_party501_has_no_player_limit_and_everyone_starts_on_501_double_out():
     assert st["multiplayer"] is True and len(st["per_player"]) == 8
     assert st["current_player"] == "ann" and st["can_skip"] is True
     assert "party501" in UNLIMITED_PLAYER_MODES
-    assert "party501" in SHARED_STATE_PARTY_MODES and "party501" in NO_BOARD_MODES
+    assert "party501" in SHARED_STATE_PARTY_MODES and "party501" not in NO_BOARD_MODES
     # Registry conformance: empty config pads to the two-player minimum.
     g2 = make_game("party501", {})
     assert isinstance(g2, Party501) and len(g2.players) == 2
@@ -130,7 +130,7 @@ def test_first_checkout_wins_the_whole_game():
     assert g.games[0].score == 0 and g.games[1].score == 501
 
 
-def test_party501_never_posts_to_boards():
+def test_everyone_gets_a_finished_row_and_only_a_checkout_is_posted():
     from trainer.pipeline.score import record_highscore
 
     g = _g(["ann", "bob", "cat", "dan", "eve"])
@@ -402,3 +402,33 @@ def test_skip_then_revert_pull_keeps_stats_and_resume_in_agreement(mk_client):
     assert out.json()["state"]["current_player"] == "ann"
     g2 = app2.state.ctx.st.game
     assert isinstance(g2, Party501) and g2.skip_log == []
+
+
+def test_the_board_calls_a_party_501_visit_and_the_next_players_finish(mk_client):
+    """Through the board itself: three held darts, the pull, a skip."""
+    cl = mk_client(_frames, batch_review=True)
+    ctx = cl.app.state.ctx
+    said = []
+    ctx.caller.settings.update({"mode": "tablet"})
+    ctx.caller.voice_ok = lambda: True
+    ctx.caller.publish = lambda call: said.append((call["reason"], call["player"], list(call["clips"])))
+    assert _new(cl, ["ann", "bob", "cat"]).status_code == 200
+    assert [reason for reason, _, _ in said] == ["game_start"]
+    said.clear()
+
+    for _ in range(3):
+        r = cl.post("/review/add", json={"contact_mm": {"x": 0.0, "y": 103.0}})
+        assert r.status_code == 200, r.text
+    totals = [(player, clips[0].split("+")[0]) for reason, player, clips in said if reason == "total"]
+    assert totals == [("ann", "180")]
+    said.clear()
+
+    ctx.st.game.games[1].score, ctx.st.game.games[2].score = 40, 32
+    assert cl.post("/visit/new", json={}).status_code == 200
+    assert [(reason, player, clips[-1]) for reason, player, clips in said] == [("turn", "bob", "c_40")]
+    assert cl.post("/game/skip", json={}).status_code == 200
+    # right after a pull the change of turn waits a moment; the board's own loop then says it
+    due, player, run_id = ctx.st.turn_pub_due
+    ctx.st.turn_pub_due = (due - 60.0, player, run_id)
+    cl.app.state.pipe.decide_once()
+    assert (said[-1][0], said[-1][1], said[-1][2][-1]) == ("turn", "cat", "c_32") and len(said) == 2

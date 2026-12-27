@@ -27,6 +27,7 @@ const PATHS = {
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4m8-4h3a3 3 0 0 1-3 4M12 13v4m-4 4h8m-6.5-4h5"/>',
   camera: '<path d="M4 8h3.2l1.8-2.8h6L16.8 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>',
   message: '<path d="M4 5h16v11H9.5L5 20v-4H4z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/>'
     + '<circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/>',
   // sliders, not a cog: a cog's teeth read as the bounce burst at button size

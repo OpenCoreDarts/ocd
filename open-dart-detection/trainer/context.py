@@ -62,6 +62,8 @@ class TrainerContext:
         self.events = None           # trainer event bus (EventBus) — set by create_app;
                                      # pipeline publishes, routes/events.py serves it
         self.caller = None           # trainer.caller.Caller — set by create_app; None in tests
+        self.callouts = None         # the players' own recordings (trainer.caller.callouts), create_app
+        self.recorder = None         # the window that records them (trainer.recorder), create_app
         # Which model this board should run, and the poller that fetches it. Both are set by
         # create_app / __main__ and stay None on a rig with no central: browsing a registry you
         # cannot reach is not a feature, and /models says so rather than pretending.

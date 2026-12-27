@@ -12,6 +12,13 @@
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
+    <!-- A player's own callout only, on the board's recorder page: asked when someone records.
+         The WebView opens no microphone without the second one, which Android never asks about. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -39,6 +46,12 @@
 
         <activity
             android:name=".scan.ScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".record.RecordActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:screenOrientation="unspecified" />

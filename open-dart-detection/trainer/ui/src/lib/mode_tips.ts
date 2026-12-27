@@ -20,7 +20,7 @@ export const MODE_TIP: Record<string, string> = {
   bermuda: 'Thirteen rounds, one target each. Miss it with all three darts and your total is cut in half.',
   cricket: 'Close 20 to 15 and the bull with three marks each. Once closed, a number scores for you while a rival still has it open.',
   cricket_noscore: 'Close 20 to 15 and the bull with three marks each. Marks only: the first to close all seven wins.',
-  party501: 'Any number of players on one board, all starting from 501 double-out; the first checkout wins. The Skip player button passes one player\'s turn to the next player before a dart is thrown.',
+  party501: 'Any number of players on one board, each with their own 301 or 501, Double in and Double out; Skip player passes a turn on. After the first finish the others still get their turn of that round and the fewest darts win; if you like, the rest play on for 2nd and 3rd place.',
   gotcha: 'Count up to exactly 301 or 501. Land on a rival\'s score and they go back to zero.',
   killer: 'Hit the double of your own number to become a Killer, then take lives with your rivals\' doubles. Last player standing wins.',
   killer_claim: 'Killer, but each number is claimed with one dart from your weaker hand first.',

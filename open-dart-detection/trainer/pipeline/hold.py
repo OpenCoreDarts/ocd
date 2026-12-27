@@ -12,7 +12,7 @@ from trainer.pipeline.dart import Dart
 from trainer.pipeline.errors import GAME_REFUSED, PipelineConflict
 from trainer.pipeline.events import (bus_throw_facts, landing_target, last_bus_throw_facts,
                                      throw_run_id)
-from trainer.visit_band import attach_visit_band
+from trainer.visit_band import attach_visit_band, held_scores
 from trainer.pipeline.game_shapes import has_commit_visit_end
 from trainer.session import SessionState
 
@@ -107,7 +107,7 @@ def preview(p: PreviewHost, score_parts_fn):
     bus_facts: list[dict] = []
     p._bus_throw_facts = bus_facts
     g = copy.deepcopy(st.game) if st.game is not None else None
-    hits, bust_idx, closed_idx, success = [], None, None, False
+    hits, bust_idx, closed_idx, success, unopened = [], None, None, False, 0
     for i, h in enumerate(st.held):
         # Pre-apply: what this dart faced (facts, the target). The verdict keys are filled
         # in below, once this dart has been applied to the copy.
@@ -129,6 +129,8 @@ def preview(p: PreviewHost, score_parts_fn):
                     hit = bool(e.payload["hit"])
                 if "on_track" in e.payload:
                     on_track = bool(e.payload["on_track"])
+                if e.payload.get("opened") is False:
+                    unopened += 1
                 if e.type == "bust" and bust_idx is None:
                     bust_idx = i
                 if closed_idx is None and closes_visit(g, e):
@@ -157,6 +159,9 @@ def preview(p: PreviewHost, score_parts_fn):
             # dart of this visit, the next change at the board is the pull
             "preview_visit_closed": closed_idx is not None,
             "preview_closed_idx": closed_idx,
+            # how many of the held darts, always the first ones, came before the double that
+            # opens the player (Double-In): thrown, worth nothing
+            "preview_unopened": unopened,
             # a held dart checked out / won the leg or game: the UI's success moment
             "preview_success": success,
             "preview_scoreboard": g.scoreboard() if g else None,
@@ -225,10 +230,9 @@ def hold(p: HoldHost, frames, proposed, source, *, score_parts_fn, confidence=1.
         _oc = "hit_target"
     else:
         _oc = "scored"
-    _scores = [h.get("score") for h in (pv.get("held") or []) if isinstance(h, dict)]
     _band: dict = {}
     attach_visit_band(
-        _band, _scores, cap=visit_cap(),
+        _band, held_scores(pv), cap=visit_cap(),
         busted=bool(pv.get("preview_busted")), checkout=bool(pv.get("preview_success")),
         mode=getattr(st, "mode", None))
     _landed = dict(score=_sc, sector=_sec, ring=_rg,

@@ -240,6 +240,7 @@
   "camera_idle_s": 0.0,
   "camera_sleep_in_s": null,
   "pause_detection": true,
+  "board_wake": true,
   "detection_pause": null,
   "scoring_devices": ["/dev/video0", "/dev/video2", "/dev/video4"],
   "board_camera": "off"

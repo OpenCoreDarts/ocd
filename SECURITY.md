@@ -91,6 +91,7 @@ A PIN closes admin actions. These stay open on the network, including on a board
   - That npub is a confirmation the caller supplies, not an authenticated check.
   - The sealed file opens only with their 12 words or archive key, and those are shown only with the PIN.
   - A player can fetch their own record from the stats server.
+  - Any device on the network can record, play and delete a player's callout. While that screen is open, the board also serves one small page over https on port 8789; it takes no data.
 - **guest passes**: any device on the network can add a guest for up to 24 hours and end a guest's pass.
   - A household pass needs the slot's host key, or an admin with the PIN.
   - A household pass whose slot key is no longer on the board needs the PIN on a PIN board, and stays open on a board with no PIN.

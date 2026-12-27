@@ -165,10 +165,14 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
       <section class="play-card flex flex-col gap-2 rounded-theme bg-surface-1 p-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <h2 class="text-base font-bold text-ink-bright">Who’s playing?</h2>
-          <div id="play-order-btns" class="hidden flex flex-wrap gap-1">
-            <button id="play-rotate" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="rotate"></i> Rotate</button>
-            <button id="play-shuffle" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="shuffle"></i> Shuffle</button>
-            <button id="play-clear" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold">Clear</button>
+          <div class="flex flex-wrap gap-1">
+            <div id="play-order-btns" class="hidden flex flex-wrap gap-1">
+              <button id="play-rotate" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="rotate"></i> Rotate</button>
+              <button id="play-shuffle" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="shuffle"></i> Shuffle</button>
+              <button id="play-clear" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold">Clear</button>
+            </div>
+            <!-- with the players, not with the games: the games start below the screen's edge-->
+            <button id="play-callouts" type="button" class="hidden px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="mic"></i> Callouts</button>
           </div>
         </div>
         <!-- 4 checked → FFA | 2v2 Teams; painted by panes/play.ts-->
@@ -209,6 +213,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
   <div class="su-page pg-page">
     <div class="su-head">
       <h2 id="play-opts-title" class="su-title">Game options</h2>
+      <button id="play-opts-settings" type="button" class="su-icon" title="Settings" aria-label="Settings">⚙</button>
       <button id="play-opts-cancel" type="button" class="su-icon" title="Close" aria-label="Close">✕</button>
     </div>
     <!-- the setup screen's shape: the options on the shell's edge, the bar right under them-->
@@ -634,7 +639,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     <div id="action-main" class="ctl-row">
     <button id="results" class="ctl-btn rounded-theme bg-tournament active:bg-tournament-active text-tournament-contrast font-bold hidden"><i data-icon="flag"></i> See results</button>
     <button id="save"  class="ctl-btn rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold" data-look="confirm">Save throw</button>
-    <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span> Skip player</span></button>
+    <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span class="ico-words">Skip player</span></button>
     <!-- Share appears at game over, beside See results: both are what you do with a finished game -->
     <!-- Pause detection: while paused, Resume is the one filled key. -->
     <button id="resume-detection" data-tip-title="Resume" data-tip="Score darts again. The board checks it is still first." class="ctl-btn hidden rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold"><i data-icon="play"></i><span> Resume</span></button>
@@ -1071,6 +1076,10 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
       <input id="caller-online" type="checkbox" class="w-5 h-5 rounded-theme">
       <span class="text-sm text-ink">Call online matches</span>
     </label>
+    <div id="caller-callouts-row" class="hidden flex flex-col items-start gap-1">
+      <span class="text-sm text-ink-muted">Players' own callouts, for party games</span>
+      <button id="caller-callouts" type="button" class="min-h-[44px] px-3 rounded-theme bg-surface-2 border border-line text-sm font-bold"><i data-icon="mic"></i> Record callouts</button>
+    </div>
     <label class="block">
       <span class="text-sm text-ink-muted">Pi audio user</span>
       <input id="caller-pi-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -1382,6 +1391,8 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
         <p id="abandon-what" class="text-base text-ink">This will <b class="text-danger-text">abandon the current game</b>. Finished legs and confirmed darts stay in the stats, but you cannot resume this match.</p>
         <!-- a tournament match is paused, never lost -->
         <p id="abandon-what-tournament" class="hidden text-base text-ink">This tournament match <b class="text-warn-text">stays in its tournament</b>. Every confirmed dart is kept: carry on with Tournaments → Resume match, or void it there.</p>
+        <!-- the places behind the winner are still open -->
+        <p id="abandon-what-won" class="hidden text-base text-ink"><b id="abandon-won" class="text-accent-text"></b>, and that counts. The open places go by the points left, and the game ends here.</p>
         <p id="abandon-detail" class="su-note"></p>
       </div>
     </div>
@@ -1820,6 +1831,38 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     </div>
     <div class="su-bar">
       <button id="sharing-cancel" type="button" class="su-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- the players' own callouts: opened from Play, a party game's options and Settings; painted by panes/callouts.ts-->
+<div id="callouts-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Callouts</h2><button id="callouts-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div class="co-col">
+        <p>Give every player their own sound. The caller plays it when it is their turn in a party game, and again when they win.</p>
+        <div id="callouts-caller" class="co-off hidden">
+          <p id="callouts-caller-why"></p>
+          <button id="callouts-caller-on" type="button">Turn the caller on</button>
+        </div>
+        <p id="callouts-msg" class="co-msg" aria-live="polite"></p>
+        <ul id="callouts-list" class="co-list"></ul>
+        <details id="callouts-steps" class="co-steps">
+          <summary>How to record</summary>
+          <ol>
+            <li data-where="page">Tap Record next to a name. The recorder opens beside this page.</li>
+            <li data-where="browser">Tap Record next to a name. This tablet's browser opens, because this version of the app has no microphone.</li>
+            <li data-where="app">Tap Record next to a name.</li>
+            <li data-where="page browser">The first time, the browser warns you about the recorder. It does so because the recorder comes from your own board and not from the internet. Tap Advanced, then Proceed.</li>
+            <li data-where="page browser">Allow the microphone. The first time, the tablet may ask twice.</li>
+            <li data-where="app">Allow the microphone. The tablet asks the first time.</li>
+            <li>Speak after 3, 2, 1. You have up to 3 seconds.</li>
+            <li data-where="browser">When it says Done, press Back until you are here again. The recording is saved then.</li>
+          </ol>
+        </details>
+        <p class="co-quiet">Your recordings stay on this board. Delete them here at any time.</p>
+      </div>
     </div>
   </div>
 </div>

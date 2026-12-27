@@ -419,9 +419,9 @@ def test_backup_section_ships_in_the_settings_pane(tmp_path, mk_app):
 
 def test_settings_is_reachable_before_a_game_starts(tmp_path, mk_app):
     """The original ⚙ is on the IN-GAME screen — unreachable until you are already playing, which
-    is the wrong moment to pick a correction style or a model. Both pre-game screens need one:
-    #start (the mode menu you land on and return to via "New game") and #setup-pane (player
-    setup). The first attempt only added it to #setup-pane, one screen too deep to be found."""
+    is the wrong moment to pick a correction style or a model. Every pre-game screen needs one:
+    #start (the mode menu you land on and return to via "New game"), #setup-pane (player setup) and
+    #play-opts-pane (Play's options). The first attempt only added it to #setup-pane, one screen too deep to be found."""
     html = TestClient(mk_app(_frames)).get("/").text
 
     # the start screen's keys live in its floating bottom bar, shown on the three home views
@@ -431,6 +431,9 @@ def test_settings_is_reachable_before_a_game_starts(tmp_path, mk_app):
 
     setup = html[html.index('id="setup-pane"'):]
     assert 'id="setup-settings"' in setup[:1200], "no ⚙ on the player-setup pane"
+
+    options = html[html.index('id="play-opts-pane"'):]
+    assert 'id="play-opts-settings"' in options[:900], "no ⚙ on Play's options screen"
 
 
 def test_recap_has_a_feedback_button(tmp_path, mk_app):

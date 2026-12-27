@@ -1,9 +1,15 @@
 """Bridge config from the environment (systemd EnvironmentFile=/etc/ocd-wled.conf).
 Defaults target one Pi running both trainer (:8788) and a WLED-compatible service (:80)."""
+import math
 import os
 from dataclasses import dataclass
 from typing import Mapping, Optional
 from urllib.parse import urlsplit
+
+
+# The board repeats its `board_wake` at most every 30 s, because the strip is still lit from the
+# last one. A strip that went dark sooner than that would miss the next.
+MIN_IDLE_OFF_MIN = 1.0
 
 
 @dataclass(frozen=True)
@@ -12,6 +18,7 @@ class Config:
     wled_url: str = "http://localhost"
     brightness: int = 128
     idle_color: tuple[int, int, int] = (255, 140, 0)
+    idle_off_min: float = 10.0              # dark after this many minutes without a game; 0 = never
     segments: Optional[int] = None          # zone-layout fallback for a real WLED device;
     player_segment: Optional[int] = None    # normally the shim's /json/cfg zones echo wins
     status_segment: Optional[int] = None
@@ -54,6 +61,18 @@ def from_env(env: Optional[Mapping[str, str]] = None) -> Config:
         except ValueError:
             raise SystemExit("ocd-wled: %s must be a number of seconds" % key)
 
+    def _minutes(key, default):
+        v = env.get(key)
+        if v in (None, ""):
+            return default
+        try:
+            n = float(v)
+            if not math.isfinite(n) or n < 0:
+                raise ValueError
+        except ValueError:
+            raise SystemExit("ocd-wled: %s must be a number of minutes, 0 = never" % key)
+        return max(n, MIN_IDLE_OFF_MIN) if n else 0.0
+
     def _opt_int(key):
         v = env.get(key)
         if v in (None, ""):
@@ -66,6 +85,7 @@ def from_env(env: Optional[Mapping[str, str]] = None) -> Config:
     return Config(trainer_url=_http_url(env, "TRAINER_URL", "http://localhost:8788"),
                   wled_url=_http_url(env, "WLED_URL", "http://localhost"),
                   brightness=bri, idle_color=idle,
+                  idle_off_min=_minutes("IDLE_OFF_MIN", 10.0),
                   segments=_opt_int("SEGMENTS"),
                   player_segment=_opt_int("PLAYER_SEGMENT"),
                   status_segment=_opt_int("STATUS_SEGMENT"),

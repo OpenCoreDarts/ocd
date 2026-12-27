@@ -50,12 +50,14 @@ export function initPaneNav(): void {
     const want = screens.filter(x => x.shown).length + (view ? view.depth() : 0)
     while (depth < want) { history.pushState({ ocdScreen: depth + 1 }, ''); depth++ }
   }
+  /** What the player sees: the highest layer, and on one layer the later element of the page.*/
   const top = (): Screen | null => {
     let best: Screen | null = null, bz = -1
     for (const s of screens) {
       if (s.el.classList.contains('hidden')) continue
       const z = parseInt(getComputedStyle(s.el).zIndex, 10) || 0
-      if (z >= bz) { best = s; bz = z }
+      const later = best && best.el.compareDocumentPosition(s.el) & Node.DOCUMENT_POSITION_FOLLOWING
+      if (z > bz || (z === bz && later)) { best = s; bz = z }
     }
     return best
   }

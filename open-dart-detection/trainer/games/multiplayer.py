@@ -6,6 +6,8 @@ rotates; only the legged match501-compat mode switches mid-visit.
 """
 from __future__ import annotations
 
+from trainer.games.base import player_config
+
 # modes whose game ends when the FIRST player finishes (then equalize visits); everything else is
 # "accumulate" — every player plays their full fixed rounds. checkout_routes is fixed-length -> accumulate.
 # around_the_world is a fixed-length scoring walk (always advances) — accumulate, not race.
@@ -75,16 +77,8 @@ class MultiPlayer:
         self.cur = self.leg_starter
 
     def _player_config(self, i):
-        """Per-player sub-game config: handicap lists are aligned with players;
-        scalars pass through untouched."""
-        cfg = dict(self.config)
-        do = cfg.get("double_out", True)
-        if isinstance(do, (list, tuple)):
-            cfg["double_out"] = bool(do[i]) if i < len(do) else True
-        start = cfg.get("start", 501)
-        if isinstance(start, (list, tuple)):
-            cfg["start"] = int(start[i]) if i < len(start) else 501
-        return cfg
+        """Per-player sub-game config: lists are aligned with players."""
+        return player_config(self.config, i)
 
     @classmethod
     def init_from(cls, mode, players, config, legs_to_win=1, elo=False, name=None,
@@ -349,8 +343,7 @@ class MultiPlayer:
                 return all(g.is_over for g in self.games)
             if not self.catch_up:
                 return True
-            left = [i for i in range(len(self.players))
-                    if self._visits[i] < self._finish_round and not self.games[i].is_over]
+            left = self._still_to_throw(self._finish_round)
             # Nobody still to throw can TIE the finish any more (200 left with one visit, a bust,
             # 169): the equalizing visit is a formality — end it, because it cannot change a win that is already decided. Only sub-games that can
             # answer (X01) opt in; the others play their visit out as before.
@@ -362,6 +355,11 @@ class MultiPlayer:
                 return True
             return not left
         return all(g.is_over for g in self.games)
+
+    def _still_to_throw(self, finish_round: int) -> list[int]:
+        """The seats that have not had their turn of that round and are still in."""
+        return [i for i in range(len(self.players))
+                if self._visits[i] < finish_round and not self.games[i].is_over]
 
     @property
     def metric(self):
@@ -378,11 +376,17 @@ class MultiPlayer:
                     [p for j, p in enumerate(self.players) if j != self._winner])
         return None
 
+    def _standing(self, i: int) -> dict:
+        """One player's row of the ranking. `left`: the points a 301/501 player has not scored yet."""
+        g = self.games[i]
+        row = {"player": self.players[i], "metric": g.metric, "finished": bool(g.is_over),
+               "label": g.scoreboard().get("label", "")}
+        if self.base == "x01" and not g.is_over:
+            row["left"] = g.score
+        return row
+
     def standings(self):
-        rows = [{"player": self.players[i], "metric": self.games[i].metric,
-                 "finished": bool(self.games[i].is_over),
-                 "label": self.games[i].scoreboard().get("label", "")}
-                for i in range(len(self.players))]
+        rows = [self._standing(i) for i in range(len(self.players))]
         rev = self.metric_kind == "higher_better"
         if hasattr(self.games[0], "board_metric"):
             # The game ranks on more than its score (Bob's 27: how far you got, then points) — the
@@ -402,8 +406,9 @@ class MultiPlayer:
         # darts-thrown, so an unfinished run that has simply spent fewer darts beat a real
         # checkout. A metric only compares like with like: it answers "how well did you finish"
         # for a finisher and "how far in are you" for everyone else. Two stable sorts, so the
-        # metric order inside each group is exactly what it was.
-        rows.sort(key=lambda r: not r["finished"])
+        # metric order inside each group is exactly what it was. In 301/501 the darts say nothing
+        # about a player who has not finished: there the points left do.
+        rows.sort(key=lambda r: (not r["finished"], r.get("left", 0)))
         for rank, r in enumerate(rows, 1):
             r["rank"] = rank
         return rows

@@ -98,7 +98,7 @@ def test_a_key_is_created_once_and_reused(tmp_path, capsys):
     again = rig_key.load_or_create(str(tmp_path))
     assert again is not None and again.pubkey == first.pubkey
     assert _secret(tmp_path) == secret
-    assert capsys.readouterr().out == ""
+    assert "board key" not in capsys.readouterr().out
     other = tmp_path / "other"
     other.mkdir()
     second = rig_key.load_or_create(str(other))

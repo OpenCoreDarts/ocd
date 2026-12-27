@@ -111,6 +111,12 @@ class RosterPlayer(BaseModel):
     player: str
 
 
+class Callout(BaseModel):
+    """POST /caller/callouts — a player's own recording: a short 16-bit mono WAV, base64."""
+    player: str
+    wav: str
+
+
 class RosterColor(BaseModel):
     player: str
     color: "str | None" = None    # "#rrggbb" or null to clear

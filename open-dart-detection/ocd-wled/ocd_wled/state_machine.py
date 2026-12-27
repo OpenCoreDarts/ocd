@@ -1,6 +1,7 @@
 """LED state machine:
 
     orange  no active game (config idle_color)
+    dark    no active game for some minutes (idle_off.py), until `board_wake` or a game
     green   ready to throw (game started / darts pulled / next leg)
     yellow  visit full, waiting for pull (`visit_full`); online, the opponent's throw
             (`turn` with `remote: true`)
@@ -30,7 +31,8 @@ from typing import Any, Optional
 
 from ocd_wled.config import Config
 from ocd_wled.controller import LedSink
-from ocd_wled.zones import Layout, ZoneRenderer, hex_to_rgb
+from ocd_wled.idle_off import IdleOff
+from ocd_wled.zones import OFF, Layout, ZoneRenderer, hex_to_rgb
 
 GREEN = [0, 255, 0]
 RED = [255, 0, 0]
@@ -88,11 +90,50 @@ def remember_landed(landed_outcomes: dict, ev: dict) -> None:
 class LedStateMachine:
     """Consumes bus envelopes, drives a LedController (set_steady/flash)."""
 
-    def __init__(self, cfg: Config, ctl: LedSink, zr: Optional[ZoneRenderer] = None):
+    def __init__(self, cfg: Config, ctl: LedSink, zr: Optional[ZoneRenderer] = None,
+                 idle_off: Optional[IdleOff] = None):
         self.cfg, self.ctl = cfg, ctl
         self.zr = zr or ZoneRenderer(cfg)
         self.landed: dict[tuple, Any] = {}
+        self.idle_off = idle_off
         self._in_game = False
+        # Known to be without a game, from an event or from the board's own answer. Not the
+        # opposite of _in_game: right after a start neither is known.
+        self._resting = False
+
+    def _play(self) -> None:
+        self._in_game, self._resting = True, False
+        if self.idle_off is not None:
+            self.idle_off.cancel()
+
+    def _rest(self) -> None:
+        self._in_game, self._resting = False, True
+        if self.idle_off is not None:
+            self.idle_off.arm()
+
+    # --- the connection to the board ---
+    def on_connect(self, playing: Optional[bool]) -> None:
+        """What the board says about itself; None = it cannot tell. Paints nothing: a board that
+        an update restarts at night must not light the room."""
+        if playing:
+            self._play()
+        elif playing is False:
+            self._rest()
+
+    def on_disconnect(self) -> None:
+        """The board may be off, and another program may be using the strip by now."""
+        self._resting = False
+        if self.idle_off is not None:
+            self.idle_off.cancel()
+
+    def stop(self) -> None:
+        """This program ends with the board software. Between games the strip goes dark with it.
+        An open game keeps its light: it may go on after a restart, and a changed light would be a
+        changed picture of the board."""
+        resting = self._resting
+        self.on_disconnect()
+        if resting:
+            self.ctl.set_steady(OFF)
 
     def set_layout(self, layout: Optional[Layout]) -> None:
         """The strip's zone layout (refreshed on every reconnect)."""
@@ -101,9 +142,9 @@ class LedStateMachine:
     def reset(self) -> None:
         """bus_reset: drop assumptions, resync from live (contract §Reconnect)."""
         self.landed.clear()
-        self._in_game = False
         self.zr.set_player(None)
         self.ctl.set_steady(self.zr.idle())
+        self._rest()
 
     def handle(self, ev: dict, stale: bool = False) -> None:
         d = ev.get("data", {})
@@ -126,7 +167,7 @@ class LedStateMachine:
     def _on_game_start(self, d: dict, stale: bool) -> None:
         # `remote` (online): the opening throw is on the OTHER board, so this one waits —
         # yellow at once, never a green moment first. Absent for local games.
-        self._in_game = True
+        self._play()
         self.ctl.set_steady(self.zr.status(YELLOW if d.get("remote") else GREEN))
 
     def _on_turn(self, d: dict, stale: bool) -> None:
@@ -160,16 +201,23 @@ class LedStateMachine:
         self.ctl.set_steady(self.zr.status(GREEN))          # next leg: ready
 
     def _on_game_over(self, d: dict, stale: bool) -> None:
-        self._in_game = False
         if not stale:
             self.ctl.flash(self.zr.rainbow(), self.cfg.celebrate_s, hold=True)
         self.ctl.set_steady(self.zr.idle())
+        self._rest()
 
     def _on_game_abandon(self, d: dict, stale: bool) -> None:
-        self._in_game = False
         self.ctl.set_steady(self.zr.idle())
+        self._rest()
 
     # --- moments: never replayed after the fact (handle() skips them when stale) ---
+    def _on_board_wake(self, d: dict, stale: bool) -> None:
+        # The board is about to photograph itself. A dark strip has to be lit before that
+        # picture: the new game compares it with the empty board of the last one.
+        if self._resting:
+            self.ctl.set_steady(self.zr.idle())
+            self._rest()
+
     def _on_dart_landed(self, d: dict, stale: bool) -> None:
         # Full-bright status flash (dim=False): half-value was invisible next to the
         # player zone.
@@ -178,7 +226,7 @@ class LedStateMachine:
         # (PartOf=ocd-core), live-tail misses game_start → player_rgb/steady never
         # painted the player zone, so the colour only appeared for the 1.5s flash and
         # vanished on revert.
-        self._in_game = True
+        self._play()
         self.ctl.set_steady(self.zr.status(GREEN))
         self.ctl.flash(self.zr.status(_verdict_color(d), dim=False), self.cfg.flash_s)
 
@@ -186,11 +234,11 @@ class LedStateMachine:
         key = (d.get("run_id"), d.get("throw_in_visit"))
         if self.landed.get(key) == d.get("outcome"):
             return                                  # exact confirmation: silent
-        self._in_game = True
+        self._play()
         self.ctl.set_steady(self.zr.status(GREEN))
         self.ctl.flash(self.zr.status(_verdict_color(d), dim=False), self.cfg.flash_s)
 
     _PHASES = {"game_start": _on_game_start, "turn": _on_turn, "takeout": _on_takeout,
                "visit_full": _on_visit_full, "leg_complete": _on_leg_complete,
                "game_over": _on_game_over, "game_abandon": _on_game_abandon}
-    _MOMENTS = {"dart_landed": _on_dart_landed, "throw": _on_throw}
+    _MOMENTS = {"dart_landed": _on_dart_landed, "throw": _on_throw, "board_wake": _on_board_wake}

@@ -12,9 +12,12 @@ from trainer.caller.phrases import (dart_stem, deciding_leg_phrase, game_over_ex
                                     visit_pattern_phrase, visit_phrase)
 from trainer.games.base import points
 
-_SCORING = frozenset({"x01", "match501"})
+# Games of 501: a visit has a total to call, a bust, and a score the next player needs.
+_SCORING = frozenset({"x01", "match501", "party501"})
 # Games whose end gets a friendly "well played" (v2 packs): the party shelf.
 _PARTY = frozenset({"gotcha", "killer", "tictactoe", "golf", "pin_sniper", "beat_score", "scram"})
+# Games in which a player's own recording is played: that shelf, and Party 501 on it.
+_CALLOUTS = _PARTY | {"party501"}
 
 
 def _canon(clips) -> tuple:
@@ -28,7 +31,8 @@ def _canon(clips) -> tuple:
 
 class Caller:
     def __init__(self, settings, publish, voice_ok, rng=random.Random(),
-                 online=lambda: False, game=lambda: None, run_id=lambda: None):
+                 online=lambda: False, game=lambda: None, run_id=lambda: None,
+                 callout=lambda player: None):
         self.settings = settings
         self.publish = publish
         self.voice_ok = voice_ok
@@ -36,6 +40,7 @@ class Caller:
         self.online = online
         self.game = game
         self.run_id = run_id
+        self.callout = callout    # player -> the clip they recorded themselves, or None
         self._cid = 0
         self._mode = None
         self._visit = None
@@ -47,6 +52,7 @@ class Caller:
         self._darts = []          # spoken darts still in hand: (stem, cid), in order
         self._opened_for = None   # player whose next visit is open and has no dart yet
         self._last_state = None   # the game state the last preview showed: a v2 moment is its change
+        self._win_known = False   # the win was decided before this visit, and said then
         self._moment_said = None  # (moment, darts) last spoken, so a re-preview does not repeat it
         self._pattern_said = None # the three darts whose shape was last spoken
         self._decider_at = None   # legs total whose deciding leg was announced (or must not be)
@@ -75,6 +81,17 @@ class Caller:
             self._open_visit(player, bool(remote))
         except Exception as e:
             print("[caller] open_visit failed: %s" % e, flush=True)
+
+    def win_without_a_dart(self) -> None:
+        """A pull or a skipped turn decided the win, so no dart's call said who won."""
+        try:
+            clips = [] if self._win_known else self._winners_own(self._state_now() or {})
+            self._win_known = True
+            if clips:
+                self._emit(clips=clips, reason="game_over", player=None, visit=self._visit,
+                           replaces=None, preview=None)
+        except Exception as e:
+            print("[caller] win_without_a_dart failed: %s" % e, flush=True)
 
     def _audible(self) -> bool:
         # Off, a missing voice, and a quiet online match publish nothing.
@@ -111,6 +128,7 @@ class Caller:
         self._clear_visit()
         self._legs_sum = self._legs_already_played()
         self._last_state = self._state_now()
+        self._win_known = self._already_won()
         self._moment_said = None
         self._pattern_said = None
         # a resumed decider was announced before the restart: not again
@@ -118,7 +136,8 @@ class Caller:
         if not self._audible():
             return
         clips = game_start_phrase(mode, extra or {}, opener, self.rng, self._voice(),
-                                  pressure=bool(getattr(self.game(), "pressure", False)))
+                                  pressure=bool(getattr(self.game(), "pressure", False)),
+                                  own=self._own(opener))
         if not clips:
             return
         self._emit(clips=clips, reason="game_start", player=opener,
@@ -132,8 +151,24 @@ class Caller:
         except Exception:
             return False
 
+    def _already_won(self) -> bool:
+        """Somebody has won and the others play on for the places behind."""
+        return bool((self._state_now() or {}).get("winner"))
+
+    def _own(self, player) -> str | None:
+        """The player's own recording, in a party game."""
+        return self.callout(player) if self._mode in _CALLOUTS else None
+
+    def _winners_own(self, state) -> list[str]:
+        """The recordings of whoever won: the game's winner, both of the winning team, or
+        everybody who shares the win."""
+        team, teams = state.get("winner_team"), getattr(self.game(), "teams", None)
+        names = (teams[team] if isinstance(team, int) and teams
+                 else state.get("winners") or [state.get("winner")])
+        return [own for own in map(self._own, names) if own]
+
     def _on_turn(self, player, remote) -> None:
-        if self._mode not in _SCORING:
+        if self._mode not in _SCORING | _CALLOUTS:
             return
         if self._game_over():
             return
@@ -145,7 +180,7 @@ class Caller:
         self._begin_visit(player)
 
     def _open_visit(self, player, remote: bool) -> None:
-        if self._mode not in _SCORING:
+        if self._mode not in _SCORING | _CALLOUTS:
             return
         if self._game_over():
             return
@@ -162,18 +197,22 @@ class Caller:
         self._visit = (self._visit or 0) + 1
         self._clear_visit()
         self._opened_for = player
+        self._win_known = self._already_won()
         if not self._audible():
             return
-        self._maybe_deciding_leg(player)
-        seat = self._seat(player)
-        if seat is None:
-            return
-        remaining, double_out = seat
         # One player: the name is said once, at game on. "You require 40" needs no name when
         # nobody else can be meant ("in single player calling the name
         # makes no sense, after initial start").
         named = None if self._alone() else player
-        clips = need_phrase(named, int(remaining), bool(double_out), self.rng, self._voice())
+        own = self._own(named)
+        clips = [own] if own else []
+        if self._mode in _SCORING:
+            self._maybe_deciding_leg(player)
+            seat = self._seat(player)
+            if seat is not None:
+                remaining, double_out = seat
+                clips = need_phrase(named, int(remaining), bool(double_out), self.rng, self._voice(),
+                                    own=own) or clips
         if not clips:
             return
         self._emit(clips=clips, reason="turn", player=player, visit=self._visit,
@@ -335,6 +374,10 @@ class Caller:
         legs_sum = sum(legs) if has_legs else 0
         busted = bool(preview.get("preview_busted"))
         over = bool(preview.get("preview_over"))
+        success = bool(preview.get("preview_success"))
+        # One game without legs is won: the dart may be the winner's, or the last miss of the
+        # player who had the rest of the finisher's round. Said once, also when the others play on.
+        ending = self._winners_own(state) if state.get("winner") and not has_legs and not self._win_known else []
         each = bool(self.settings.get()["each_dart"])
         cap = preview.get("visit_cap") or 3
 
@@ -346,13 +389,13 @@ class Caller:
         if busted:
             self._speak(preview, visit_phrase(
                 busted=True, over=False, match=False, legs_won=0, solo=False,
-                total=None, rng=self.rng, voice=self._voice()), "bust")
+                total=None, rng=self.rng, voice=self._voice()) + ending, "bust")
             self._abandon_checkout(legs_sum, has_legs)
             return
         if over and has_legs:
             self._speak(preview, visit_phrase(
                 busted=False, over=True, match=True, legs_won=legs_sum, solo=False,
-                total=None, rng=self.rng, voice=self._voice()), "checkout")
+                total=None, rng=self.rng, voice=self._voice()) + self._winners_own(state), "checkout")
             self._legs_sum = legs_sum
             self._checkout_at = legs_sum
             return
@@ -365,18 +408,23 @@ class Caller:
             self._legs_sum = legs_sum
             self._checkout_at = legs_sum
             return
-        if over:
+        if success and not has_legs:
+            # also while the others still have their turn of this round: the finish is a finish
             self._speak(preview, visit_phrase(
                 busted=False, over=True, match=False, legs_won=0, solo=True,
-                total=None, rng=self.rng, voice=self._voice()), "checkout")
+                total=None, rng=self.rng, voice=self._voice()) + ending, "checkout")
             self._abandon_checkout(legs_sum, has_legs)
             return
         if not each and len(scores) == cap:
-            total = sum(points(s) for s in scores)
+            # the darts before the double that opens the player scored nothing
+            total = sum(points(s) for s in scores[preview.get("preview_unopened") or 0:])
             self._speak(preview, visit_phrase(
                 busted=False, over=False, match=False, legs_won=0, solo=False,
-                total=total, rng=self.rng, voice=self._voice()), "total")
+                total=total, rng=self.rng, voice=self._voice()) + ending, "total")
             self._abandon_checkout(legs_sum, has_legs)
+            return
+        if ending:
+            self._speak(preview, ending, "game_over")
             return
         self._clear_spoken(preview, legs_sum, has_legs)
 
@@ -418,7 +466,8 @@ class Caller:
             clips = visit_phrase(
                 busted=False, over=True, match=False, legs_won=0, solo=True,
                 total=None, rng=self.rng, voice=self._voice())
-        clips = clips + game_over_extras(self._mode, state, self._mode in _PARTY, self.rng, self._voice())
+        clips = (clips + self._winners_own(state)
+                 + game_over_extras(self._mode, state, self._mode in _PARTY, self.rng, self._voice()))
         self._speak(preview, clips, "checkout")
 
     def _speak(self, preview, clips, reason) -> None:

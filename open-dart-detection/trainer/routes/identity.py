@@ -257,6 +257,7 @@ def mount(app, ctx, pipe):
         if guests is not None and g is not None and g.live(time.time()):
             guests.end(g.grant_id, time.time())
             ctx.elog("guest_ended", why="removed")
+        ctx.callouts.remove(req.player)          # their voice goes with them
         return {"removed": roster.remove(req.player)}
 
     @app.post("/roster/color")
@@ -1194,6 +1195,7 @@ def mount(app, ctx, pipe):
             return _rename_refusal("name_in_use", "That name is already on this board.")
         if not roster.rename(old, new):
             roster.remember(new, npub=npub if state == "key" else None)
+        ctx.callouts.rename(old, new)
         if identity.normalize_player(st.player or "") == n_old:
             st.player = new
         _elog("identity_rename", player=n_new, was=n_old,
@@ -1310,7 +1312,15 @@ def mount(app, ctx, pipe):
         finally:
             del nsec
 
-    def _after_archive_import() -> None:
+    def _finished_runs() -> "set[str]":
+        """Every finished game this board holds; empty without storage."""
+        if stats is None:
+            return set()
+        return {str(g["run_id"]) for g in stats.games(include_untracked=True) if g.get("status") == "finished"}
+
+    def _after_archive_import(before: "set[str]") -> None:
+        """`before`: the games that were finished on this board already. Their scores were filed when
+        they were played, or left out for a reason."""
         import trainer.identity as ident_mod
         b = getattr(ctx, "bindings", None)
         if b is not None and stats is not None:
@@ -1325,25 +1335,22 @@ def mount(app, ctx, pipe):
                 _elog("error", where="bindings_rebuild", err=type(exc).__name__)
         if stats is None or ctx.local_lb is None:
             return
+        from trainer.pipeline.score import x01_leg_averages
+        from trainer.restored_scores import board_rows
         try:
-            rows = stats.games()
+            restored = [g for g in stats.games() if g["run_id"] not in before]
         except Exception as exc:
             _elog("error", where="highscores_rebuild", err=type(exc).__name__)
             return
-        try:
-            for game in rows:
-                if game.get("status") != "finished" or game.get("metric") is None:
-                    continue
-                ctx.local_lb.add({
-                    "game_mode": game.get("mode"),
-                    "metric": game.get("metric"),
-                    "metric_kind": game.get("metric_kind") or "higher_better",
-                    "player": game.get("player") or "",
-                    "run_id": game.get("run_id") or "",
-                    "details": game.get("summary"),
-                }, ctx.ts_fn())
-        except Exception as exc:
-            _elog("error", where="highscores_rebuild", err=type(exc).__name__)
+        for game in restored:
+            try:
+                start = (game.get("summary") or {}).get("start")
+                averages = (x01_leg_averages(stats, game["run_id"], start, int(game["metric"]))
+                            if start and game.get("metric") is not None else None)
+                for row in board_rows(game, averages=averages):
+                    ctx.local_lb.add(row, str(int(game.get("ended_ts") or game.get("started_ts") or 0)))
+            except Exception as exc:         # a damaged game costs its own score, not everybody's
+                _elog("error", where="highscores_rebuild", err=type(exc).__name__)
 
     @app.post("/identity/archive/export")
     async def identity_archive_export(request: Request):
@@ -1574,6 +1581,7 @@ def mount(app, ctx, pipe):
                 if blocked is not None:
                     return blocked
                 try:
+                    before = _finished_runs()
                     report = restore_events.restore_archive(
                         stats, opened, target_pk=holder, local_player_name=player)
                 except (env.ArchiveError, restore_events.ArchiveError) as exc:
@@ -1584,7 +1592,7 @@ def mount(app, ctx, pipe):
             finally:
                 del key
             from dataclasses import asdict
-            _after_archive_import()
+            _after_archive_import(before)
             return JSONResponse(status_code=200, content=asdict(report))
 
     @app.post("/identity/archive/key")

@@ -24,8 +24,8 @@ import { hostedPlayer, hostedRoomHref, isHostedSession } from '../lib/online/hos
 import { isOnlineBound } from '../lib/online/online'
 import { newGameAction } from '../lib/online/online_session'
 import { showSetup, startGame } from './setup'
-import { nextRematch } from '../lib/rematch'
-import { MODE_DESC } from '../lib/labels'
+import { isThatGame, nextRematch, shownGame, tabToRepeat } from '../lib/rematch'
+import { MODE_DESC, winText } from '../lib/labels'
 import { showHelp } from './help'
 import { kickPoll } from '../app/poll'
 import { clearDarts } from '../app/visit'
@@ -37,9 +37,9 @@ import { activeSession, endSession, homeSessionView, loadSession, nextBlock, sav
 import { renderHome } from './home'
 import { setCalibratedHook } from './calibrate'
 import { forgetTournamentMatch, resumeTournamentMatch } from './tournaments'
-import { getView, hideHomes, onViewShown, showHome, type OcdView } from '../app/views'
-import { refreshPlay } from './play'
-import type { LastGame } from '../lib/rematch'
+import { getLaunchedFromView, getView, hideHomes, onViewShown, showHome, type OcdView } from '../app/views'
+import { loadPlayLast, refreshPlay, rematchFromPlay } from './play'
+import type { LastGame, ShownGame } from '../lib/rematch'
 import { abandonStep, Latest } from '../lib/board_prompts'
 
 const DESC = MODE_DESC;
@@ -65,10 +65,14 @@ function hideAbandon(){
   _abandonThen=null
 }
 
-function showAbandon(detail: string, then: AbandonThen, tournament=false){
+/** `won`: somebody has won already and the others are playing for the places behind; '' otherwise.*/
+function showAbandon(detail: string, then: AbandonThen, tournament=false, won=''){
   const p=$('abandon-pane'); if(!p){ void then(); return }
-  $('abandon-what')?.classList.toggle('hidden', tournament)
+  $('abandon-what')?.classList.toggle('hidden', tournament || !!won)
   $('abandon-what-tournament')?.classList.toggle('hidden', !tournament)
+  $('abandon-what-won')?.classList.toggle('hidden', !won)
+  const w=$('abandon-won'); if(w) w.textContent=won
+  const y=$('abandon-yes'); if(y) y.textContent=won ? 'End game & continue' : 'Abandon & continue'
   const d=$('abandon-detail')
   if(d) d.textContent=detail||''
   _abandonThen=then
@@ -132,6 +136,8 @@ export function confirmAbandonIfPlaying(then: AbandonThen, detail?: string): voi
       : st.MODE
     // a tournament match is paused by this, not lost: the board keeps it in its bracket
     const tour = !!(v && v.tournament)
+    const now = (st.BATCH && v?.preview_state) || v?.state      // the winning dart may still be in the board
+    const won = now?.playing_for ? winText(now) : ''
     showAbandon(detail || ('Current: ' + who), async()=>{
       _abandonAsk.next()                             // Yes was tapped: no older ask may re-open it
       await req('/game/abandon',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -140,7 +146,7 @@ export function confirmAbandonIfPlaying(then: AbandonThen, detail?: string): voi
       clearDarts()
       if(tour) forgetTournamentMatch()
       await then()
-    }, tour)
+    }, tour, won)
   })()
 }
 
@@ -228,24 +234,27 @@ export function canStartFromHere(): boolean {
 /** The last game that started on this tablet can be started again from here: a game may start
  *  here (not an online match, not the hosted page) and there is one to repeat. The results
  *  screen's ▶ Play again after a Trainer game.*/
-export function canRepeatLastGame(shown?: { mode?: string | null, players?: unknown } | null): boolean {
+export function canRepeatLastGame(shown?: ShownGame | null): boolean {
   if(!canStartFromHere()) return false;
   const last=lastGameStored();
   if(!last) return false;
   if(!shown) return true;
   // The stored game must BE the game on this result: one started by the API or another tablet
   // leaves the key stale, and Play again would start a different game than the one shown.
-  const norm=(p: unknown)=>String(p||'').trim().toLowerCase();
-  const a=(last.players||[]).map(norm).sort().join('|');
-  const b=(Array.isArray(shown.players) ? shown.players : []).map(norm).sort().join('|');
-  return !!shown.mode && last.mode===shown.mode && a===b;
+  return isThatGame(last, shown);
 }
 
 /** 🔁 the same game again: mode, players and setup of the last game that started; with several
  *  unranked players the next player starts it (lib/rematch) — the tablet's own player
- *  stays who it was. Nothing to repeat yet: the picker, as New game.*/
-export async function repeatLastGame(): Promise<void> {
-  const last=lastGameStored();
+ *  stays who it was. `shown` is the game on the board: a Play game is repeated as Play's rematch,
+ *  never as the last Trainer game. Nothing to repeat yet: the picker, as New game.*/
+export async function repeatLastGame(shown?: ShownGame | null): Promise<void> {
+  const last=lastGameStored(), play=loadPlayLast();
+  if(tabToRepeat({ trainer: last, play }, getLaunchedFromView(), shown)==='play'){
+    if(play) await rematchFromPlay(true);
+    else showStartPicker('no previous game — pick one');
+    return;
+  }
   if(!last){ showStartPicker('no previous game — pick one'); return; }
   const next=nextRematch(last);
   await startGame(next.mode, next.players, next.cfg, { keepDefault: next!==last });
@@ -435,7 +444,10 @@ $('newgame').onclick=()=>{
 };
 // 🔁 repeat: same mode/players/config as the last game that actually started, one tap, no
 // picker — with several unranked players the starting order moves up by one. Falls back to the picker (like New game) when there's nothing to repeat yet.
-$('repeatgame').onclick=()=>{ confirmAbandonIfPlaying(repeatLastGame) };
+$('repeatgame').onclick=()=>{
+  const shown=shownGame(st.VIEW);          // before the ask: ending the game forgets it
+  confirmAbandonIfPlaying(()=>repeatLastGame(shown));
+};
 
 const ay=$('abandon-yes'), an=$('abandon-no')
 if(ay) ay.onclick=async()=>{

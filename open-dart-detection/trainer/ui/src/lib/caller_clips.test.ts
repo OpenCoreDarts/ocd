@@ -18,3 +18,8 @@ test('an older board gets the .wav URL it knows; a player clip has none', () => 
   assert.equal(legacyClipUrl('t20', 'thorsten'), '/caller/clips/t20.wav?v=thorsten')
   assert.equal(legacyClipUrl('players/ada', 'x'), null)
 })
+
+test('a player\'s own recording has its own address, whatever voice the call names', () => {
+  assert.equal(clipUrl('callouts/0123456789abcdef', 'ljspeech'), '/caller/callouts/0123456789abcdef')
+  assert.equal(legacyClipUrl('callouts/0123456789abcdef', 'ljspeech'), null)
+})

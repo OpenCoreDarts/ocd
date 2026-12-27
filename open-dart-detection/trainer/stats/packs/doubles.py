@@ -23,7 +23,8 @@ DRILLS = ("bobs_27", "around_the_clock", "checkout_routes", "jdc")
 SETTINGS = (
     ("Double drills", lambda u: u.mode in DRILLS, None),
     ("Checkout ladders", lambda u: u.mode in tm.LADDERS, None),
-    ("Solo X01", lambda u: u.mode == "x01", None),
+    ("Solo X01", lambda u: u.mode == "x01" and not u.party, None),
+    ("Party 501", lambda u: u.party, None),
     ("Match 501 · local", lambda u: u.mode == "match501" and not u.online, None),
     ("Match 501 · online", lambda u: u.mode == "match501" and u.online, None),
     ("Under pressure", lambda u: u.mode == "match501", lambda t: ctx_of(t).get("pressure") is True),

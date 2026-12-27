@@ -63,7 +63,7 @@ function paint(): void {
   if (!col || !card) { closeSheet(); return }
   const kind = v.chalk.kind === 'cricket' ? 'cricket' : 'x01'
   const el = host()
-  const data = sheetFromChalk(col, kind, v.chalk.leg ?? null, v.chalk.out !== 'straight')
+  const data = sheetFromChalk(col, kind, v.chalk.leg ?? null, (col.out ?? v.chalk.out) !== 'straight')
   // the name the card shows (a display name), not the stored one
   const shown = card.querySelector('.sc-name, .pcard-name, [data-mu="player-name"], .cr-name')
   const nm = shown && shown.textContent ? shown.textContent.trim() : ''

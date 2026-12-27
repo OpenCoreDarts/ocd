@@ -275,6 +275,8 @@ export type GameView = {
   /** A held dart ended the visit (leg won, game over; checkout family: a finish or a bust) — hold.preview.*/
   preview_visit_closed?: boolean
   preview_bust_idx?: number | null
+  /** Double-In: how many held darts, always the first ones, came before the opening double.*/
+  preview_unopened?: number
   /** A held dart checked out / won the leg or game — the game's own verdict. Absent on <0.11.97.*/
   preview_success?: boolean
   preview_scoreboard?: Scoreboard | null

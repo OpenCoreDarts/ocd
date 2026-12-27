@@ -31,10 +31,13 @@ import {
 } from '../lib/play_teams.ts'
 import {
   setupFor, allOpts, initialValues, shown, coerce, settle, shownChoices, seatOpts, seatAnswers, seatChoices,
+  recallSeats, rememberSeats,
 } from '../lib/setup_schema.ts'
-import type { ModeSetup, Opt, SeatValues, Values, Ctx } from '../lib/setup_schema.ts'
+import type { ModeSetup, Opt, SeatMemory, SeatValues, Values, Ctx } from '../lib/setup_schema.ts'
 import { validPlayer, openPlayerIdFor } from './users.ts'
+import { calloutsOffered, openCallouts } from './callouts.ts'
 import { openGuestPane } from './guest.ts'
+import { setIconLabel } from '../lib/icons.ts'
 import { renewedLine } from '../lib/renew.ts'
 import { startGame } from './setup.ts'
 import { askAfterAdding } from './sharing.ts'
@@ -193,7 +196,7 @@ function saveLineup(): void {
   localStorage.setItem(PLAY_LINEUP_KEY, serializeLineup(lineup))
 }
 
-function loadPlayLast(): LastGame | null {
+export function loadPlayLast(): LastGame | null {
   try {
     const raw = localStorage.getItem(PLAY_LAST_KEY)
     const g = raw ? JSON.parse(raw) : null
@@ -454,7 +457,7 @@ function readStored<T extends object>(key: string): T | null {
 /** Play's per-player answers for a mode. Killer numbers chosen earlier were kept under
  * their own key; they still open the picker. Play's memory only — never the Trainer's.*/
 function readStoredSeats(mode: string): SeatValues {
-  const seats = readStored<SeatValues>(playSeatsKey(mode)) || {}
+  const seats = recallSeats(readStored<SeatMemory>(playSeatsKey(mode)), optsSetup, lineup)
   if (mode === 'killer' && !Array.isArray(seats.number)) {
     const old = readStored<unknown[]>(KILLER_NUMBERS_KEY)
     if (Array.isArray(old)) seats.number = old.map(Number)
@@ -626,7 +629,8 @@ function paintOpts(): void {
 
   for (const o of shown(allOpts(optsSetup), c)) paintOpt(o)
 
-  // Per-player answers (a handicap's start and finish, a Killer number): one card per player.
+  // Per-player answers (a handicap's own rules, a Killer number): one row per player, so a full
+  // party still reads as a list. Where the row has no room, all of them go under the name.
   const seatList = seatOpts(optsSetup, c)
   if (seatList.length) {
     const answers = seatAnswers(optsSetup, c)
@@ -635,11 +639,13 @@ function paintOpts(): void {
     wrap.dataset.playSeats = seatList.map(o => o.id).join(' ')
     lineup.forEach((name, i) => {
       const card = document.createElement('div')
-      card.className = 'rounded-theme bg-surface-1 px-3 py-2 flex flex-col gap-1'
+      card.className = 'rounded-theme bg-surface-1 px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1'
       const nm = document.createElement('div')
-      nm.className = 'font-bold text-sm truncate'
+      nm.className = 'font-bold text-sm truncate flex-1 min-w-[7rem]'
       nm.textContent = name
-      card.appendChild(nm)
+      const keys = document.createElement('div')
+      keys.className = 'flex flex-wrap items-center gap-x-3 gap-y-1'
+      card.append(nm, keys)
       for (const o of seatList) {
         const choices = seatChoices(o, answers[o.id], i)
         const set = (v: string | number) => {
@@ -663,7 +669,13 @@ function paintOpts(): void {
             const hit = choices.find(ch => String(ch.v) === sel.value)
             if (hit) set(hit.v)
           }
-          card.appendChild(sel)
+          keys.appendChild(sel)
+        } else if (o.kind === 'toggle') {
+          const on = answers[o.id][i] === 'on'
+          const b = segBtn(o.label, on, true)
+          b.setAttribute('aria-label', name + ' ' + o.label.toLowerCase())
+          b.onclick = () => set(on ? 'off' : 'on')
+          keys.appendChild(b)
         } else {
           const row = document.createElement('div')
           row.className = 'flex flex-wrap gap-1'
@@ -673,13 +685,32 @@ function paintOpts(): void {
             b.onclick = () => set(ch.v)
             row.appendChild(b)
           }
-          card.appendChild(row)
+          keys.appendChild(row)
         }
       }
       wrap.appendChild(card)
     })
     body.appendChild(wrap)
   }
+
+  if (calloutsOffered() && PARTY_SHELF.some(t => t.mode === optsMode)) body.appendChild(calloutsRow())
+}
+
+/** Under a party game's options: the way to the players' own sounds, which only these games play.*/
+function calloutsRow(): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'flex flex-col gap-1 pt-3 border-t border-surface-2'
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.id = 'play-opts-callouts'
+  b.className = 'inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-theme text-sm font-bold bg-surface-2 self-start'
+  setIconLabel(b, 'mic', 'Record callouts')
+  b.onclick = () => { void openCallouts(lineup) }
+  const note = document.createElement('div')
+  note.className = 'text-xs text-ink-faint'
+  note.textContent = 'Each player’s own sound, played when it is their turn'
+  row.append(b, note)
+  return row
 }
 
 function buildOptsConfig(): { mode: string; cfg: Record<string, unknown> } | { error: string } {
@@ -691,7 +722,8 @@ function buildOptsConfig(): { mode: string; cfg: Record<string, unknown> } | { e
   const built = optsSetup.build(optsMode, players, c)
   if ('error' in built) return built
   if (optsSetup.seat.length) {
-    localStorage.setItem(playSeatsKey(optsMode), JSON.stringify(seatAnswers(optsSetup, c)))
+    const key = playSeatsKey(optsMode)
+    localStorage.setItem(key, JSON.stringify(rememberSeats(readStored<SeatMemory>(key), optsSetup, c, lineup)))
   }
   if (usingTeamsForOpts() && teams) return { mode: built.mode, cfg: withTeamsConfig(built.cfg, teams) }
   return built
@@ -872,6 +904,12 @@ export function init(): void {
         setMsg('✓ guest ' + display + ' added')
       })
     }
+  }
+
+  const own = $('play-callouts')
+  if (own) {
+    own.classList.toggle('hidden', !calloutsOffered())
+    own.onclick = () => { void openCallouts(lineup) }
   }
 
   const moreBtn = $('play-more-toggle')

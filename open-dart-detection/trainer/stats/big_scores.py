@@ -21,19 +21,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from trainer.games.base import points
+from trainer.games.base import dart_points
 from trainer.guest import RESERVED
 from trainer.stats.recap import stats_off_for
+from trainer.stats.x01_metrics import is_x01
 
 DARTS_PER_VISIT = 3
 # x01 runs per SQL read: one variable each, and an old SQLite allows 999.
 RUNS_PER_READ = 400
-
-
-def _is_x01(mode: str | None) -> bool:
-    """Solo x01 at any start and out rule (`x01`, `x01_301`, `x01_so` ...) and the 501 match."""
-    m = str(mode or "")
-    return m == "match501" or m == "x01" or m.startswith("x01_")
 
 
 def _norm(name) -> str:
@@ -54,7 +49,7 @@ def visit_marks(throws: list[dict], owner: str) -> list[tuple[str, int, float]]:
         for darts in _visits(stream):
             if len(darts) > DARTS_PER_VISIT or any((d.get("context") or {}).get("bust") for d in darts):
                 continue
-            total = sum(points(d["score"]) for d in darts)
+            total = sum(dart_points(d["score"], d.get("context")) for d in darts)
             out.append((player, total, max(float(d.get("captured_ts") or 0.0) for d in darts)))
     return out
 
@@ -92,7 +87,7 @@ def _stats_off_names(config) -> frozenset:
 def big_scores(store, since_ts: float = 0.0, limit: int = 50) -> list[dict]:
     """One row per player with a 140+ in the window: {player, n180, n140, last_ts}, best first
     (180s, then 140+, then the most recent). `since_ts` = 0 is all time."""
-    games = [g for g in store.games() if _is_x01(g.get("mode"))]
+    games = [g for g in store.games() if is_x01(g.get("mode"))]
     owner = {g["run_id"]: _norm(g.get("player")) for g in games}
     # Mixed match501 keeps one tracked row; skip stats_off seats so 180/140+ stay clean.
     off_by_run = {g["run_id"]: _stats_off_names(g.get("config")) for g in games}

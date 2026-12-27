@@ -15,6 +15,8 @@ from trainer import send_consent, stage_retention
 from trainer.throw_store import StageWriteError
 from trainer.pipeline.score import restore_record_ids as _restore_record_ids
 from trainer.pipeline.skip import persist_skip_log as _persist_skip_log
+from trainer.pipeline.game_shapes import decided_places
+from trainer.pipeline.visit import announce_places, end_without_a_dart
 from trainer.tournament.runner import free_play_stats
 
 
@@ -172,6 +174,8 @@ def mount(app, ctx, pipe):
                         raise HTTPException(status_code=400,
                                             detail="double_out must be true or false for one player")
                     cfg["double_out"] = do[0]
+        if req.mode in ("x01", "match501") and isinstance(cfg.get("double_in"), list):
+            raise HTTPException(status_code=400, detail="double_in is one choice for all players here")
         if req.mode == "match501":
             if cfg.get("ranked") and any(stats_off):
                 raise HTTPException(
@@ -253,14 +257,18 @@ def mount(app, ctx, pipe):
         if not callable(skip):
             raise HTTPException(status_code=409,
                                 detail="this game does not support skipping a player")
-        before = st.game.current_player
+        before, decided = st.game.current_player, decided_places(st.game)
         try:
             skip()
         except ValueError as e:
             raise HTTPException(status_code=409, detail=str(e))
         _stats_safe(lambda: _persist_skip_log(stats, st))
         _elog("skip_player", skipped=before, next=st.game.current_player, run_id=st.run_id)
-        pipe.pub_turn()
+        announce_places(pipe, decided)
+        if st.game.is_over:
+            end_without_a_dart(pipe)        # it was the last turn of the catch-up round
+        else:
+            pipe.pub_turn()
         _touch()
         return {"skipped": before, "next": st.game.current_player, **_game_view()}
 

@@ -23,6 +23,7 @@ import org.opendart.board.net.PowerPost
 import org.opendart.board.net.PowerWords
 import org.opendart.board.net.ProbeResult
 import org.opendart.board.net.Subnet
+import org.opendart.board.record.RecordActivity
 import org.opendart.board.state.MemoryRememberedStore
 import org.opendart.board.state.RememberedPi
 import org.opendart.board.ui.MainActivity.Tab
@@ -114,6 +115,22 @@ class MainActivityTest {
         assertEquals("http://192.168.0.10:8788/", a.trainerUrl)
         assertEquals(0, api.posts)
         assertEquals(1, a.trainerLoadCount)
+    }
+
+    // The board's recorder runs in the app; any other https address still goes to a browser.
+    @Test fun the_boards_recorder_opens_in_the_app_and_nothing_else_does() {
+        store.save(RememberedPi("192.168.0.10", 0, true, true, "Dart Room"))
+        api.modeResult = trainerHealthy
+        api.trainerUp = true
+        val a = launch()
+        val client = shadowOf(a.webTrainer).webViewClient
+        val recorder = "https://192.168.0.10:8789/?k=abc#Ann"
+        assertTrue(client.shouldOverrideUrlLoading(a.webTrainer, recorder))
+        val opened = shadowOf(a).nextStartedActivity
+        assertEquals(RecordActivity::class.java.name, opened.component?.className)
+        assertEquals(recorder, opened.getStringExtra(RecordActivity.EXTRA_URL))
+        assertTrue(client.shouldOverrideUrlLoading(a.webTrainer, "https://192.168.0.11:8789/?k=abc"))
+        assertEquals(android.content.Intent.ACTION_VIEW, shadowOf(a).nextStartedActivity.action)
     }
 
     @Test fun remembered_pi_in_autodarts_shows_the_mode_card_with_a_trainer_button() {

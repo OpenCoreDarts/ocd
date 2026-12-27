@@ -40,8 +40,9 @@ def _types(cl):
 def test_game_start_carries_identity(tmp_path):
     cl = _cl(tmp_path)
     evs = _events(cl)
-    assert [e["type"] for e in evs] == ["game_start"]
-    d = evs[0]["data"]
+    assert [e["type"] for e in evs] == ["board_wake", "game_start"]
+    assert evs[0]["data"] == {"for": "game_new"}
+    d = evs[1]["data"]
     assert d["mode"] == "count_up" and d["run_id"] and d["player"]
     assert isinstance(d["players"], list) and d["players"]
     assert d["config"] == {"rounds": 3}
@@ -51,7 +52,7 @@ def test_batch_flow_dart_landed_then_throw(tmp_path):
     cl = _cl(tmp_path, batch=True)
     for _ in range(3):
         cl.post("/detect")
-    assert _types(cl) == ["game_start", "dart_landed", "dart_landed", "dart_landed",
+    assert _types(cl) == ["board_wake", "game_start", "dart_landed", "dart_landed", "dart_landed",
                           "visit_full"]     # third held dart announces wait-for-pull
     cl.post("/visit/commit")
     types = _types(cl)
@@ -87,7 +88,7 @@ def test_nonbatch_dart_landed_precedes_its_throw(tmp_path):
     cl = _cl(tmp_path, batch=False)
     cl.post("/detect")
     types = _types(cl)
-    assert types == ["game_start", "dart_landed", "throw"]
+    assert types == ["board_wake", "game_start", "dart_landed", "throw"]
 
 
 def test_pipeline_auto_bounce_publishes_dart_landed_bounce(tmp_path):
@@ -180,7 +181,7 @@ def test_count_up_dart_landed_hit_is_none(tmp_path):
 def test_events_carry_player_color(tmp_path):
     """Player colour is additive, resolved, and never null on play events."""
     cl = _cl(tmp_path)
-    d = _events(cl)[0]["data"]                       # game_start (direct publish, NOT _pub)
+    d = _events(cl)[1]["data"]                       # game_start (direct publish, NOT _pub)
     assert d["player_color"] == "#ff5200"            # slot-0 default, nothing picked
     assert d["player_colors"] == ["#ff5200"] * len(d["players"])
     cl.post("/detect")
@@ -353,7 +354,7 @@ def test_turn_is_announced_and_only_on_a_change(tmp_path):
     held one player's colour for a whole visit."""
     cl = _cl(tmp_path, batch=True, mode="match501",
              config={"players": ["ann", "bob"], "legs": 1, "start": 501})
-    assert [e["type"] for e in _events(cl)] == ["game_start"], (
+    assert _types(cl) == ["board_wake", "game_start"], (
         "game_start already names the thrower — no turn should chase it")
     for _ in range(3):
         cl.post("/detect")

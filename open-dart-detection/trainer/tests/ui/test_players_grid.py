@@ -20,6 +20,9 @@ from playwright.sync_api import expect
 
 TABLET_PORTRAIT = {"width": 800, "height": 1280}
 TABLET_LANDSCAPE = {"width": 1280, "height": 800}
+# tablets narrower than that one in portrait: the keys' own widths leave no room for a name beside them
+NARROW_TABLETS = [{"width": 600, "height": 960}, {"width": 640, "height": 1024}, {"width": 720, "height": 1280},
+                  {"width": 767, "height": 1024}]
 
 # longer than the name column at the title size (16 px since; it was cut at 18 px with "-the-third")
 LONG = "bartholomew-von-dartington-the-third-of-dartshire"
@@ -89,6 +92,8 @@ _MEASURE = """(sel) => [...document.querySelectorAll(sel)].map(r => {
     seat: box(r.parentElement && r.parentElement.querySelector(':scope > .play-check')),
     settings: box(r.querySelector('.roster-settings')),
     help: box(r.querySelector('.roster-id-act')),
+    swatch: box(r.querySelector('.roster-swatch')),
+    nameBox: box(name),
     stats: box(r.querySelector('.roster-stats')),
     parts,
     idOverflow: id ? id.scrollWidth - id.clientWidth : 0,
@@ -159,6 +164,47 @@ def test_players_list_rows_share_one_column_grid(ui, viewport):
     expect(ui.locator("#user-list .roster-row[data-name='camille'] .roster-id-help")).to_be_visible()
     rows = ui.evaluate(_MEASURE, "#user-list .roster-row")
     _assert_grid(rows, "players %dx%d" % (viewport["width"], viewport["height"]))
+
+
+@pytest.mark.parametrize("viewport", NARROW_TABLETS, ids=lambda v: str(v["width"]))
+def test_a_narrower_tablet_reads_every_name_in_players(ui, viewport):
+    """Below the width the keys need beside a name, the name has the row's first line and the keys
+    stand under it, still on one column grid. Before, the name was what the keys left over: one
+    letter and dots."""
+    ui.set_viewport_size(viewport)
+    _seed(ui)
+    ui.click("#user-chip")
+    expect(ui.locator("#user-pane")).to_be_visible()
+    expect(ui.locator("#user-list .roster-row[data-name='tester2'] .roster-renew")).to_be_visible()
+    expect(ui.locator("#user-list .roster-row[data-name='camille'] .roster-id-help")).to_be_visible()
+    rows = ui.evaluate(_MEASURE, "#user-list .roster-row")
+    assert len(rows) >= len(STATES), rows
+    first = rows[0]
+    for row in rows:
+        label = "%d row %s" % (viewport["width"], row["name"])
+        if len(row["name"]) <= SHORT:
+            assert not row["nameCut"], (label, "a short name is cut", row)
+        assert max(p["r"] for p in row["parts"]) <= row["row"]["r"] + 1, (label, row)
+        assert row["idOverflow"] <= 1, (label, "the ID state spills out of its column")
+        assert row["nameBox"]["x"] >= row["swatch"]["r"], (label, "the colour covers the name", row)
+        for col in ("badge", "help", "settings", "stats"):
+            assert row[col] and abs(row[col]["x"] - first[col]["x"]) <= 1, (label, col, row[col], first[col])
+        # the keys are one line of their own
+        t0, b0 = row["badge"]["t"], row["badge"]["b"]
+        off = [c for c in ("settings", "stats") if row[c]["t"] >= b0 or row[c]["b"] <= t0]
+        assert not off, (label, "the keys wrap", off, row)
+
+
+@pytest.mark.parametrize("viewport", NARROW_TABLETS, ids=lambda v: str(v["width"]))
+def test_a_narrower_tablet_reads_every_name_in_play(ui, viewport):
+    """Play's lineup has fewer keys on the row (no Settings, Global or ✕), so one line still holds."""
+    ui.set_viewport_size(viewport)
+    _seed(ui)
+    ui.click("#view-play")
+    expect(ui.locator("#play-lineup .roster-row[data-name='tester2'] .roster-renew")).to_be_visible()
+    expect(ui.locator("#play-lineup .roster-row[data-name='camille'] .roster-id")).to_have_text("Back up ID")
+    rows = ui.evaluate(_MEASURE, "#play-lineup .roster-row")
+    _assert_grid(rows, "play %d" % viewport["width"])
 
 
 def test_the_question_mark_still_opens_the_explainer_under_the_row(ui):

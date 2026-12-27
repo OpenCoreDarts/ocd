@@ -19,10 +19,29 @@ export function scorePoints(score: string): number {
   return v;
 }
 
+/** What one dart was worth to its player: nothing before the opening double.*/
+export function dartPoints(d: VisitDart): number {
+  return d.unopened ? 0 : scorePoints(d.score);
+}
+
 export function visitPoints(darts: VisitDart[]): number {
   let n = 0;
-  for (const d of darts) n += scorePoints(d.score);
+  for (const d of darts) n += dartPoints(d);
   return n;
+}
+
+/** Double-In: a double or the inner bull opens the player; the outer bull does not.*/
+function opens(d: VisitDart): boolean {
+  return /^(?:D\d{1,2}|BULL|50)$/i.test(d.score || "");
+}
+
+/** Mark the darts in front of the opening double. True once the player is open.*/
+export function markUnopened(darts: VisitDart[]): boolean {
+  for (const d of darts) {
+    if (opens(d)) return true;
+    d.unopened = true;
+  }
+  return false;
 }
 
 /** What a visit actually scored: a bust scores nothing, however good the darts were.*/

@@ -35,6 +35,13 @@ test('the match-winning dart lights the WINNER\'s card — no card is on turn on
   assert.equal(successCard(before, { players: ['Ann', 'Bob'], is_over: true, winner: null }), null)
 })
 
+test('a win shared on the last dart lights the thrower who caught up, not the first winner', () => {
+  const players = ['Ann', 'Bob', 'Cat']
+  const after = (winners: string[]) => ({ players, is_over: true, winner: winners[0], winners })
+  assert.equal(successCard({ players, current: 2, is_over: false }, after(['Ann', 'Cat'])), 2)
+  assert.equal(successCard({ players, current: 1, is_over: false }, after(['Ann', 'Cat'])), 0)
+})
+
 test('a leg won mid-match lights the THROWER\'s card, not the next leg\'s starter', () => {
   // the preview is already the next leg, where Ann (seat 0) throws first
   const before = { players: ['Ann', 'Bob'], current: 1, display_current: 1, is_over: false }
@@ -106,3 +113,9 @@ test('re-served events never pulse: a reload, a later catch-up, a reloaded batch
   assert.equal(m.onView({ batch: false, throws_in_session: 2, state: st0 }, st0, 4000), true)
 })
 
+
+test('a finish for 3rd place that ends the game lights that player, not the winner', () => {
+  const players = ['ann', 'bob', 'cat', 'dan']
+  const before = { players, current: 3, winner: 'ann', is_over: false, playing_for: { place: 3 } }
+  assert.equal(successCard(before, { players, current: 3, winner: 'ann', is_over: true }), 3)
+})

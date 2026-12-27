@@ -60,6 +60,8 @@ export type VisitDart = {
   y?: number | null;
   /** The dart hit and fell out: scores as the miss it is, shown as BO.*/
   bounce?: boolean;
+  /** Double-In: thrown before the player's opening double, so it scored nothing.*/
+  unopened?: boolean;
 };
 
 /** One wire dart (hub journal row, trainer held dart, online open visit) as a VisitDart.*/
@@ -312,6 +314,8 @@ export type HubStateResponse = {
     start?: number;
     legs_to_win?: number;
     double_out?: boolean;
+    /** Double-In: scoring opens on a double or the inner bull (absent = off).*/
+    double_in?: boolean;
     leg_starter?: number;
   };
   snapshot?: {

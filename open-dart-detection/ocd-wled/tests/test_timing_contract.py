@@ -27,3 +27,12 @@ def _trainer_default(var: str) -> float:
                                        ("DT_LED_CELEBRATE_S", "celebrate_s")])
 def test_both_sides_default_the_same_led_timing(var, field):
     assert _trainer_default(var) == getattr(Config(), field)
+
+
+@pytest.mark.skipif(not PARAMS.exists(), reason="trainer source not in this checkout")
+def test_the_board_repeats_its_wake_sooner_than_the_strip_can_go_dark():
+    """A second wake inside the pause is left out because the strip is still lit from the first."""
+    from ocd_wled.config import MIN_IDLE_OFF_MIN
+    m = re.search(r"^BOARD_WAKE_REPEAT_S = _env_s\(\"DT_BOARD_WAKE_REPEAT_S\", ([0-9.]+)\)", PARAMS.read_text(), re.M)
+    assert m, "trainer/params.py no longer names the pause between two wakes"
+    assert float(m.group(1)) < MIN_IDLE_OFF_MIN * 60

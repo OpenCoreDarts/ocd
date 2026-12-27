@@ -1,5 +1,6 @@
 package org.opendart.board.web
 
+import android.net.Uri
 import java.net.URI
 import org.opendart.board.net.isPrivateIp
 
@@ -18,4 +19,10 @@ fun isBoardPage(url: String): Boolean {
     } catch (_: Exception) {
         false
     }
+}
+
+internal fun originOf(url: String): String {
+    val uri = Uri.parse(url)
+    val port = if (uri.port == -1) "" else ":${uri.port}"
+    return "${uri.scheme}://${uri.host}$port"
 }

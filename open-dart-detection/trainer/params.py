@@ -241,6 +241,10 @@ _RELEASE_LIGHT_GUARD_S = _env_s("DT_RELEASE_LIGHT_GUARD_S", _ANCHOR_FLASH_GUARD_
 # awake for CAMERA_LEASE_S after its last request — never longer, so a closed tab cannot.
 CAMERA_STANDBY_MIN = env_num("DT_CAMERA_STANDBY_MIN", 0.0, float)
 CAMERA_LEASE_S = _env_s("DT_CAMERA_LEASE_S", 30.0)
+# `board_wake` goes out at most this often: the calibration's live view asks for a picture about
+# once a second, and the event list is short. It must stay under the shortest time after which a
+# light may go dark by itself (ocd_wled.config.MIN_IDLE_OFF_MIN), or a wake is left out in the dark.
+BOARD_WAKE_REPEAT_S = _env_s("DT_BOARD_WAKE_REPEAT_S", 30.0)
 # The pull-time
 # `turn` publication flips the player-zone LED ~instantly, while the new visit's reference was
 # photographed under the OLD lighting — AE + reflection drift then crosses the trigger at the same

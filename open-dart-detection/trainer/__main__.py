@@ -429,6 +429,7 @@ def main(argv=None) -> None:
     )
     # A key backup import may only move the id when it was derived, never over a configured one.
     app.state.ctx.rig_id_auto = rig_id_is_auto(args.rig_id)
+    app.state.ctx.recorder.host = args.host     # reachable where the board's own page is, nowhere else
     app.state.ctx.board_model = board_model     # the first calibration brings its model in
     if submitter is not None and not central_status.get("locked"):
         # Every start: prove the player keys to central, ahead of any queued upload — central files a

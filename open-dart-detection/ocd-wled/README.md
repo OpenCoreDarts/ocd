@@ -41,6 +41,7 @@ journalctl -u ocd-wled -f
 | `WLED_URL`        | `http://localhost`      | WLED or a local WLED-compatible service      |
 | `BRIGHTNESS`      | `128`                   | WLED brightness 0–255                        |
 | `IDLE_COLOR`      | `255,140,0`             | Idle solid RGB                               |
+| `IDLE_OFF_MIN`    | `10`                    | Dark after this many minutes without a game; `0` = never, less than 1 counts as 1 |
 | `SEGMENTS`        | (unset)                 | Real-WLED zone count (all three required)    |
 | `PLAYER_SEGMENT`  | (unset)                 | Real-WLED player-zone index                  |
 | `STATUS_SEGMENT`  | (unset)                 | Real-WLED status-zone index                  |
@@ -59,6 +60,19 @@ After editing:
 ```bash
 sudo systemctl restart ocd-wled
 ```
+
+## Between games
+
+After a game the strip shows the idle colour. It goes dark after `IDLE_OFF_MIN` minutes, and at
+once when the board is switched off between games.
+
+It comes back on with the next game or calibration. The board says so just before it takes its
+picture of the empty board (`board_wake` on the event stream), so the picture has its light.
+
+The strip stays lit while a game is open, also when nobody throws. Light is part of what the
+cameras see, and a change in the middle of a game could cost a dart. End the game to let it rest.
+
+After a restart, for example an update at night, a dark strip stays dark until somebody plays.
 
 ## WLED shim
 

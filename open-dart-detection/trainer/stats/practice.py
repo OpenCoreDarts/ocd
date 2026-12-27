@@ -23,6 +23,8 @@ from trainer.guest import RESERVED
 from trainer.stats.recap import (
     _diagnosis_for, _is_x01, _thrower_throws, norm_player, player_stats_off,
 )
+from trainer.stats.recent import _mine
+from trainer.stats.x01_metrics import stats_mode
 
 WEEK_S = 7 * 86400
 # Home's groups (trainer/ui/src/lib/home_model.ts GROUPS), short names for a one-third tile.
@@ -47,14 +49,6 @@ _cache: dict = {}             # (id(store), player) -> (key, {"diag":…, "lowes
 _diag_seen: dict = {}         # (id(store), run_id, player) -> (writes, diagnosis), results screen
 
 
-def _mine(g: dict, player: str) -> bool:
-    if player_stats_off(g.get("config") or {}, player):
-        return False
-    if norm_player(g.get("player")) == player:
-        return True
-    return player in {norm_player(n) for n in ((g.get("config") or {}).get("players") or [])}
-
-
 def remember_diagnosis(store, run_id: str, player: str, diagnosis) -> None:
     """The results screen built this line for this game (routes/social.py): keep it, with the
     store's write count it was built at, so Home does not read 200 games again."""
@@ -77,7 +71,7 @@ def last7(games: list[dict], player: str, now: float) -> list[dict]:
             continue
         seen.add(run)
         for name, modes in GROUPS:
-            if g.get("mode") in modes:
+            if stats_mode(g.get("mode")) in modes:
                 counts[name] += 1
     return [{"label": name, "n": counts[name]} for name, _m in GROUPS]
 
@@ -110,7 +104,7 @@ def _lowest_double(store, games, player):
     picked: list = []
     complete = 0
     # Only modes that throw at doubles are read: a Count-Up's darts are never decoded here.
-    cands = sorted((g for g in games if g.get("mode") in DOUBLES_MODES and _mine(g, player)),
+    cands = sorted((g for g in games if stats_mode(g.get("mode")) in DOUBLES_MODES and _mine(g, player)),
                    key=lambda r: float(r.get("ended_ts") or r.get("started_ts") or 0), reverse=True)
     # A store that reads in batches (the recap's history, recap._History) gets the games a page
     # at a time: one statement for the usual case, not one per game.

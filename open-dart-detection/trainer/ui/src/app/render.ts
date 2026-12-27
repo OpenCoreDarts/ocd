@@ -29,7 +29,7 @@ import { setGlow } from '../lib/glow'
 import { lookupPhase, PHASE } from '@ocd/matchview'
 import { syncVisitsSheet } from './visits_sheet'
 import { st, clearSelection } from '../lib/state'
-import { catchUpMsg, playedLabel } from '../lib/labels'
+import { catchUpMsg, placeLabel, playedLabel, rankFigure, winText } from '../lib/labels'
 import { accentIn, inkFor, hairline, dimmed, translucent } from '../lib/colors'
 import { paintTeamsX01Html, paintTeamsCricketHtml } from '../lib/play_teams'
 import type { CalibrationInfo, Chalk, GameView } from '../lib/types'
@@ -44,12 +44,12 @@ import {
     clearDarts, renderHeld, renderSlots, setVisitTotal, visitLine, visitPoints, syncBounce,
   sizeSlotText, syncOppPinFx,
 } from './visit'
-import { countedLead, savedForSlots, visitDartCount, visitForSlots, visitIsLocal } from '../lib/visit_slots'
+import { countedLead, unopenedDarts, savedForSlots, visitDartCount, visitForSlots, visitIsLocal } from '../lib/visit_slots'
 import { noteDartsOnScreen } from './shown'
 import { syncLowGlobalBanner } from './contact'
 import { syncOnlineTurn } from './online_turn'
 import { syncScreenOn } from '../lib/wake_lock'
-import { first9Label, matchPart, playerRoundLabel, seatRound, statusLine } from '../lib/leg_round.ts'
+import { doubleInLine, first9Label, matchPart, playerRoundLabel, seatRound, statusLine } from '../lib/leg_round.ts'
 import { scoreboardTone, scoreboardToneClass } from '../lib/score_tone'
 import { cardTarget } from '../lib/card_target.ts'
 import { bullAwaitsMyPull, closedVisitMsg, pullKeyAwaited, pullMsg, throwerRemaining } from '../lib/turn_view'
@@ -189,6 +189,25 @@ function syncSuccessMoment(v: GameView, before){
   clearTimeout(successTimer);
   successTimer = setTimeout(() => { if(o) o.classList.remove('success-moment'); clearSuccessCards(); }, SUCCESS_MS);
 }
+/** More cards than fit: the thrower's card comes into view when the turn moves. In between the list
+ *  stays where a hand left it; a turned tablet counts as a new turn.*/
+let turnCardShown = '';
+function showTurnCard(): void {
+  const list = $('match-board');
+  const cards = Array.from(list.querySelectorAll<HTMLElement>('.pcards[data-many] > .pcard'));
+  const i = cards.findIndex((c) => c.classList.contains('is-turn'));
+  if (i >= 0 && !list.clientHeight) return;      // not on screen yet: the next paint shows it
+  const key = i < 0 ? '' : [i, cards.length, list.clientWidth, list.clientHeight].join('/');
+  if (key === turnCardShown) return;
+  turnCardShown = key;
+  if (i < 0) return;
+  const ring = parseFloat(getComputedStyle(list).paddingTop) || 0;   // the turn ring lies outside the card, in this much room
+  const view = list.getBoundingClientRect(), card = cards[i].getBoundingClientRect();
+  const over = card.bottom + ring - view.bottom, under = view.top - (card.top - ring);
+  if (over > 0) list.scrollTop += Math.ceil(over);
+  else if (under > 0) list.scrollTop -= Math.ceil(under);
+}
+
 /** After #match-board is painted: mark the lit card, joining the pulse where it already is.*/
 function paintSuccessCard(){
   const a = success.active(performance.now());
@@ -281,6 +300,9 @@ function _renderView(v: GameView|null|undefined){
   { const sb0 = (st.BATCH && v.preview_scoreboard) ? v.preview_scoreboard : v.scoreboard;
     st.EMPTY_NOTE = (sb0 && sb0.empty_note) || ''; }
   const before = st.VIEW && st.VIEW.state;               // the state before these darts ('s thrower)
+  // what the status cell said on its own until now: a game that ends on a pull or a skip replaces it
+  const saidBefore = [st.STATUS_LINE, catchUpMsg((st.BATCH && st.VIEW && st.VIEW.preview_state) || before),
+    st.VIEW ? statusDetail(st.VIEW).text : ''];
   st.VIEW = v;                                         // cancel/slots/msg need a live held snapshot
   syncVisit(v);
   syncSuccessMoment(v, before);
@@ -325,7 +347,7 @@ function _renderView(v: GameView|null|undefined){
     : mp ? paintMultiplayer(s, v)
     : s.game==='match501' ? paint501(s, v)
     : null;
-  if(board!=null){ $('match-board').innerHTML = board; paintSuccessCard(); }
+  if(board!=null){ $('match-board').innerHTML = board; paintSuccessCard(); requestAnimationFrame(showTurnCard); }   // next frame: the panel has its height
   // Closest to the Pin: theme-token crosshair at target_mm; cleared when leaving the mode.
   setPinMark(isPin && s.target_mm ? s.target_mm : null);
   // The scorer's chalkboard: committed visits only (v.chalk never carries the held darts), for
@@ -360,7 +382,8 @@ function _renderView(v: GameView|null|undefined){
     ? s.three_dart_avg : null;
   // No average to show? The game may have a short info line for that row instead — Checkout's
   // "out 42" (the number, not only the route), Treble-until's dart count.
-  const info = (avg==null || avg==='') ? ((sb && sb.info) || '') : ('Ø'+avg);
+  const waits = doubleInLine(s && s.needs_double_in, !!(s && s.is_over));
+  const info = waits || ((avg==null || avg==='') ? ((sb && sb.info) || '') : ('Ø'+avg));
   $('ginfo').textContent = info;
   // who is at the oche — the score box leads the panel now, so it says whose score it is
   const who = (s && (s.display_current_player || s.current_player)) || v.player || '';
@@ -368,7 +391,7 @@ function _renderView(v: GameView|null|undefined){
   $('ginfo').classList.toggle('hidden', !info);
   // The round in the score box, from the PREVIEW state like the dart count.
   const f9Box = $('gfirst9');
-  if (f9Box) { const f = first9Label(s && s.first9); f9Box.textContent = f; f9Box.classList.toggle('hidden', !f) }
+  if (f9Box) { const f = waits ? '' : first9Label(s && s.first9); f9Box.textContent = f; f9Box.classList.toggle('hidden', !f) }
   const rdBox = $('ground');
   if (rdBox) {
     const r = playerRoundLabel(s);
@@ -451,7 +474,7 @@ function _renderView(v: GameView|null|undefined){
     const played = playedLabel(v.mode || st.MODE, s0);
     if(!st.GAMEOVER_MSG){
       st.GAMEOVER_MSG = (s0 && s0.winner)
-        ? ('🏆 '+s0.winner+' wins!')
+        ? ('🏆 '+winText(s0)+'!')
         : played;
     }
     // The OVER status is the screen they are looking at (full live board). Name
@@ -460,19 +483,26 @@ function _renderView(v: GameView|null|undefined){
     // mid-word. The summary pane names the mode in full anyway.
     const narrow = window.innerWidth < 600;
     const want = (s0 && s0.winner)
-      ? ('🏁 '+s0.winner+' wins'+(narrow?'':' · '+played)+' — See results')
+      ? ('🏁 '+winText(s0)+(narrow?'':' · '+played)+' — See results')
       : ('🏁 '+played+' — See results');
+    // several players on one board: the finishing dart's own line says a number, not who won
+    if(s0 && s0.multiplayer && s0.winner && st.GAMEOVER_MSG.startsWith('GAME OVER')){
+      const said = '🏁 '+st.GAMEOVER_MSG;
+      st.GAMEOVER_MSG = winText(s0);
+      if(($('msg').textContent||'').startsWith(said))
+        $('msg').textContent = '🏁 '+st.GAMEOVER_MSG+' — check the last dart, then See results';
+    }
     const cur = $('msg').textContent||'';
     const holdFinish = cur.includes('tap to fix') || cur.includes('check the last dart');
-    if(cur!==want && !holdFinish && (cur==='' || cur.includes('See results')
+    if(cur!==want && !holdFinish && (cur==='' || saidBefore.includes(cur) || cur.includes('See results')
        || cur.includes('GAME OVER') || cur.includes('game over'))){
       $('msg').textContent=want;
     }
   }
   else if(detail.phase==='won'){                 // leg decided mid-visit -> stop throwing
     setReady('won');
-    if(!($('msg').textContent||'').includes('leg won')
-       && !($('msg').textContent||'').includes('See results')){
+    const said=$('msg').textContent||'';
+    if(said!==detail.text && !said.includes('leg won') && !said.includes('See results')){
       $('msg').textContent=detail.text;
     }
   }
@@ -588,6 +618,7 @@ function syncVisit(v: GameView): void {
     if(v.held_hits!==undefined) st.HELD_HITS=v.held_hits||[];
     st.BUST_IDX = (v.preview_bust_idx===undefined||v.preview_bust_idx===null)?null:v.preview_bust_idx;
     if(st.SEL!=null && st.SEL>=3) clearSelection();
+    st.UNOPENED = localVisit ? unopenedDarts(hd, v.preview_unopened) : 0;
     if(!hd.length){ st.HELD_HITS=[]; st.BUST_IDX=null; }
     if(!localVisit) clearSelection();
     renderHeld(hd);
@@ -737,7 +768,11 @@ function statusDetail(v): { phase: VisitPhase; text: string } {
   const pinLive = v.state && v.state.game === 'pin_sniper' ? v.state : null;
   const pinStatus = (st.BATCH && pinLive) ? pinSniperPullStatus(v, pinLive) : '';
   if(pinStatus) return { phase: 'review', text: pinStatus };
-  if(st.BATCH && v.preview_over) return { phase: 'won', text: 'leg won — confirm visit to lock it' };
+  if(st.BATCH && v.preview_over){
+    // one game of several players has no legs, and its last dart may be a miss: say who won
+    const won = ps && ps.multiplayer && !ps.legs ? winText(ps) : '';
+    return { phase: 'won', text: (won || 'leg won')+' — confirm visit to lock it' };
+  }
   if(st.BATCH && v.preview_busted) return { phase: 'bust', text: 'this visit doesn’t count. Pull the darts.' };
   // a checkout before dart 3 (checkout family) or a leg won mid-visit: pull, never THROW
   const cuNow = catchUpMsg((st.BATCH && v.preview_state) ? v.preview_state : v.state);
@@ -1169,6 +1204,9 @@ function paintMultiplayer(s, v): string {
   // this visit so far, on the thrower's card — the match card's badge 
   const vp = st.BATCH ? visitPoints((v && v.held) || []) : 0
   const dc=(s.display_current!==undefined && s.display_current!==null) ? s.display_current : s.current;
+  // how many cards: the stylesheet lays them out (2 = the thrower's card is the wide one,
+  // 3+ = a list in landscape, a row in portrait) — no inline grid, no utility sizes
+  const many = Array.isArray(s.players) && s.players.length > 4;
   const rail=s.per_player.map((ps,i)=>{
     const sb=ps.scoreboard || (ps.value!=null?{value:ps.value}:null);
     const val=(sb&&sb.value!=null)?sb.value:(ps.score!=null?ps.score:'');
@@ -1177,7 +1215,10 @@ function paintMultiplayer(s, v): string {
       ? ' <span class="text-xs opacity-70" title="straight-out">SO</span>' : '';
     const ac=accentIn(s.players, i);
     // name, round and average each a row, as on the two-player and online cards
-    const rdTxt = s.is_over ? '' : playerRoundLabel(ps);
+    const rank = (s.standings || []).find((r) => r.player === s.players[i])?.rank;
+    // whoever has their place already waits with it instead of a round
+    const placed = !!s.playing_for && !!ps.is_over && rank < s.playing_for.place;
+    const rdTxt = s.is_over ? '' : placed ? placeLabel(rank) : playerRoundLabel(ps);
     const hasAvg = ps.three_dart_avg!=null && !!(ps.darts||ps.darts_thrown);
     // no average: the game's info line takes that row, as in the one-player box —
     // Checkout 121's "out 43 · 2 made", Finishing 50's ladder number
@@ -1186,11 +1227,15 @@ function paintMultiplayer(s, v): string {
     // round's row ("on 14 · Rd 6"), so no card grows a row: four cards in portrait stay clear of
     // the dart slots.
     const tgtTxt = rdTxt ? cardTarget(ps) : null;
-    const avg = (rdTxt ? '<div class="mp-avg sc-meta">'
-        +(tgtTxt != null ? '<span class="sc-target">'+esc(tgtTxt)+'</span> · ' : '')+esc(rdTxt)+'</div>' : '')
-      + (hasAvg ? ('<div class="mp-avg sc-meta">Ø'+esc(ps.three_dart_avg)+'</div>')
-        : (sb && sb.info) ? ('<div class="mp-avg sc-meta">'+esc(sb.info)+'</div>') : '')
-      + (first9Label(ps.first9) ? '<div class="mp-avg sc-meta">'+esc(first9Label(ps.first9))+'</div>' : '');
+    const waits = doubleInLine(ps.needs_double_in, !!s.is_over);
+    const meta = [
+      rdTxt && (tgtTxt != null ? '<span class="sc-target">'+esc(tgtTxt)+'</span> · ' : '')+esc(rdTxt),
+      waits || (hasAvg ? 'Ø'+esc(ps.three_dart_avg) : esc((sb && sb.info) || '')),
+      waits ? '' : esc(first9Label(ps.first9)),
+    ].filter(Boolean);
+    // five cards and more share one row for all of it, so two rows of cards fit under the board
+    const avg = (many ? [meta.join(' · ')].filter(Boolean) : meta)
+      .map((row) => '<div class="mp-avg sc-meta">'+row+'</div>').join('');
     return '<div class="pcard sc-card'+(active?' is-turn':' is-waiting')
       +'" style="background:'+ac+';color:'+inkFor(ac)+'"'+tapAttrs(v, i, s.players[i]||'')+'>'
       +'<div class="pcard-name sc-name truncate">'+esc(s.players[i])+soBadge+'</div>'
@@ -1199,11 +1244,8 @@ function paintMultiplayer(s, v): string {
   }).join('');
   const foot = s.is_over
     ? '<div class="mb-line text-center text-accent-text">🏆 '
-        +s.standings.map(r=>'#'+esc(r.rank)+' '+esc(r.player)+' ('+esc(r.metric)+')').join(' · ')+'</div>'
+        +s.standings.map(r=>'#'+esc(r.rank)+' '+esc(r.player)+' ('+esc(rankFigure(r))+')').join(' · ')+'</div>'
     : '';     // the catch-up line and whose turn are the status cell's
-  // how many cards: the stylesheet lays them out (2 = the thrower's card is the wide one,
-  // 3+ = a list in landscape, a row in portrait) — no inline grid, no utility sizes
-  const many = Array.isArray(s.players) && s.players.length > 4;
   return '<div class="pcards" data-n="'+Number(s.players.length)+'"'+(many?' data-many="1"':'')+'>'+rail+'</div>'+foot;
 }
 
@@ -1244,12 +1286,15 @@ function paint501(s, v): string {
   // the shared one otherwise.
   const cardMeta=(avg,nDart,i)=>{
     const rd = seatRound(s, i);
+    const waits = doubleInLine((s.needs_double_in||[])[i], !!s.is_over);
+    if (waits) avg = null;                       // it would only say 0; the match's own stays
     // name, round and average each a row, as on the online card
     return ((!s.is_over && rd!=null) ? '<div class="mp-avg sc-meta">Rd '+rd+'</div>' : '')
+      + (waits ? '<div class="mp-avg sc-meta">'+waits+'</div>' : '')
       // Ø: this leg once it has a dart; the whole match in brackets from leg 2 — even before a dart
       + (((avg!=null && nDart) || matchPart((s.match_avg||[])[i]))
           ? '<div class="mp-avg sc-meta">Ø'+((avg!=null && nDart)?esc(avg):'')+mSpan((s.match_avg||[])[i])+(s.is_over?' · last leg':'')+'</div>' : '')
-      + f9Row((s.first9||[])[i], (s.match_first9||[])[i]);
+      + f9Row(waits ? null : (s.first9||[])[i], (s.match_first9||[])[i]);
   };
   // legs in brackets before the score once a leg is won, as on the online card
   const anyLeg=legSum>0;

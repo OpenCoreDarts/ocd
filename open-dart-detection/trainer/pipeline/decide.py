@@ -1473,7 +1473,7 @@ def _hold_auto_bounce(pipe: DecideHost, peak: int, log_extra: dict, msg: str,
     # Bypasses hold() — must publish its own dart_landed.
     # preview() walks the held visit and stashes this bounce's pre-apply facts.
     from trainer.pipeline.events import last_bus_throw_facts, throw_run_id
-    from trainer.visit_band import attach_visit_band
+    from trainer.visit_band import attach_visit_band, held_scores
     pv = None
     try:
         pv = pipe.preview()
@@ -1481,9 +1481,8 @@ def _hold_auto_bounce(pipe: DecideHost, peak: int, log_extra: dict, msg: str,
         pv = None
     _band: dict = {}
     if isinstance(pv, dict):
-        _scores = [h.get("score") for h in (pv.get("held") or []) if isinstance(h, dict)]
         attach_visit_band(
-            _band, _scores, cap=pipe.frozen_visit_cap(),
+            _band, held_scores(pv), cap=pipe.frozen_visit_cap(),
             busted=bool(pv.get("preview_busted")), checkout=bool(pv.get("preview_success")),
             mode=getattr(st, "mode", None))
     pipe.pub("dart_landed", score="MISS", sector=None, ring="miss",

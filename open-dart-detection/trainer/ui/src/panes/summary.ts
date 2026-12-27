@@ -19,7 +19,7 @@ import { boardJson, req, usable } from '../lib/api'
 import { st } from '../lib/state'
 import { SECTOR_ORDER } from '../lib/score'
 import { heroUnderHtml, matchFinishHtml, matchLegTableShown } from '../lib/finish_read'
-import { gamesLabel, playedLabel, recapHeading } from '../lib/labels'
+import { gamesLabel, playedLabel, rankFigure, recapHeading } from '../lib/labels'
 import { shareFallback, shareFileName } from '../lib/share_name'
 import { captureScreen } from './feedback'
 import { hostedPlayer, hostedRoomHref, isHostedSession } from '../lib/online/hosted_player'
@@ -41,6 +41,7 @@ import { themeColor } from '../lib/theme'
 import { accentIn, inkFor } from '../lib/colors'
 import { getLaunchedFromView } from '../app/views'
 import { rematchFromPlay, returnToPlayHome } from './play'
+import { shownGame } from '../lib/rematch'
 import { canRepeatLastGame, canStartFromHere, confirmAbandonIfPlaying, repeatLastGame, showStartPicker } from './start'
 import { setIconLabel } from '../lib/icons'
 import { openPlayerIdFor } from './users'
@@ -128,7 +129,7 @@ function showSummaryFallback(reason){
     const pod=s.standings||[];
     html=pod.map(r=>{
       const ps=(s.per_player||[])[(s.players||[]).indexOf(r.player)]||{};
-      return '<div class="rounded-theme px-3 py-2 bg-surface-2 text-left"><div class="flex justify-between"><span class="font-bold">#'+esc(r.rank)+' '+esc(r.player)+'</span><span class="font-bold">'+esc(r.metric)+'</span></div><div class="text-xs text-ink-muted">'+esc(summaryStats(mode,ps))+'</div></div>';
+      return '<div class="rounded-theme px-3 py-2 bg-surface-2 text-left"><div class="flex justify-between"><span class="font-bold">#'+esc(r.rank)+' '+esc(r.player)+'</span><span class="font-bold">'+esc(rankFigure(r))+'</span></div><div class="text-xs text-ink-muted">'+esc(summaryStats(mode,ps))+'</div></div>';
     }).join('');
   } else {
     html='<div class="rounded-theme px-3 py-3 bg-surface-2"><div class="sum-fig">'+figHtml((s.score!=null)?s.score:'')+'</div><div class="text-sm text-ink-muted">'+esc(summaryStats(mode,s))+'</div></div>';
@@ -480,9 +481,7 @@ function paintPlayLoop(): void {
   // ▶ Play again, the results screen's one filled key: after a Play game its
   // rematch; after a Trainer game the last game again, where a game may start from here.
   const fromTrainer=getLaunchedFromView()==='trainer';
-  // a solo game's state carries no player list: the view's own player is the one
-  const v=st.LAST_VIEW, ps=v && v.state && Array.isArray(v.state.players) && v.state.players.length ? v.state.players : (v && v.player ? [v.player] : []);
-  const shown=v ? { mode: v.mode, players: ps } : null;
+  const shown=shownGame(st.LAST_VIEW);
   $('summary-play-again').classList.toggle('hidden', !(fromPlay || (fromTrainer && canRepeatLastGame(shown))));
 }
 

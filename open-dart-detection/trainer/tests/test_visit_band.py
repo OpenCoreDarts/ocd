@@ -65,6 +65,7 @@ def test_marks_and_target_games_are_not_a_visit_total():
     assert visit_points("x01") is True
     assert visit_points("x01_301") is True
     assert visit_points("match501") is True
+    assert visit_points("party501") is True
     assert visit_points("count_up") is True
     assert visit_band(180, 3, points=False) is None
     assert band_for_scores(["T20", "T20", "T20"], mode="cricket") is None

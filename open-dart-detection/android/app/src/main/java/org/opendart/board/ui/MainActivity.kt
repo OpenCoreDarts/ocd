@@ -12,7 +12,6 @@ import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
 import android.view.View
-import android.view.WindowManager
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.widget.Button
@@ -25,9 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.webkit.WebViewCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -46,6 +43,7 @@ import org.opendart.board.net.ProbeResult
 import org.opendart.board.net.Subnet
 import org.opendart.board.net.ipToInt
 import org.opendart.board.net.scan
+import org.opendart.board.record.RecordActivity
 import org.opendart.board.scan.ScanActivity
 import org.opendart.board.state.BackAction
 import org.opendart.board.state.CardStep
@@ -71,6 +69,7 @@ import org.opendart.board.web.ScanRequests
 import org.opendart.board.web.cameraChooser
 import org.opendart.board.web.deliverCameraResult
 import org.opendart.board.web.isBoardPage
+import org.opendart.board.web.isRecorderPage
 import org.opendart.board.web.purgeCameraPhotos
 
 data class NetworkFacts(val onWifi: Boolean, val subnet: Subnet?)
@@ -188,11 +187,7 @@ class MainActivity : AppCompatActivity() {
         updater = updaterFactory(this, io, ::main)
         updater.onChange = { paintUpdateUi() }
         setContentView(R.layout.activity_main)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
+        fullScreen()
         // Edge-to-edge means Android no longer shrinks the window for the keyboard: the app has
         // to. Without this the keyboard lay over the page's bottom edge, where the feedback
         // screen's Send and Cancel are. The root is padded by exactly the
@@ -201,7 +196,6 @@ class MainActivity : AppCompatActivity() {
             v.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
             insets
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         bindViews()
         wireChrome()
         maybeShowFloor()
@@ -951,7 +945,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onIntentUrl(url: String): Boolean {
-        val intent = IntentPolicy.safeIntent(url) ?: return false
+        val intent = if (isRecorderPage(url, trainerUrl)) {
+            Intent(this, RecordActivity::class.java).putExtra(RecordActivity.EXTRA_URL, url)
+        } else {
+            IntentPolicy.safeIntent(url) ?: return false
+        }
         return try {
             startActivity(intent)
             true

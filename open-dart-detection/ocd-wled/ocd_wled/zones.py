@@ -14,6 +14,7 @@ from typing import Any, Callable, Optional
 from ocd_wled.config import Config
 
 State = dict[str, Any]          # a WLED /json/state payload
+OFF: State = {"on": False}      # the whole strip dark; every other payload switches it on again
 
 
 @dataclass(frozen=True)

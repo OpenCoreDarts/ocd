@@ -36,8 +36,10 @@ SHARED_STATE_PARTY_MODES = frozenset({
     Gotcha.name, Killer.name, TicTacToe.name, PinSniper.name, BeatTheScore.name, Scram.name,
     Party501.name,
 })
-# Modes that write stats.db but never competitive highscores.json / central boards.
-NO_BOARD_MODES = SHARED_STATE_PARTY_MODES | frozenset({Golf.name})
+# Modes that write stats.db but never competitive highscores.json / central boards. Party 501 is
+# not one of them: each player plays an x01 of their own, so a checkout counts where the same
+# rules count in a normal 501.
+NO_BOARD_MODES = (SHARED_STATE_PARTY_MODES | frozenset({Golf.name})) - frozenset({Party501.name})
 # Modes with no 4-seat cap: Party 501 accepts any number of players (2+).
 UNLIMITED_PLAYER_MODES = frozenset({Party501.name})
 # Backward-compat alias: callers that mean "don't wrap MultiPlayer" use this.

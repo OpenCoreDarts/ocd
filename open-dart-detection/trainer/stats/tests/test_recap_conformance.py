@@ -31,7 +31,9 @@ _CONFIG = {"rounds": 3, "start": 101, "double_out": True, "legs_to_win": 2, "leg
 
 
 def _play(mode, players):
-    g = make_game(mode, {**_CONFIG, "players": list(players)})
+    # Party 501 plays 301 or 501 and refuses anything else
+    own = {"start": 301} if mode == "party501" else {}
+    g = make_game(mode, {**_CONFIG, **own, "players": list(players)})
     for i in range(240):
         if getattr(g, "is_over", False):
             break

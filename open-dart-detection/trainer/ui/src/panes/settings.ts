@@ -36,6 +36,8 @@ import { CONSENT_BACKUP_NOTE, REPLACE_BOARD_KEY } from '../lib/rescan_key'
 import { passphraseWarning } from '../lib/groups'
 import { setView } from '../app/views'
 import { requestSetPin } from './pin'
+import { calloutsOffered, openCallouts } from './callouts'
+import { PLAY_LINEUP_KEY, parseLineup } from '../lib/play_lineup'
 
 // --- board renderer: an axis INDEPENDENT of the correction style --------------------------------
 // 'svg'    — the live board, 193 nodes. Resolution-independent. Player-facing name: "Vector".
@@ -449,10 +451,10 @@ export function init(opts: { jsErrs: () => number }): void {
     else $('grp-msg').textContent='could not join — try again';
   };
   $('settings').onclick = openSettings;
-  // Same pane from the two screens you see BEFORE a game: the start/mode menu, and the
-  // player-setup step. The original ⚙ is on the in-game screen, i.e. unreachable until you are
+  // Same pane from the screens you see BEFORE a game: the start/mode menu, the player-setup
+  // step and Play's options. The original ⚙ is on the in-game screen, i.e. unreachable until you are
   // already playing — which is the wrong moment to be choosing a correction style or a model.
-  for(const id of ['start-settings','setup-settings']){
+  for(const id of ['start-settings','setup-settings','play-opts-settings']){
     const b = $(id); if(b) b.onclick = openSettings;
   }
   $('settings-close').onclick = closeSettings;
@@ -625,6 +627,11 @@ function wireCaller(): void {
   if (online) online.onchange = () => { void onCallerChange('online') }
   const user = $('caller-pi-user')
   if (user) user.onchange = () => { void onCallerChange('pi_user') }
+  $('caller-callouts-row')?.classList.toggle('hidden', !calloutsOffered())
+  const own = $('caller-callouts')
+  if (own) own.onclick = () => {
+    void openCallouts(parseLineup(localStorage.getItem(PLAY_LINEUP_KEY)), () => { void loadCaller() })
+  }
 }
 
 // --- local backup folder (server-side: the daily timer cannot see the tablet) -------------------

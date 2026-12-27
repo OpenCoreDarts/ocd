@@ -181,9 +181,9 @@ object BoardWebView {
                 return onFileChooser(filePathCallback)
             }
 
-            // No page in this app gets the camera or the microphone: the board's own page
-            // has no camera share. The app holds the camera only for its own native scanner,
-            // never for a page. Said out loud rather than left to the WebView's default, so a
+            // The board's page gets neither the camera nor the microphone. The app holds the camera
+            // only for its own native scanner, and a callout is recorded on a screen of its own
+            // (RecordActivity), which grants the microphone to that one page. Said out loud rather than left to the WebView's default, so a
             // later change has to remove this on purpose.
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
                 request.deny()
@@ -233,11 +233,5 @@ object BoardWebView {
         WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     } catch (_: Throwable) {
         false
-    }
-
-    private fun originOf(url: String): String {
-        val uri = Uri.parse(url)
-        val port = if (uri.port == -1) "" else ":${uri.port}"
-        return "${uri.scheme}://${uri.host}$port"
     }
 }

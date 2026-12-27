@@ -7,7 +7,7 @@ serializable state. No I/O, no cv2, no FastAPI -> fully unit-testable.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, Optional, Protocol, runtime_checkable
+from typing import Any, Literal, Mapping, Optional, Protocol, runtime_checkable
 
 # A target a game can ask the UI to highlight; numbers 1..20 or the literal "Bull".
 Target = Optional[object]  # int | "Bull" | None
@@ -55,6 +55,22 @@ def points(score: str) -> int:
 
 
 DARTS_PER_VISIT = 3   # a visit = 3 darts, then pull — the physical turn shared by every game
+
+
+# Rules an x01 may set per player: one value for everybody, or a list with one per seat.
+PER_SEAT = {"start": 501, "double_out": True, "double_in": False}
+
+
+def player_config(config, i: int) -> dict:
+    """The game's config as seat `i` plays it: a list of starts, double outs or double ins gives
+    that seat's own value; single values pass through untouched."""
+    cfg = dict(config or {})
+    for key, default in PER_SEAT.items():
+        v = cfg.get(key)
+        if isinstance(v, (list, tuple)):
+            own = v[i] if i < len(v) else default
+            cfg[key] = int(own) if key == "start" else bool(own)
+    return cfg
 
 
 def started_round(darts: int) -> int:
@@ -113,6 +129,17 @@ def catch_up_display(game) -> None:
         pull = getattr(game, "new_visit", None)
         if callable(pull):
             pull()
+
+
+def before_open(score: str, facts: Mapping[str, Any] | None) -> bool:
+    """Double-In: thrown while the player still needed a double (`facts` is the dart's
+    throw_context) and not one itself. It counts as thrown and scores nothing."""
+    return bool((facts or {}).get("needs_double_in")) and not (score == "BULL" or str(score).startswith("D"))
+
+
+def dart_points(score: str, facts: Mapping[str, Any] | None = None) -> int:
+    """What the dart was worth to its player: points(), and nothing before the opening double."""
+    return 0 if before_open(score, facts) else points(score)
 
 
 def is_double_out(t: Throw) -> bool:

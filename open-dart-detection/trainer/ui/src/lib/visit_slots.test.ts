@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countedLead, savedForSlots, visitForSlots, visitIsLocal } from './visit_slots.ts'
+import { countedLead, savedForSlots, unopenedDarts, visitForSlots, visitIsLocal } from './visit_slots.ts'
 import { successfulDoubleHit } from './double_hit.ts'
 
 test('local held wins over a hub open visit', () => {
@@ -131,4 +131,13 @@ test('without a review the saved darts of the visit fill the fields, display-onl
   assert.equal(countedLead(slots), 2, 'none of them can be selected')
   assert.deepEqual(savedForSlots({}), [], 'a board that does not send them')
   assert.deepEqual(savedForSlots(null), [])
+})
+
+test('the darts before the opening double include the counted ones in front of them', () => {
+  const held = [{ score: 'S20' }, { score: 'D20' }]
+  assert.equal(unopenedDarts(held, 1), 1)
+  assert.equal(unopenedDarts([{ score: 'S5', counted: true }, ...held], 1), 2)
+  // opened before this board's first dart: nothing is left out
+  assert.equal(unopenedDarts([{ score: 'D5', counted: true }, ...held], 0), 0)
+  assert.equal(unopenedDarts(held, undefined), 0)
 })

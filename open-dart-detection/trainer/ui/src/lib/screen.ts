@@ -1,4 +1,4 @@
-/** The twenty-one screens, as data. No DOM. (Twenty full screens and one card over them: the
+/** The twenty-two screens, as data. No DOM. (Twenty-one full screens and one card over them: the
  * Player ID how-to.)
 
  * `app/pane_nav.ts` presses `exit` for Escape and the back key. `app/panes.ts`
@@ -84,6 +84,10 @@ export const SCREENS: readonly Screen[] = [
     note: 'The ✕ sits in the head row and shows on the start step only. On the words, import and approve steps it is hidden, so Escape stays. #claim-import-back is a step, not the exit.',
   },
   {
+    pane: 'callouts-pane', exit: 'callouts-close', flex: false,
+    note: 'Opened from Play, from a party game\'s options and from Settings. The head is the title and the close button; each row records, plays and deletes on its own. LAN only.',
+  },
+  {
     pane: 'user-pane', exit: 'user-close', flex: false,
     note: 'Players. The root only toggles hidden.',
   },
@@ -100,8 +104,8 @@ export const SCREENS: readonly Screen[] = [
     note: 'Game over. The close button is the way out. Share, Leaderboards, rematch and Back to room stay on the page.',
   },
   {
-    pane: 'play-opts-pane', exit: 'play-opts-cancel', flex: false,
-    note: 'Play compact game options. Cancel / ✕ returns to Play home. No player slots.',
+    pane: 'play-opts-pane', exit: 'play-opts-cancel', flex: false, head: ['play-opts-settings'],
+    note: 'Play compact game options. Settings sits in the head beside the close button. Cancel / ✕ returns to Play home. No player slots.',
   },
   {
     pane: 'sharing-pane', exit: 'sharing-cancel', flex: true,

@@ -119,7 +119,8 @@ def _summary(sl, ctx) -> dict:
 # design — like with like, as All X01 hides First 9 and Darts / leg.
 LIKE = "501_do"
 SETTINGS = (
-    ("Solo 501", lambda u: u.mode == "x01"),
+    ("Solo 501", lambda u: u.mode == "x01" and not u.party),
+    ("Party 501", lambda u: u.party),
     ("Local H2H", lambda u: u.mode == "match501" and not u.online),
     ("Online match", lambda u: u.mode == "match501" and u.online),
 )
@@ -155,7 +156,7 @@ def by_setting(units) -> list:
         row = [name, str(len(us)), None if avg is None else "%.1f" % avg,
                rate(*checkout_pct(all_throws(us)))]
         if pressure:
-            row.append(rate(*_pressure_pct(us)) if name != "Solo 501" else None)
+            row.append(rate(*_pressure_pct(us)) if name not in ("Solo 501", "Party 501") else None)
         rows.append(row)
     out = [table(cols, rows)]
     said = "501 double-out legs only, so the averages compare like with like"

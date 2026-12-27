@@ -254,3 +254,14 @@ def test_takeout_preempts_verdict_flash_but_keeps_leg_celebration():
     assert posts == []
     rainbow_timer.fire()
     assert len(posts) == 1 and posts[-1]["seg"][0]["col"] == [[128, 0, 255]]
+
+
+def test_a_place_that_is_taken_leaves_the_light_alone_while_the_others_play_on():
+    """The next player may already be throwing: a changing light would change the cameras' picture."""
+    sm, ctl = _sm()
+    sm.handle(_ev("game_start", mode="party501"))
+    ctl.calls.clear()
+    sm.handle(_ev("place_decided", mode="party501", place=1, players=["ann"]))
+    assert ctl.calls == []
+    sm.handle(_ev("game_over", mode="party501", winner="ann"))
+    assert ctl.calls[0][0] == "flash" and ctl.calls[0][2] == CFG.celebrate_s

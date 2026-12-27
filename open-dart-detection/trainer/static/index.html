@@ -130,6 +130,7 @@ var init_state = __esmMin((() => {
 		NOTICE_SEEN: -1,
 		HELD_HITS: [],
 		BUST_IDX: null,
+		UNOPENED: 0,
 		VISIT_DARTS: [],
 		BOUNCE_TS: 0,
 		SAID_UNTIL: 0,
@@ -376,7 +377,7 @@ function popover() {
 	document.body.appendChild(pop);
 	return pop;
 }
-function paint$8(pop, el) {
+function paint$9(pop, el) {
 	pop.textContent = "";
 	const add = (cls, text) => {
 		if (!text) return;
@@ -403,7 +404,7 @@ function initLongPressTip() {
 		clearTimer: (id) => window.clearTimeout(id),
 		show: (el) => {
 			const pop = popover();
-			paint$8(pop, el);
+			paint$9(pop, el);
 			pop.classList.remove("hidden");
 			const at = placeTip(el.getBoundingClientRect(), {
 				width: pop.offsetWidth,
@@ -503,6 +504,7 @@ var init_icons = __esmMin((() => {
 		trophy: "<path d=\"M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4m8-4h3a3 3 0 0 1-3 4M12 13v4m-4 4h8m-6.5-4h5\"/>",
 		camera: "<path d=\"M4 8h3.2l1.8-2.8h6L16.8 8H20v11H4z\"/><circle cx=\"12\" cy=\"13.2\" r=\"3.4\"/>",
 		message: "<path d=\"M4 5h16v11H9.5L5 20v-4H4z\"/>",
+		mic: "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7\"/>",
 		help: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4\"/><circle cx=\"12\" cy=\"16.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/>",
 		settings: "<path d=\"M4 7h9m4 0h3M4 17h3m4 0h9\"/><circle cx=\"15\" cy=\"7\" r=\"2.2\"/><circle cx=\"9\" cy=\"17\" r=\"2.2\"/>",
 		repeat: "<path d=\"M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19m-3-3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5m3 3l-3-3 3-3\"/>",
@@ -2652,10 +2654,26 @@ function scorePoints(score) {
 	if (m[1] === "D") return v * 2;
 	return v;
 }
+                                                                               
+function dartPoints(d) {
+	return d.unopened ? 0 : scorePoints(d.score);
+}
 function visitPoints$1(darts) {
 	let n = 0;
-	for (const d of darts) n += scorePoints(d.score);
+	for (const d of darts) n += dartPoints(d);
 	return n;
+}
+                                                                                      
+function opens(d) {
+	return /^(?:D\d{1,2}|BULL|50)$/i.test(d.score || "");
+}
+                                                                                  
+function markUnopened(darts) {
+	for (const d of darts) {
+		if (opens(d)) return true;
+		d.unopened = true;
+	}
+	return false;
 }
                                                                                        
 function visitScore(v) {
@@ -2762,6 +2780,9 @@ function matchViewFromTrainer(v, opts = {}) {
 	const matchId = opts.matchId || online?.match_id || v.run_id || "local";
 	const status = opts.status || online?.hub_status || (v.is_over ? "done" : "live");
 	const open = heldToVisit(v.held);
+	open.slice(0, v.preview_unopened || 0).forEach((d) => {
+		d.unopened = true;
+	});
 	const openVisit = perSeat(() => []);
 	const heldSeat = asSeat(displaySeat ?? currentSeat, n);
 	if (heldSeat != null) openVisit[heldSeat] = open;
@@ -2774,6 +2795,13 @@ function matchViewFromTrainer(v, opts = {}) {
 			x: typeof d.x === "number" ? d.x : null,
 			y: typeof d.y === "number" ? d.y : null
 		}));
+		const needs = Array.isArray(st.needs_double_in) ? st.needs_double_in[seat] : null;
+		if (typeof needs === "boolean") {
+			const marked = openVisit[seat].map((d) => ({ ...d }));
+			markUnopened(marked);
+			const scored = num(st.start) !== null && remaining[seat] != null ? num(st.start) - remaining[seat] : null;
+			if (needs || scored === visitPoints$1(marked)) openVisit[seat] = marked;
+		}
 	}
 	const history = Array.isArray(v.legsHistory) ? v.legsHistory : [];
 	const winner = asSeat(typeof st.winner === "number" ? st.winner : typeof st.winner === "string" ? players.indexOf(st.winner) : null, n);
@@ -3708,7 +3736,7 @@ function closeSheet() {
 function cardFor(seat) {
 	return document.querySelector("#match-board [data-vs-seat=\"" + seat + "\"], #match-ui-root [data-vs-seat=\"" + seat + "\"]");
 }
-function paint$7() {
+function paint$8() {
 	const v = lastV;
 	if (openSeat == null || !v || !v.chalk || !Array.isArray(v.chalk.cols)) {
 		closeSheet();
@@ -3722,7 +3750,7 @@ function paint$7() {
 	}
 	const kind = v.chalk.kind === "cricket" ? "cricket" : "x01";
 	const el = host();
-	const data = sheetFromChalk(col, kind, v.chalk.leg ?? null, v.chalk.out !== "straight");
+	const data = sheetFromChalk(col, kind, v.chalk.leg ?? null, (col.out ?? v.chalk.out) !== "straight");
 	const shown = card.querySelector(".sc-name, .pcard-name, [data-mu=\"player-name\"], .cr-name");
 	const nm = shown && shown.textContent ? shown.textContent.trim() : "";
 	if (nm) data.name = nm;
@@ -3743,7 +3771,7 @@ function open$1(seat) {
 	closeSheet();
 	openSeat = seat;
 	openSig = signature(lastV, seat);
-	paint$7();
+	paint$8();
 }
 function bind() {
 	if (bound) return;
@@ -3773,7 +3801,7 @@ function bind() {
 		}
 	});
 	window.addEventListener("resize", () => {
-		if (openSeat != null) paint$7();
+		if (openSeat != null) paint$8();
 	});
 }
                                                           
@@ -3786,7 +3814,7 @@ function syncVisitsSheet(v) {
 		closeSheet();
 		return;
 	}
-	paint$7();
+	paint$8();
 }
 var HOST_ID, openSeat, openSig, lastSig, bound, lastV;
 var init_visits_sheet = __esmMin((() => {
@@ -3895,6 +3923,33 @@ function playedLabel(mode, s) {
 function gamesLabel(n) {
 	return n + (Number(n) === 1 ? " game" : " games");
 }
+                                                                                               
+                                                                         
+function winText(s) {
+	const all = s && Array.isArray(s.winners) ? s.winners.map(String) : [];
+	if (all.length > 1) return namesText(all) + " share the win";
+	return s && s.winner ? s.winner + " wins" : "";
+}
+function namesText(all) {
+	return all.length > 1 ? all.slice(0, -1).join(", ") + " and " + all[all.length - 1] : all[0] || "";
+}
+function ordinal(n) {
+	return n + (!(n % 100 > 10 && n % 100 < 14) && [
+		"th",
+		"st",
+		"nd",
+		"rd"
+	][n % 10] || "th");
+}
+                                            
+function placeLabel(n) {
+	return ordinal(n) + " place";
+}
+                                                                                            
+                     
+function rankFigure(r) {
+	return typeof r.left === "number" ? r.left + " left" : String(r.metric ?? "");
+}
    
                                                                                         
                                       
@@ -3925,10 +3980,13 @@ function recapHeading(mode, s) {
 			sub: played
 		};
 	}
-	if (st.multiplayer) return {
-		title: "🏆 " + (((st.standings || [])[0] || {}).player || "") + " wins!",
-		sub: played
-	};
+	if (st.multiplayer) {
+		const pod = st.standings || [];
+		return {
+			title: "🏆 " + (winText(st) || ((pod[0] || {}).player || "") + " wins") + "!",
+			sub: played
+		};
+	}
 	return {
 		title: "Game over",
 		sub: played
@@ -3954,9 +4012,26 @@ function matchSettingsLine(s, hub) {
 	return line;
 }
                                                                                                
-                                                                                                  
+                                                                                           
+                                                                   
+function placeMsg(s) {
+	const p = s.playing_for;
+	if (!p) return "";
+	const now = placeLabel(p.place);
+	if (p.round > 1) return `Playing for ${now}, round ${p.round} of ${p.rounds}`;
+	const news = (p.decided || []).map((d) => d.place === 1 ? winText({
+		winner: d.players[0],
+		winners: d.players
+	}) : namesText(d.players) + (d.players.length > 1 ? " are " : " is ") + ordinal(d.place)).join(", ");
+	if (p.round === 1) return `${news} — now for ${now}, round 1 of ${p.rounds}`;
+	return p.pull ? `${news} — pull the darts, then ${now}` : `${news} — ${s.current_player} still throws, then ${now}`;
+}
+                                                                                               
+                                                                                               
+                                  
 function catchUpMsg(s) {
-	if (!s || s.is_over || !s.catch_up_by) return "";
+	if (!s || s.is_over) return "";
+	if (!s.catch_up_by) return placeMsg(s);
 	const cu = s.catch_up_by;
 	const who = String(cu.player || "");
 	const fin = typeof cu.darts === "number" ? cu.darts : null;
@@ -3964,12 +4039,16 @@ function catchUpMsg(s) {
 	if (!who) return "";
 	if (!cur || cur === who) return fin != null ? `${who} checked out (${fin} darts) — pull darts for catch-up round` : `${who} checked out — pull darts for catch-up round`;
 	const idx = typeof s.current === "number" ? s.current : -1;
-	const curDarts = Array.isArray(s.darts) && idx >= 0 && typeof s.darts[idx] === "number" ? Number(s.darts[idx]) : null;
-	if (s.game === "x01" && fin != null && curDarts != null) {
+	const darts = Array.isArray(s.counted) ? s.counted : s.darts;
+	const curDarts = Array.isArray(darts) && idx >= 0 && typeof darts[idx] === "number" ? Number(darts[idx]) : null;
+	if ((s.game === "x01" || s.game === "party501") && fin != null && curDarts != null) {
 		const toTie = fin - curDarts;
-		const toBeat = toTie - 1;
-		if (toBeat >= 2) return `${who} finished (${fin}) — ${cur} can win in ≤${toBeat} or tie in ${toTie}`;
-		if (toBeat === 1) return `${who} finished (${fin}) — ${cur} can win in 1 or tie in 2`;
+		const toBeat = Math.min(toTie - 1, 3);
+		if (s.game === "party501" && (toTie < 1 || cu.chance === false)) return `${who} finished (${fin}) — ${cur} still throws this round`;
+		const win = s.playing_for ? "be " + ordinal(s.playing_for.place) : "win";
+		if (toTie > 3) return `${who} finished (${fin}) — ${cur} can ${win} in ≤${toBeat}`;
+		if (toBeat >= 2) return `${who} finished (${fin}) — ${cur} can ${win} in ≤${toBeat} or tie in ${toTie}`;
+		if (toBeat === 1) return `${who} finished (${fin}) — ${cur} can ${win} in 1 or tie in 2`;
 		if (toTie === 1) return `${who} finished (${fin}) — ${cur} can tie in 1 dart`;
 		return `Catch-up round · ${who} won (${fin} darts) — ${cur} plays out final visit`;
 	}
@@ -4039,7 +4118,7 @@ var init_labels = __esmMin((() => {
 		bermuda: "hit the target or LOSE HALF your score",
 		cricket: "close 20–15 + bull (or Random / Hidden) · score, no-score, or cut-throat",
 		cricket_noscore: "close 20–15 + bull · first to close wins",
-		party501: "501 free-for-all · no player limit · optional Skip player",
+		party501: "301 or 501 free-for-all · no player limit · own rules per player",
 		gotcha: "count up · exact finish · land on their score to reset them",
 		killer: "hit your double to arm · knock out rivals' lives · last standing",
 		tictactoe: "3×3 board numbers · S/D/T marks · first 3-in-a-row",
@@ -4370,11 +4449,12 @@ function successTracker() {
 	};
 }
                                                                                                
-                                                                                                  
-                                                                                                 
+                                                                                                   
+                                                                                                                                                  
                                                                                             
                                                                    
 function successCard(before, after) {
+	const pick = (a, b) => isInt(a) ? a : isInt(b) ? b : null;
 	const sideCards = (s) => !!s && Array.isArray(s.teams) && s.teams.length === 2;
 	if (after && after.is_over) {
 		if (sideCards(after)) {
@@ -4382,11 +4462,14 @@ function successCard(before, after) {
 			const n = t === null || t === void 0 || t === "" ? NaN : Number(t);
 			return isInt(n) ? n : null;
 		}
-		const i = Array.isArray(after.players) ? after.players.indexOf(after.winner) : -1;
+		const seats = Array.isArray(after.players) ? after.players : [];
+		const thrower = before ? pick(before.display_current, before.current) : null;
+		if (thrower !== null && before && before.playing_for) return thrower;
+		if (thrower !== null && Array.isArray(after.winners) && after.winners.indexOf(seats[thrower]) >= 0) return thrower;
+		const i = seats.indexOf(after.winner);
 		return after.winner !== null && after.winner !== void 0 && i >= 0 ? i : null;
 	}
 	if (!before) return null;
-	const pick = (a, b) => isInt(a) ? a : isInt(b) ? b : null;
 	return sideCards(before) ? pick(before.display_current_team, before.current_team) : pick(before.display_current, before.current);
 }
                                                                                                   
@@ -4598,6 +4681,11 @@ function countedLead(slots) {
 	for (const d of slots || []) if (d && d.counted === true) n++;
 	else break;
 	return n;
+}
+                                                                                             
+                                                               
+function unopenedDarts(slots, n) {
+	return n ? countedLead(slots) + n : 0;
 }
                                                                              
 function withCountedPrefix(v, held) {
@@ -6377,7 +6465,7 @@ function syncCropStrip(o, hint) {
 		if (reviewing && n > myDartCount) closePreviousVisit();
 		myDartCount = n;
 	} else if (o && o !== null) myDartCount = 0;
-	paint$6();
+	paint$7();
 	if (o !== void 0 && (o === null || o.open_visit !== void 0)) tickAt = null;
 }
    
@@ -6446,12 +6534,12 @@ function openPreviousVisit() {
 	reviewing = true;
 	reviewPos = visitViewerOpenPos();
 	view$2 = "photo";
-	paint$6();
+	paint$7();
 }
 function closePreviousVisit() {
 	if (!reviewing) return;
 	reviewing = false;
-	paint$6();
+	paint$7();
 }
 function liveViewerOpen() {
 	const tiles = strip ? strip.tiles() : null;
@@ -6524,7 +6612,7 @@ function paintReviewButton() {
 function highFinishNow() {
 	return checkoutHint && isHighFinish(visitTotalHint, opponentAvgHint);
 }
-function paint$6() {
+function paint$7() {
 	paintCover();
 	if (painted_) painted_();
 }
@@ -6598,7 +6686,7 @@ function paintCover() {
 			if (visitViewerShouldAutoAll({ checkout: checkoutHint })) hold$1.arm(() => {
 				if (userPinned || checkoutHint) return;
 				pos = 3;
-				paint$6();
+				paint$7();
 			});
 			else if (highFinishNow()) armHighFinishHold();
 		} else if (checkoutHint) {
@@ -6640,7 +6728,7 @@ function paintCover() {
 					finishHold.cancel();
 					finishHoldDone = true;
 					view$2 = "board";
-					paint$6();
+					paint$7();
 				};
 			}
 		} else {
@@ -6697,7 +6785,7 @@ function paintCover() {
 		}
 		cover.onclick = on ? () => {
 			dismissed$1 = url || drawnKey;
-			paint$6();
+			paint$7();
 		} : null;
 	}
 	paintReviewButton();
@@ -6720,7 +6808,7 @@ function showViewer(review = false) {
 			finishHoldDone = true;
 		}
 		setAt((at() + d + 4) % 4);
-		paint$6();
+		paint$7();
 	};
 	const prev = document.getElementById("dart-prev"), next = document.getElementById("dart-next");
 	if (prev) {
@@ -6751,7 +6839,7 @@ function showViewer(review = false) {
 				finishHoldDone = true;
 			}
 			setAt(k);
-			paint$6();
+			paint$7();
 		};
 	});
 }
@@ -6796,7 +6884,7 @@ function showSwitch(on) {
 			finishHold.cancel();
 			finishHoldDone = true;
 			view$2 = "photo";
-			paint$6();
+			paint$7();
 		};
 		ph.classList[view$2 === "photo" ? "add" : "remove"]("is-on");
 	}
@@ -6807,7 +6895,7 @@ function showSwitch(on) {
 			finishHold.cancel();
 			finishHoldDone = true;
 			view$2 = "board";
-			paint$6();
+			paint$7();
 		};
 		bd.classList[view$2 === "board" ? "add" : "remove"]("is-on");
 	}
@@ -6913,7 +7001,7 @@ function syncBullScreen(v) {
 	if (mine) myBull = mine;
 	else if (!lastView?.online?.bound || !lastView.online.bull) myBull = null;
 	seat();
-	paint$5();
+	paint$6();
 }
 function seat() {
 	if (!pics) return;
@@ -7007,7 +7095,7 @@ function flyInMatch() {
 	}, 490);
 	enterTimer.unref?.();
 }
-function paint$5() {
+function paint$6() {
 	if (typeof document === "undefined") return;
 	const cover = document.getElementById("bull-screen");
 	if (!cover) return;
@@ -7047,7 +7135,7 @@ function paint$5() {
 			if (handoverTimer) clearTimeout(handoverTimer);
 			handoverTimer = setTimeout(() => {
 				handoverTimer = null;
-				paint$5();
+				paint$6();
 			}, 6050);
 			handoverTimer.unref?.();
 		}
@@ -7112,7 +7200,7 @@ function paint$5() {
 	document.body?.classList.toggle("bull-on", on);
 	cover.onclick = on ? () => {
 		dismissed = key;
-		paint$5();
+		paint$6();
 	} : null;
 }
 var pics, lastView, myBull, dismissed, shownKey, handover, handoverTimer, now$1, handoverCoverOn, enterTimer, ENTER_IDS, ESC, esc$2, NOT_SCORING;
@@ -7584,6 +7672,7 @@ function clearDarts() {
 	$("marker").style.display = "none";
 	setVisitTotal("");
 	st.BUST_IDX = null;
+	st.UNOPENED = 0;
 	clearSelection();
 	st.HELD_N = 0;
 	st.SAID_UNTIL = 0;
@@ -7599,13 +7688,13 @@ function setVisitTotal(txt) {
 }
 function visitPoints(held) {
 	if (!held || !held.length || st.BUST_IDX !== null) return 0;
-	return held.reduce((a, h) => a + segmentPoints(h.score), 0);
+	return held.slice(st.UNOPENED).reduce((a, h) => a + segmentPoints(h.score), 0);
 }
 function visitLine(held) {
 	if (!held.length) return "";
 	if (st.BUST_IDX !== null) return "💥 BUST";
 	if (st.HELD_HITS.some((h) => h === true || h === false) || st.MODE === "group_builder") return "";
-	return visitText(held.reduce((a, h) => a + segmentPoints(h.score), 0));
+	return held.length > st.UNOPENED ? visitText(visitPoints(held)) : "";
 }
 function selectDart(held, i) {
 	if (!st.BATCH) return;
@@ -8158,6 +8247,11 @@ function statusLine(s, cardsCarryRound) {
                                                                          
 function first9Label(v) {
 	return typeof v === "number" && isFinite(v) && v >= 0 ? "F9 " + v.toFixed(1) : "";
+}
+                                                                                                     
+                                                        
+function doubleInLine(waits, over) {
+	return waits === true && !over ? "Double in" : "";
 }
                                                                                                                                                             
 function matchPart(v) {
@@ -9200,6 +9294,12 @@ var init_screen = __esmMin((() => {
 			note: "The ✕ sits in the head row and shows on the start step only. On the words, import and approve steps it is hidden, so Escape stays. #claim-import-back is a step, not the exit."
 		},
 		{
+			pane: "callouts-pane",
+			exit: "callouts-close",
+			flex: false,
+			note: "Opened from Play, from a party game's options and from Settings. The head is the title and the close button; each row records, plays and deletes on its own. LAN only."
+		},
+		{
 			pane: "user-pane",
 			exit: "user-close",
 			flex: false,
@@ -9227,7 +9327,8 @@ var init_screen = __esmMin((() => {
 			pane: "play-opts-pane",
 			exit: "play-opts-cancel",
 			flex: false,
-			note: "Play compact game options. Cancel / ✕ returns to Play home. No player slots."
+			head: ["play-opts-settings"],
+			note: "Play compact game options. Settings sits in the head beside the close button. Cancel / ✕ returns to Play home. No player slots."
 		},
 		{
 			pane: "sharing-pane",
@@ -9609,6 +9710,26 @@ function syncSuccessMoment(v, before) {
 		clearSuccessCards();
 	}, 800);
 }
+function showTurnCard() {
+	const list = $("match-board");
+	const cards = Array.from(list.querySelectorAll(".pcards[data-many] > .pcard"));
+	const i = cards.findIndex((c) => c.classList.contains("is-turn"));
+	if (i >= 0 && !list.clientHeight) return;
+	const key = i < 0 ? "" : [
+		i,
+		cards.length,
+		list.clientWidth,
+		list.clientHeight
+	].join("/");
+	if (key === turnCardShown) return;
+	turnCardShown = key;
+	if (i < 0) return;
+	const ring = parseFloat(getComputedStyle(list).paddingTop) || 0;
+	const view = list.getBoundingClientRect(), card = cards[i].getBoundingClientRect();
+	const over = card.bottom + ring - view.bottom, under = view.top - (card.top - ring);
+	if (over > 0) list.scrollTop += Math.ceil(over);
+	else if (under > 0) list.scrollTop -= Math.ceil(under);
+}
                                                                                               
 function paintSuccessCard() {
 	const a = success.active(performance.now());
@@ -9688,6 +9809,11 @@ function _renderView(v) {
 		st.EMPTY_NOTE = sb0 && sb0.empty_note || "";
 	}
 	const before = st.VIEW && st.VIEW.state;
+	const saidBefore = [
+		st.STATUS_LINE,
+		catchUpMsg(st.BATCH && st.VIEW && st.VIEW.preview_state || before),
+		st.VIEW ? statusDetail(st.VIEW).text : ""
+	];
 	st.VIEW = v;
 	syncVisit(v);
 	syncSuccessMoment(v, before);
@@ -9710,6 +9836,7 @@ function _renderView(v) {
 	if (board != null) {
 		$("match-board").innerHTML = board;
 		paintSuccessCard();
+		requestAnimationFrame(showTurnCard);
 	}
 	setPinMark(isPin && s.target_mm ? s.target_mm : null);
 	{
@@ -9731,14 +9858,15 @@ function _renderView(v) {
 		if (el) paintScoreTone(el, sb);
 	}
 	const avg = s && s.three_dart_avg != null && (s.darts || s.darts_thrown) ? s.three_dart_avg : null;
-	const info = avg == null || avg === "" ? sb && sb.info || "" : "Ø" + avg;
+	const waits = doubleInLine(s && s.needs_double_in, !!(s && s.is_over));
+	const info = waits || (avg == null || avg === "" ? sb && sb.info || "" : "Ø" + avg);
 	$("ginfo").textContent = info;
 	const who = s && (s.display_current_player || s.current_player) || v.player || "";
 	if ($("obj-name").textContent !== who) $("obj-name").textContent = who;
 	$("ginfo").classList.toggle("hidden", !info);
 	const f9Box = $("gfirst9");
 	if (f9Box) {
-		const f = first9Label(s && s.first9);
+		const f = waits ? "" : first9Label(s && s.first9);
 		f9Box.textContent = f;
 		f9Box.classList.toggle("hidden", !f);
 	}
@@ -9811,15 +9939,21 @@ function _renderView(v) {
 		if (sh) sh.classList.remove("hidden");
 		const s0 = st.BATCH && v.preview_state ? v.preview_state : v.state;
 		const played = playedLabel(v.mode || st.MODE, s0);
-		if (!st.GAMEOVER_MSG) st.GAMEOVER_MSG = s0 && s0.winner ? "🏆 " + s0.winner + " wins!" : played;
+		if (!st.GAMEOVER_MSG) st.GAMEOVER_MSG = s0 && s0.winner ? "🏆 " + winText(s0) + "!" : played;
 		const narrow = window.innerWidth < 600;
-		const want = s0 && s0.winner ? "🏁 " + s0.winner + " wins" + (narrow ? "" : " · " + played) + " — See results" : "🏁 " + played + " — See results";
+		const want = s0 && s0.winner ? "🏁 " + winText(s0) + (narrow ? "" : " · " + played) + " — See results" : "🏁 " + played + " — See results";
+		if (s0 && s0.multiplayer && s0.winner && st.GAMEOVER_MSG.startsWith("GAME OVER")) {
+			const said = "🏁 " + st.GAMEOVER_MSG;
+			st.GAMEOVER_MSG = winText(s0);
+			if (($("msg").textContent || "").startsWith(said)) $("msg").textContent = "🏁 " + st.GAMEOVER_MSG + " — check the last dart, then See results";
+		}
 		const cur = $("msg").textContent || "";
 		const holdFinish = cur.includes("tap to fix") || cur.includes("check the last dart");
-		if (cur !== want && !holdFinish && (cur === "" || cur.includes("See results") || cur.includes("GAME OVER") || cur.includes("game over"))) $("msg").textContent = want;
+		if (cur !== want && !holdFinish && (cur === "" || saidBefore.includes(cur) || cur.includes("See results") || cur.includes("GAME OVER") || cur.includes("game over"))) $("msg").textContent = want;
 	} else if (detail.phase === "won") {
 		setReady("won");
-		if (!($("msg").textContent || "").includes("leg won") && !($("msg").textContent || "").includes("See results")) $("msg").textContent = detail.text;
+		const said = $("msg").textContent || "";
+		if (said !== detail.text && !said.includes("leg won") && !said.includes("See results")) $("msg").textContent = detail.text;
 	} else if (detail.phase === "bust") {
 		setReady("bust");
 		const left = throwerRemaining(s);
@@ -9893,6 +10027,7 @@ function syncVisit(v) {
 		if (v.held_hits !== void 0) st.HELD_HITS = v.held_hits || [];
 		st.BUST_IDX = v.preview_bust_idx === void 0 || v.preview_bust_idx === null ? null : v.preview_bust_idx;
 		if (st.SEL != null && st.SEL >= 3) clearSelection();
+		st.UNOPENED = localVisit ? unopenedDarts(hd, v.preview_unopened) : 0;
 		if (!hd.length) {
 			st.HELD_HITS = [];
 			st.BUST_IDX = null;
@@ -9989,7 +10124,7 @@ function statusDetail(v) {
 	};
 	if (st.BATCH && v.preview_over) return {
 		phase: "won",
-		text: "leg won — confirm visit to lock it"
+		text: ((ps && ps.multiplayer && !ps.legs ? winText(ps) : "") || "leg won") + " — confirm visit to lock it"
 	};
 	if (st.BATCH && v.preview_busted) return {
 		phase: "bust",
@@ -10346,20 +10481,28 @@ function paintMultiplayer(s, v) {
 	if (Array.isArray(s.teams) && s.teams.length === 2) return paintTeamsX01(s, v);
 	const vp = st.BATCH ? visitPoints(v && v.held || []) : 0;
 	const dc = s.display_current !== void 0 && s.display_current !== null ? s.display_current : s.current;
+	const many = Array.isArray(s.players) && s.players.length > 4;
 	const rail = s.per_player.map((ps, i) => {
 		const sb = ps.scoreboard || (ps.value != null ? { value: ps.value } : null);
 		const val = sb && sb.value != null ? sb.value : ps.score != null ? ps.score : "";
 		const active = i === dc && !s.is_over;
 		const soBadge = ps.out === "straight" ? " <span class=\"text-xs opacity-70\" title=\"straight-out\">SO</span>" : "";
 		const ac = accentIn(s.players, i);
-		const rdTxt = s.is_over ? "" : playerRoundLabel(ps);
+		const rank = (s.standings || []).find((r) => r.player === s.players[i])?.rank;
+		const placed = !!s.playing_for && !!ps.is_over && rank < s.playing_for.place;
+		const rdTxt = s.is_over ? "" : placed ? placeLabel(rank) : playerRoundLabel(ps);
 		const hasAvg = ps.three_dart_avg != null && !!(ps.darts || ps.darts_thrown);
 		const tgtTxt = rdTxt ? cardTarget(ps) : null;
-		const avg = (rdTxt ? "<div class=\"mp-avg sc-meta\">" + (tgtTxt != null ? "<span class=\"sc-target\">" + esc$5(tgtTxt) + "</span> · " : "") + esc$5(rdTxt) + "</div>" : "") + (hasAvg ? "<div class=\"mp-avg sc-meta\">Ø" + esc$5(ps.three_dart_avg) + "</div>" : sb && sb.info ? "<div class=\"mp-avg sc-meta\">" + esc$5(sb.info) + "</div>" : "") + (first9Label(ps.first9) ? "<div class=\"mp-avg sc-meta\">" + esc$5(first9Label(ps.first9)) + "</div>" : "");
+		const waits = doubleInLine(ps.needs_double_in, !!s.is_over);
+		const meta = [
+			rdTxt && (tgtTxt != null ? "<span class=\"sc-target\">" + esc$5(tgtTxt) + "</span> · " : "") + esc$5(rdTxt),
+			waits || (hasAvg ? "Ø" + esc$5(ps.three_dart_avg) : esc$5(sb && sb.info || "")),
+			waits ? "" : esc$5(first9Label(ps.first9))
+		].filter(Boolean);
+		const avg = (many ? [meta.join(" · ")].filter(Boolean) : meta).map((row) => "<div class=\"mp-avg sc-meta\">" + row + "</div>").join("");
 		return "<div class=\"pcard sc-card" + (active ? " is-turn" : " is-waiting") + "\" style=\"background:" + ac + ";color:" + inkFor(ac) + "\"" + tapAttrs(v, i, s.players[i] || "") + "><div class=\"pcard-name sc-name truncate\">" + esc$5(s.players[i]) + soBadge + "</div><div class=\"pcard-score sc-score" + (scoreboardToneClass(sb) ? " " + scoreboardToneClass(sb) : "") + "\">" + esc$5(val) + "</div>" + (active && vp > 0 ? "<div class=\"sc-visit\">" + visitText(vp) + "</div>" : "") + avg + "</div>";
 	}).join("");
-	const foot = s.is_over ? "<div class=\"mb-line text-center text-accent-text\">🏆 " + s.standings.map((r) => "#" + esc$5(r.rank) + " " + esc$5(r.player) + " (" + esc$5(r.metric) + ")").join(" · ") + "</div>" : "";
-	const many = Array.isArray(s.players) && s.players.length > 4;
+	const foot = s.is_over ? "<div class=\"mb-line text-center text-accent-text\">🏆 " + s.standings.map((r) => "#" + esc$5(r.rank) + " " + esc$5(r.player) + " (" + esc$5(rankFigure(r)) + ")").join(" · ") + "</div>" : "";
 	return "<div class=\"pcards\" data-n=\"" + Number(s.players.length) + "\"" + (many ? " data-many=\"1\"" : "") + ">" + rail + "</div>" + foot;
 }
    
@@ -10391,7 +10534,9 @@ function paint501(s, v) {
 	const brk = !s.is_over && Number.isInteger(v.leg_starter) && v.leg_starter >= 0 && v.leg_starter < n ? v.leg_starter : -1;
 	const cardMeta = (avg, nDart, i) => {
 		const rd = seatRound(s, i);
-		return (!s.is_over && rd != null ? "<div class=\"mp-avg sc-meta\">Rd " + rd + "</div>" : "") + (avg != null && nDart || matchPart((s.match_avg || [])[i]) ? "<div class=\"mp-avg sc-meta\">Ø" + (avg != null && nDart ? esc$5(avg) : "") + mSpan((s.match_avg || [])[i]) + (s.is_over ? " · last leg" : "") + "</div>" : "") + f9Row((s.first9 || [])[i], (s.match_first9 || [])[i]);
+		const waits = doubleInLine((s.needs_double_in || [])[i], !!s.is_over);
+		if (waits) avg = null;
+		return (!s.is_over && rd != null ? "<div class=\"mp-avg sc-meta\">Rd " + rd + "</div>" : "") + (waits ? "<div class=\"mp-avg sc-meta\">" + waits + "</div>" : "") + (avg != null && nDart || matchPart((s.match_avg || [])[i]) ? "<div class=\"mp-avg sc-meta\">Ø" + (avg != null && nDart ? esc$5(avg) : "") + mSpan((s.match_avg || [])[i]) + (s.is_over ? " · last leg" : "") + "</div>" : "") + f9Row(waits ? null : (s.first9 || [])[i], (s.match_first9 || [])[i]);
 	};
 	const anyLeg = legSum > 0;
 	const card = (nm, rem, on, ac, avg, nDart, i) => "<div class=\"pcard sc-card" + (on ? " is-turn" : " is-waiting") + "\" style=\"background:" + ac + ";color:" + inkFor(ac) + "\"" + tapAttrs(v, i, nm) + "><div class=\"pcard-name sc-name truncate\">" + (i === brk ? "<span class=\"pcard-first\" title=\"threw first in this leg\" aria-label=\"threw first in this leg\"></span>" : "") + esc$5(nm) + "</div>" + (anyLeg ? "<div class=\"sc-legs\">(" + esc$5(L[i]) + ")</div>" : "") + "<div class=\"pcard-score sc-score\">" + esc$5(rem) + "</div>" + (on && vp > 0 ? "<div class=\"sc-visit\">" + visitText(vp) + "</div>" : "") + cardMeta(avg, nDart, i) + "</div>";
@@ -10453,7 +10598,7 @@ function legToast(txt) {
 		t.style.display = "none";
 	}, 5e3);
 }
-var bullKeyTimer, hooks$2, success, successTimer, _theirsDrawn, VISIT_LOOKS, SAVE_LOOKS;
+var bullKeyTimer, hooks$2, success, successTimer, turnCardShown, _theirsDrawn, VISIT_LOOKS, SAVE_LOOKS;
 var init_render = __esmMin((() => {
 	init_board_prompts();
 	init_skip_player();
@@ -10495,6 +10640,7 @@ var init_render = __esmMin((() => {
 	bullKeyTimer = null;
 	hooks$2 = null;
 	success = successMoment();
+	turnCardShown = "";
 	_theirsDrawn = false;
 	VISIT_LOOKS = {
 		clear: [
@@ -10565,7 +10711,7 @@ function reloadIfStale(v) {
 	if (isRelay()) return;
 	if (!v || v === "dev") return;
 	if (st.BACKEND_VER === null) st.BACKEND_VER = v;
-	if (v === "26.12.8") {
+	if (v === "26.12.13") {
 		hideStaleBanner();
 		return;
 	}
@@ -10702,18 +10848,20 @@ function voiceQuery(voice) {
 }
 function clipUrl(stem, voice) {
 	const s = String(stem);
+	if (s.startsWith(CALLOUTS)) return `/caller/callouts/${encodeURIComponent(s.slice(9))}`;
 	if (s.startsWith(PLAYERS)) return `/caller/clips/players/${encodeURIComponent(s.slice(8))}${voiceQuery(voice)}`;
 	return `/caller/clips/${encodeURIComponent(s)}${voiceQuery(voice)}`;
 }
-                                                                                      
+                                                                                        
 function legacyClipUrl(stem, voice) {
 	const s = String(stem);
-	if (s.startsWith(PLAYERS)) return null;
+	if (s.startsWith(PLAYERS) || s.startsWith(CALLOUTS)) return null;
 	return `/caller/clips/${encodeURIComponent(s)}.wav${voiceQuery(voice)}`;
 }
-var PLAYERS;
+var PLAYERS, CALLOUTS;
 var init_caller_clips = __esmMin((() => {
 	PLAYERS = "players/";
+	CALLOUTS = "callouts/";
 }));
             
                                  
@@ -11821,7 +11969,7 @@ async function skipPlayer() {
 	}
 }
                                                                                     
-function init$22() {
+function init$23() {
 	$("pause-detection").onclick = () => {
 		pauseDetection();
 	};
@@ -11871,7 +12019,7 @@ var init_panes = __esmMin((() => {
                             
 init_dom();
 init_panes();
-function init$21() {
+function init$22() {
 	const close = () => {
 		hideScreen("guide");
 	};
@@ -11929,7 +12077,7 @@ function showHelp(mode, inGame = false) {
 	showScreen$1("help-pane");
 }
                                                                                          
-function init$20() {
+function init$21() {
 	$("help-close").onclick = () => {
 		hideScreen("help-pane");
 	};
@@ -12140,13 +12288,20 @@ var init_help = __esmMin((() => {
 		party501: {
 			title: "Party 501",
 			html: `
-    <p><b>Goal:</b> free-for-all <b>501</b> on one board, with as many players as you like.</p>
+    <p><b>Goal:</b> bring your score to exactly <b>0</b> with the fewest darts, on one board with as many players as you like.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">
-      <li><b>Players:</b> 2 or more — no player limit. Every player starts on <b>501</b>, double out.</li>
-      <li><b>Turn:</b> each player throws 3 darts, then pull the darts to pass the turn. The first player to check out exactly on a double <b>wins</b>.</li>
+      <li><b>Players:</b> 2 or more — no player limit.</li>
+      <li><b>Own rules:</b> at setup, each player picks <b>301</b> or <b>501</b>, <b>Double in</b> and <b>Double out</b>. Switch <b>Handicap</b> off to set them once for everybody.</li>
+      <li><b>Double in:</b> your score starts to count with your first double or inner bull. <b>Double out:</b> your last dart has to be one.</li>
+      <li><b>Turn:</b> each player throws 3 darts, then pull the darts to pass the turn.</li>
+      <li><b>Catch-up round</b> (at setup, on by default): when somebody finishes, everyone who has not thrown in that round still gets their turn. The <b>fewest darts</b> win, and the same number shares the win.</li>
+      <li>A turn that was skipped, bust or pulled early counts as <b>three darts</b>, so nobody gets ahead by leaving darts out.</li>
+      <li>The round ends early when nobody left can finish any more. With the switch off, the first player to finish <b>wins</b> at once.</li>
+      <li><b>Play for 2nd and 3rd place</b> (at setup, off by default, from 3 players): after the win the others play on. They have at most <b>3 rounds</b> for 2nd place and, if somebody takes it, 3 more for 3rd.</li>
+      <li>If nobody finishes in those rounds, the open places go by the <b>points left</b>, fewest first.</li>
       <li><b>Skip player</b> (optional at setup, on by default): before a player has thrown a dart in their turn, <b>Skip player</b> passes the turn straight to the next player.</li>
       <li>The skipped player stays in the game and comes up again on their next turn.</li>
-      <li>Party game — recorded in local stats, never on competitive boards.</li>
+      <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish.</li>
     </ul>`
 		},
 		gotcha: {
@@ -12545,7 +12700,7 @@ function onlyHereLine(name) {
 	return (String(name || "").trim() || "This player") + "’s Player ID lives only on this board until it is backed up: write down its 12 words.";
 }
                                                                                                   
-function seatName(name) {
+function seatName$1(name) {
 	return /^(player|p)\s*\d+$/i.test(String(name || "").trim());
 }
                                                                                         
@@ -12555,7 +12710,7 @@ function openBoardPinNudge(hasPin) {
                                                                                        
                                                                                   
 function addedLine(name, hasPin) {
-	if (seatName(name)) return "✓ <b>" + esc$5(name) + "</b> added. A seat name like this gets no Player ID.";
+	if (seatName$1(name)) return "✓ <b>" + esc$5(name) + "</b> added. A seat name like this gets no Player ID.";
 	const base = "✓ <b>" + esc$5(name) + "</b> added, with a Player ID. Tap <b>Back up ID</b> to write down its 12 words: until then it lives only on this board.";
 	const nudge = openBoardPinNudge(hasPin);
 	return nudge ? base + " " + esc$5(nudge) : base;
@@ -13463,7 +13618,7 @@ function openGuestPane(onAdded, opts = {}) {
 	showScreen$1("guest-pane");
 	openCode();
 }
-function init$19() {
+function init$20() {
 	$("guest-close").onclick = () => closeGuestPane(true);
 	$("guest-newcode").onclick = () => void openCode();
 	$("guest-add").onclick = () => void add();
@@ -13592,7 +13747,7 @@ function boardMode() {
 function titleFor(reason) {
 	return TITLES[reason] || "Enter PIN";
 }
-function paint$4() {
+function paint$5() {
 	const dots = $("pin-dots");
 	const width = boardMode() ? Math.max(4, digits.length) : 4;
 	if (dots) dots.textContent = "•".repeat(digits.length).padEnd(width, "·").split("").join(" ");
@@ -13618,7 +13773,7 @@ function closePad() {
 	if (ok) ok.classList.add("hidden");
 	hideScreen("pin-pane");
 }
-function say$3(text) {
+function say$4(text) {
 	const msg = $("pin-msg");
 	if (msg) msg.textContent = text;
 }
@@ -13638,9 +13793,9 @@ function paintWho() {
 		b.onclick = () => {
 			m.pick = a;
 			digits = "";
-			say$3("Enter " + a.name + "'s PIN");
+			say$4("Enter " + a.name + "'s PIN");
 			paintWho();
-			paint$4();
+			paint$5();
 		};
 		box.appendChild(b);
 	}
@@ -13650,7 +13805,7 @@ async function submitBoard() {
 	const m = mode$2;
 	const pin = digits;
 	digits = "";
-	paint$4();
+	paint$5();
 	const purpose = m.ask.purpose || "admin";
 	let r = null;
 	let body = null;
@@ -13680,14 +13835,14 @@ async function submitBoard() {
 		return;
 	}
 	if (r && r.status === 429) {
-		say$3(String(body && body.detail || "Wrong PIN. Try again in 1 minute."));
+		say$4(String(body && body.detail || "Wrong PIN. Try again in 1 minute."));
 		return;
 	}
 	if (r && r.status === 403) {
-		say$3("Wrong PIN. Try again.");
+		say$4("Wrong PIN. Try again.");
 		return;
 	}
-	say$3(String(body && body.detail || "The board did not answer. Try again."));
+	say$4(String(body && body.detail || "The board did not answer. Try again."));
 }
 function submitBoardSet() {
 	if (!mode$2 || mode$2.kind !== "bset" || digits.length < 4) return;
@@ -13698,16 +13853,16 @@ function submitBoardSet() {
 		m.first = entered;
 		const t = $("pin-title");
 		if (t) t.textContent = "Enter the same PIN again";
-		say$3("");
-		paint$4();
+		say$4("");
+		paint$5();
 		return;
 	}
 	if (entered !== m.first) {
 		m.first = null;
 		const t = $("pin-title");
 		if (t) t.textContent = m.who + ": choose a PIN";
-		say$3("The PINs did not match. Start again.");
-		paint$4();
+		say$4("The PINs did not match. Start again.");
+		paint$5();
 		return;
 	}
 	mode$2 = null;
@@ -13730,9 +13885,9 @@ function openBoard(ask, onOk, onCancel) {
 		act.textContent = actionWords(ask.action);
 		act.classList.remove("hidden");
 	}
-	say$3(mode$2.pick ? "Enter " + mode$2.pick.name + "'s PIN" : "An admin approves this: tap your name.");
+	say$4(mode$2.pick ? "Enter " + mode$2.pick.name + "'s PIN" : "An admin approves this: tap your name.");
 	paintWho();
-	paint$4();
+	paint$5();
 	showScreen$1("pin-pane");
 }
                                                                                         
@@ -13761,8 +13916,8 @@ function askNewPin(who) {
 		}
 		const who_ = $("pin-who");
 		if (who_) who_.classList.add("hidden");
-		say$3("");
-		paint$4();
+		say$4("");
+		paint$5();
 		showScreen$1("pin-pane");
 	});
 }
@@ -13770,7 +13925,7 @@ function fail(note) {
 	digits = "";
 	const msg = $("pin-msg");
 	if (msg) msg.textContent = note;
-	paint$4();
+	paint$5();
 }
 function submit$1() {
 	if (!mode$2 || !isValidPin(digits)) return;
@@ -13797,7 +13952,7 @@ function submit$1() {
 		};
 		const t = $("pin-title");
 		if (t) t.textContent = "Confirm PIN";
-		paint$4();
+		paint$5();
 		return;
 	}
 	if (mode$2.kind !== "confirm") return;
@@ -13822,12 +13977,12 @@ function pushDigit(d) {
 	if (boardMode()) {
 		if (digits.length >= BOARD_MAX) return;
 		digits += d;
-		paint$4();
+		paint$5();
 		return;
 	}
 	if (digits.length >= 4) return;
 	digits += d;
-	paint$4();
+	paint$5();
 	if (digits.length === 4) submit$1();
 }
 function pressOk() {
@@ -13838,7 +13993,7 @@ function pressOk() {
 function backspace() {
 	if (!digits) return;
 	digits = digits.slice(0, -1);
-	paint$4();
+	paint$5();
 }
 function openVerify(reason, onOk, onCancel) {
 	mode$2 = {
@@ -13850,7 +14005,7 @@ function openVerify(reason, onOk, onCancel) {
 	digits = "";
 	const t = $("pin-title");
 	if (t) t.textContent = titleFor(reason);
-	paint$4();
+	paint$5();
 	showScreen$1("pin-pane");
 }
                                                                           
@@ -13867,10 +14022,10 @@ function requestSetPin(onOk, onCancel) {
 	digits = "";
 	const t = $("pin-title");
 	if (t) t.textContent = titleFor("set-pin");
-	paint$4();
+	paint$5();
 	showScreen$1("pin-pane");
 }
-function init$18() {
+function init$19() {
 	if (isHostedSession()) return;
 	setUnlockPresenter((reason, onOk, onCancel) => {
 		openVerify(String(reason), (pin) => onOk(pin), onCancel);
@@ -13949,7 +14104,7 @@ async function refreshAdmins() {
 	const locked = boardLockOn() && !leavePlayOpen();
 	if (locked && !wasLocked && getView() !== "play" && !st.MODE) setView("play");
 	wasLocked = locked;
-	paint$3();
+	paint$4();
 	onChange();
 	return r.body;
 }
@@ -14269,7 +14424,7 @@ function paintLines(s) {
 		}
 	}
 }
-function paint$3() {
+function paint$4() {
 	const s = adminState();
 	const section = $("admins-section");
 	if (!section) return;
@@ -14328,7 +14483,7 @@ function paint$3() {
 	show("admins-lock", s.protected && !!currentToken());
 	show("admins-copy-to", !!s.owner);
 }
-function init$17(opts = {}) {
+function init$18(opts = {}) {
 	if (opts.onChange) onChange = opts.onChange;
 	const section = $("admins-section");
 	if (isHostedSession()) {
@@ -14357,7 +14512,7 @@ function init$17(opts = {}) {
 	on("admins-lock", () => {
 		lock();
 		msg("Locked. The next change asks for a PIN again.");
-		paint$3();
+		paint$4();
 	});
 	on("admins-copy-to", () => {
 		copyTo();
@@ -14624,10 +14779,10 @@ function openArchive(next) {
 	busy = false;
 	const msg = $("arc-msg");
 	if (msg) msg.textContent = "";
-	paint$2();
+	paint$3();
 	hooks$1.show("claim-archive-step");
 }
-function say$2(text, warn = false) {
+function say$3(text, warn = false) {
 	const msg = $("arc-msg");
 	if (!msg) return;
 	msg.textContent = text;
@@ -14646,7 +14801,7 @@ function currentFields() {
 	if (!cur) return null;
 	return archiveFields(false, cur.keyHeld, mode$1, knownId());
 }
-function paint$2() {
+function paint$3() {
 	const body = $("arc-body");
 	const cur = open;
 	const f = currentFields();
@@ -14710,7 +14865,7 @@ function importBlock(f) {
 	}
 	if (f.wordsLink) kids.push(link("arc-words-link", WORDS_LINK, () => {
 		mode$1 = "words-warn";
-		paint$2();
+		paint$3();
 	}));
 	if (f.warning) {
 		const p = document.createElement("p");
@@ -14719,7 +14874,7 @@ function importBlock(f) {
 		p.textContent = WORDS_WARN;
 		kids.push(p, btn("arc-words-confirm", WORDS_CONFIRM, () => {
 			mode$1 = "words";
-			paint$2();
+			paint$3();
 		}));
 	}
 	if (f.words) {
@@ -14736,18 +14891,18 @@ function importBlock(f) {
 		ta.setAttribute("aria-label", "12 recovery words");
 		kids.push(mem, ta, link("arc-key-link", KEY_LINK, () => {
 			mode$1 = "key";
-			paint$2();
+			paint$3();
 		}));
 	}
 	if (f.passphraseLink) kids.push(link("arc-pass-link", PASS_LINK, () => {
 		mode$1 = "passphrase";
-		paint$2();
+		paint$3();
 	}));
 	if (f.importPassphrase) {
 		kids.push(field("arc-import-pass", PASS_LABEL, PASS_HINT, "password"));
 		kids.push(link("arc-key-link", KEY_LINK, () => {
 			mode$1 = "key";
-			paint$2();
+			paint$3();
 		}));
 	}
 	kids.push(btn("arc-import-go", RESTORE_FILE, () => {
@@ -14874,17 +15029,17 @@ async function onShowKey(approver) {
 			return;
 		}
 		if (!r.ok) {
-			say$2(archiveSentence(code || (r.status === 413 ? "archive_too_large" : "archive_failed")), true);
+			say$3(archiveSentence(code || (r.status === 413 ? "archive_too_large" : "archive_failed")), true);
 			return;
 		}
 		const key = parsed && typeof parsed.key === "string" ? parsed.key : "";
 		if (!key) {
-			say$2(archiveSentence("archive_failed"), true);
+			say$3(archiveSentence("archive_failed"), true);
 			return;
 		}
 		paintKey(key, parsed ? parsed.qr_png : null, parsed ? parsed.qr_svg : null);
 	} catch {
-		say$2(archiveSentence("archive_failed"), true);
+		say$3(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -14899,7 +15054,7 @@ async function onExport(approver) {
 	if (f.exportPassphrase) {
 		const phrase = val("arc-export-pass");
 		if (phrase.length < 8) {
-			say$2(NEED_PASS, true);
+			say$3(NEED_PASS, true);
 			return;
 		}
 		body.passphrase = phrase;
@@ -14927,14 +15082,14 @@ async function onExport(approver) {
 			return;
 		}
 		if (!r.ok) {
-			say$2(archiveSentence(code || await readCode(r)), true);
+			say$3(archiveSentence(code || await readCode(r)), true);
 			return;
 		}
 		const left = unownedCount(r.headers);
 		await saveFile(r, cur.player);
-		say$2(exportDone(left));
+		say$3(exportDone(left));
 	} catch {
-		say$2(archiveSentence("archive_failed"), true);
+		say$3(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -14944,7 +15099,7 @@ async function onImport() {
 	const send = hooks$1 && hooks$1.fetch;
 	if (!cur || !send || busy) return;
 	if (!file) {
-		say$2(FILE_FIRST, true);
+		say$3(FILE_FIRST, true);
 		return;
 	}
 	const f = currentFields();
@@ -14956,14 +15111,14 @@ async function onImport() {
 	if (f.words) {
 		const words = val("arc-words").trim();
 		if (!words) {
-			say$2(NEED_WORDS, true);
+			say$3(NEED_WORDS, true);
 			return;
 		}
 		headers["X-OCD-Words"] = words;
 	} else if (f.importPassphrase) {
 		const phrase = val("arc-import-pass");
 		if (phrase.length < 8) {
-			say$2(NEED_PASS, true);
+			say$3(NEED_PASS, true);
 			return;
 		}
 		headers["X-OCD-Passphrase"] = phrase;
@@ -14972,7 +15127,7 @@ async function onImport() {
 		const key = val("arc-key").trim();
 		const npub = (f.playerId ? val("arc-npub") : cur.npub).trim();
 		if (!key || !npub) {
-			say$2(f.playerId ? NEED_KEY : NEED_KEY_ONLY, true);
+			say$3(f.playerId ? NEED_KEY : NEED_KEY_ONLY, true);
 			return;
 		}
 		headers["X-OCD-Archive-Key"] = key;
@@ -14986,7 +15141,7 @@ async function onImport() {
 			body: file
 		});
 		if (!r.ok) {
-			say$2(archiveSentence(await readCode(r)), true);
+			say$3(archiveSentence(await readCode(r)), true);
 			return;
 		}
 		let games = 0;
@@ -14994,13 +15149,13 @@ async function onImport() {
 			const b = await r.json();
 			if (b && typeof b === "object" && typeof b.games_written === "number") games = b.games_written;
 		} catch {}
-		say$2(restoredLine(games));
+		say$3(restoredLine(games));
 		if (mode$1 === "words" || mode$1 === "passphrase") {
 			mode$1 = "key";
-			paint$2();
+			paint$3();
 		}
 	} catch {
-		say$2(archiveSentence("archive_failed"), true);
+		say$3(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -16405,7 +16560,7 @@ async function _importDone(nm) {
 	$("claim-restore-msg").textContent = "Player ID linked ✓";
 	claimDone();
 }
-function init$16() {
+function init$17() {
 	$("claim-intro").innerHTML = explainerHtml();
 	$("claim-words-ask").textContent = WORDS_ASK;
 	$("claim-words-yes").textContent = "Yes";
@@ -16892,7 +17047,7 @@ function aiLineFor(list, key) {
 var init_caller_voices = __esmMin((() => {}));
             
                               
-function paint$1(h) {
+function paint$2(h) {
 	const line = $("control-line");
 	const btn = $("control-unlink");
 	if (!line || !btn) return;
@@ -16914,11 +17069,11 @@ async function loadControl() {
 	}
 	sec.classList.remove("hidden");
 	const out = await boardJson("/api/control/v1/hello");
-	paint$1(out.ok ? out.body || null : null);
+	paint$2(out.ok ? out.body || null : null);
 }
 async function onUnlink() {
 	const out = await boardPost("/api/control/v1/unlink", {});
-	if (out.ok && out.body) paint$1(out.body);
+	if (out.ok && out.body) paint$2(out.body);
 }
 var init_control = __esmMin((() => {
 	init_api();
@@ -17038,7 +17193,7 @@ async function onModelChange() {
 		await loadModels();
 	}
 }
-function init$15() {
+function init$16() {
 	const src = $("set-model-src"), ver = $("set-model-ver");
 	if (src) {
 		src.addEventListener("input", () => {
@@ -17155,7 +17310,7 @@ function connectionLine() {
 	}
 	return chan.last_error ? "reconnecting — " + chan.last_error : "reconnecting…";
 }
-function show$2(id, on) {
+function show$3(id, on) {
 	const el = $(id);
 	if (el) el.classList.toggle("hidden", !on);
 }
@@ -17165,9 +17320,9 @@ function render() {
 	const paired = !!(pair && (pair.paired || pair.status === "active"));
 	wrap.classList.remove("hidden");
 	if (!(loaded || paired)) {
-		show$2("dartroom-pair", false);
-		show$2("dartroom-token", false);
-		show$2("dartroom-takeover", false);
+		show$3("dartroom-pair", false);
+		show$3("dartroom-token", false);
+		show$3("dartroom-takeover", false);
 		const status = $("dartroom-status");
 		if (status) status.textContent = "offline only — online play is not installed on this board";
 		const n = $("dartroom-msg");
@@ -17177,9 +17332,9 @@ function render() {
 		return;
 	}
 	const parts = pairPaneParts(pair);
-	show$2("dartroom-pair", parts.code);
-	show$2("dartroom-token", parts.token);
-	show$2("dartroom-takeover", false);
+	show$3("dartroom-pair", parts.code);
+	show$3("dartroom-token", parts.token);
+	show$3("dartroom-takeover", false);
 	const status = $("dartroom-status");
 	const showTokenError = tokenProblem && noteIsError && !!note && parts.token;
 	if (status) status.textContent = showTokenError ? note : pairStatusLine(pair);
@@ -17292,7 +17447,7 @@ async function onToggle() {
 	} else cb.checked = !want;
 	render();
 }
-function init$14() {
+function init$15() {
 	const cb = $("set-takeover");
 	if (cb) cb.onchange = onToggle;
 	const pairBtn = $("dartroom-pair-btn");
@@ -17339,6 +17494,649 @@ function landOnLockedPlay$1(closeAdmin, goPlay) {
 }
 var init_guest_lock_gates = __esmMin((() => {
 	init_guest_lock();
+}));
+            
+                                  
+function loudness(x) {
+	const out = [];
+	for (let at = 0; at < x.length; at += WINDOW) {
+		const part = x.subarray(at, at + WINDOW);
+		out.push(Math.sqrt(part.reduce((sum, v) => sum + v * v, 0) / part.length));
+	}
+	return out;
+}
+function bent(v) {
+	const a = Math.abs(v);
+	if (a <= KNEE) return v;
+	const room = CEILING - KNEE;
+	return Math.sign(v) * (KNEE + room * Math.tanh((a - KNEE) / room));
+}
+function wavFile(x) {
+	const file = new Uint8Array(44 + 2 * x.length);
+	const v = new DataView(file.buffer);
+	const text = (at, s) => {
+		for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
+	};
+	text(0, "RIFF");
+	v.setUint32(4, file.length - 8, true);
+	text(8, "WAVEfmt ");
+	v.setUint32(16, 16, true);
+	v.setUint16(20, 1, true);
+	v.setUint16(22, 1, true);
+	v.setUint32(24, RATE, true);
+	v.setUint32(28, 2 * RATE, true);
+	v.setUint16(32, 2, true);
+	v.setUint16(34, 16, true);
+	text(36, "data");
+	v.setUint32(40, 2 * x.length, true);
+	x.forEach((s, i) => v.setInt16(44 + 2 * i, Math.round(s * 32767), true));
+	return file;
+}
+                                                                      
+function calloutWav(x) {
+	const windows = loudness(x);
+	const loud = [...windows].sort((a, b) => b - a)[4] ?? 0;
+	if (loud < SILENT) return null;
+	const voiced = (w) => w >= loud * .25;
+	const soft = (w) => w !== void 0 && w >= loud * .06;
+	let first = windows.findIndex(voiced);
+	let last = windows.reduce((at, w, i) => voiced(w) ? i : at, 0);
+	for (let n = 0; n < SOFT && soft(windows[first - 1]); n++) first--;
+	for (let n = 0; n < SOFT && soft(windows[last + 1]); n++) last++;
+	const from = Math.max(0, first * WINDOW - BEFORE);
+	const to = Math.min(x.length, (last + 1) * WINDOW + AFTER, from + MAX);
+	const power = windows.map((w) => Math.min(w, loud) ** 2);
+	const heard = power.map((_, i) => power.slice(i, i + HEARD).reduce((sum, p) => sum + p, 0) / HEARD);
+	const gain = TARGET / Math.sqrt(Math.max(...heard));
+	const out = x.slice(from, to);
+	for (let i = 0; i < out.length; i++) {
+		const edge = Math.min(1, i / FADE, (out.length - 1 - i) / FADE);
+		out[i] = bent(out[i] * gain) * edge;
+	}
+	return wavFile(out);
+}
+function base64(bytes) {
+	let text = "";
+	for (let at = 0; at < bytes.length; at += 32768) text += String.fromCharCode(...bytes.subarray(at, at + 32768));
+	return btoa(text);
+}
+var RATE, WINDOW, MAX, BEFORE, AFTER, SOFT, FADE, SILENT, HEARD, TARGET, KNEE, CEILING;
+var init_callout_sound = __esmMin((() => {
+	RATE = 24e3;
+	WINDOW = RATE / 50;
+	MAX = 3 * RATE;
+	BEFORE = Math.round(.06 * RATE);
+	AFTER = Math.round(.15 * RATE);
+	SOFT = 10;
+	FADE = RATE / 200;
+	SILENT = .005;
+	HEARD = 20;
+	TARGET = .11;
+	KNEE = .6;
+	CEILING = .89;
+}));
+            
+                             
+function recorderPlace(ua) {
+	if (!/OCDBoard\//.test(ua)) return "page";
+	const [, major, minor, patch] = /OCDBoard\/(\d+)\.(\d+)\.(\d+)/.exec(ua) ?? [];
+	return Number(major) * 1e6 + Number(minor) * 1e3 + Number(patch) >= 1026 ? "app" : "browser";
+}
+                                                                                                   
+                                                             
+function calloutRows(lineup, roster, callouts) {
+	const key = (n) => n.trim().toLowerCase();
+	const clips = new Map(callouts.map((c) => [key(c.name), c]));
+	const listed = new Map(roster.map((n) => [key(n), n]));
+	const order = new Set(lineup.map(key).filter((k) => listed.has(k)).concat(...listed.keys()));
+	const rows = Array.from(order, (k) => ({
+		name: listed.get(k),
+		clip: clips.get(k)?.clip ?? null
+	}));
+	for (const [k, c] of clips) if (!listed.has(k)) rows.push({
+		...c,
+		gone: true
+	});
+	return rows;
+}
+                                                                                                      
+function recorderUrl(hostname, door, name) {
+	return `https://${hostname}:${door.port}/?k=${encodeURIComponent(door.key)}#${encodeURIComponent(name)}`;
+}
+var init_callouts$1 = __esmMin((() => {}));
+            
+                               
+function calloutsOffered() {
+	return !isHostedSession();
+}
+function say$2(text) {
+	const m = $("callouts-msg");
+	if (m) m.textContent = text;
+}
+function steps(open) {
+	$("callouts-steps").open = open;
+}
+function key(row, icon, word, press) {
+	const b = document.createElement("button");
+	b.type = "button";
+	if (icon) setIconLabel(b, icon, word);
+	else b.textContent = word;
+	b.setAttribute("aria-label", word + ": " + row.name);
+	b.onclick = press;
+	return b;
+}
+function paint$1() {
+	const list = $("callouts-list");
+	if (!list) return;
+	list.replaceChildren(...calloutRows(lineup$1, roster$2, callouts).map((row) => {
+		const li = document.createElement("li");
+		li.className = "co-row";
+		const name = document.createElement("span");
+		name.className = "co-name";
+		name.textContent = row.name;
+		const keys = document.createElement("span");
+		keys.className = "co-keys";
+		if (row.clip) keys.append(key(row, "play", "Listen", () => listen(row.clip)));
+		if (!row.gone) {
+			const rec = key(row, "mic", row.clip ? "Record again" : "Record", () => record(row.name));
+			rec.disabled = door === null;
+			keys.append(rec);
+		}
+		if (row.clip) {
+			const del = key(row, null, "Delete", () => {
+				remove(row.name);
+			});
+			del.className = "co-del";
+			keys.append(del);
+		}
+		li.append(name, keys);
+		return li;
+	}));
+}
+                                                                    
+function show$2(now) {
+	if (JSON.stringify(now) === JSON.stringify(callouts)) return false;
+	callouts = now;
+	paint$1();
+	return true;
+}
+function took(out, failed) {
+	if (out.ok && out.body?.callouts) {
+		show$2(out.body.callouts);
+		return true;
+	}
+	say$2(typeof out.detail === "string" ? out.detail : failed);
+	return false;
+}
+function hush() {
+	player.pause();
+}
+function play(clip) {
+	player.src = "/caller/callouts/" + clip;
+	player.volume = volume;
+	return player.play();
+}
+function listen(clip) {
+	play(clip).catch((e) => {
+		if (e.name !== "AbortError") say$2("This tablet did not play it. Is the sound on?");
+	});
+}
+async function remove(name) {
+	if (!confirm("Delete the callout of " + name + "?")) return;
+	hush();
+	if (took(await boardPost("/caller/callouts/remove", { player: name }), "Not deleted. Try again.")) say$2("Deleted.");
+}
+function letGo() {
+	asked?.win?.close();
+	asked = null;
+}
+function record(name) {
+	if (!door) return;
+	letGo();
+	hush();
+	player.removeAttribute("src");
+	player.load();
+	say$2("");
+	const url = recorderUrl(location.hostname, door, name);
+	if (recorderPlace(navigator.userAgent) !== "page") {
+		asked = {
+			win: null,
+			left: false
+		};
+		location.assign(url);
+		return;
+	}
+	const win = window.open(url, "_blank", "popup,width=440,height=560");
+	if (!win) {
+		say$2("The browser blocked the window. Allow pop-ups for this page, then tap Record again.");
+		return;
+	}
+	asked = {
+		win,
+		left: false
+	};
+}
+                                                                                                 
+                                                                
+async function look() {
+	if (looking || document.hidden) return;
+	looking = true;
+	try {
+		const back = asked !== null && (asked.win ? asked.win.closed : asked.left);
+		const out = await boardJson("/caller/callouts");
+		if (!out.ok || !out.body) return;
+		const changed = show$2(out.body.callouts ?? []);
+		const waiting = out.body.waiting ?? [];
+		for (const name of waiting) await pickUp(name);
+		if (changed || waiting.length) asked = null;
+		else if (back) {
+			asked = null;
+			say$2("No recording came back. Tap Record again and follow the steps below.");
+			steps(true);
+		}
+	} finally {
+		looking = false;
+	}
+}
+async function sound(raw) {
+	const heardIt = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(raw);
+	const mono = new Float32Array(heardIt.length);
+	for (let c = 0; c < heardIt.numberOfChannels; c++) heardIt.getChannelData(c).forEach((v, i) => {
+		mono[i] += v / heardIt.numberOfChannels;
+	});
+	return mono;
+}
+async function pickUp(name) {
+	const got = await boardPost("/caller/callouts/take", { player: name });
+	if (!got.ok || !got.body) return;
+	let wav;
+	try {
+		wav = calloutWav(await sound(Uint8Array.from(atob(got.body.sound), (c) => c.charCodeAt(0)).buffer));
+	} catch {
+		say$2("This browser could not read the recording. Try again.");
+		return;
+	}
+	if (!wav) {
+		say$2("That was silent. Try again, a little closer to the tablet.");
+		return;
+	}
+	if (!took(await boardPost("/caller/callouts", {
+		player: name,
+		wav: base64(wav)
+	}), "Not saved. Try again.")) return;
+	say$2("Saved for " + name + ".");
+	localStorage.setItem(DONE_BEFORE, "1");
+	steps(false);
+	const mine = callouts.find((c) => c.name.toLowerCase() === name.toLowerCase());
+	if (mine) play(mine.clip).catch(() => {});
+}
+async function openDoor() {
+	const out = await boardPost("/caller/callouts/recorder", {});
+	door = out.ok && out.body?.port ? out.body : null;
+	if (!door) say$2(typeof out.detail === "string" ? out.detail : "The board does not answer. Close this screen and open it again.");
+}
+async function loadCaller$1() {
+	const out = await boardJson("/caller/settings");
+	if (!out.ok || !out.body) return;
+	volume = out.body.volume ?? volume;
+	const off = out.body.mode === "off";
+	const mute = out.body.voice_installed === false;
+	$("callouts-caller").classList.toggle("hidden", !off && !mute);
+	$("callouts-caller-on").classList.toggle("hidden", mute);
+	$("callouts-caller-why").textContent = mute ? "The caller has no voice on this board, so nobody would hear these." : "The caller is off, so nobody would hear these.";
+}
+                                                                                                         
+async function openCallouts(checked, closed = () => {}) {
+	lineup$1 = checked;
+	afterClose = closed;
+	say$2("");
+	steps(localStorage.getItem(DONE_BEFORE) === null);
+	paint$1();
+	showScreen$1("callouts-pane");
+	timers.forEach(clearInterval);
+	timers = [setInterval(() => {
+		openDoor();
+	}, KEEP_OPEN_MS), setInterval(() => {
+		look();
+	}, LOOK_MS)];
+	const [players, list] = await Promise.all([
+		rosterPlayers(),
+		boardJson("/caller/callouts"),
+		openDoor(),
+		loadCaller$1()
+	]);
+	roster$2 = (players ?? []).map((p) => p.name);
+	took(list, "The board does not answer. Close this screen and open it again.");
+	paint$1();
+}
+function close() {
+	letGo();
+	hush();
+	timers.forEach(clearInterval);
+	timers = [];
+	hideScreen("callouts-pane");
+	afterClose();
+}
+function init$14() {
+	$("callouts-close").onclick = close;
+	$("callouts-caller-on").onclick = async () => {
+		await boardPost("/caller/settings", { mode: "tablet" });
+		await loadCaller$1();
+	};
+	const here = recorderPlace(navigator.userAgent);
+	document.querySelectorAll("#callouts-steps [data-where]").forEach((li) => li.classList.toggle("hidden", !li.dataset.where.split(" ").includes(here)));
+	document.addEventListener("visibilitychange", () => {
+		if (!asked) return;
+		if (document.hidden) asked.left = true;
+		else look();
+	});
+}
+var KEEP_OPEN_MS, LOOK_MS, DONE_BEFORE, lineup$1, roster$2, callouts, door, volume, timers, looking, asked, player, afterClose;
+var init_callouts = __esmMin((() => {
+	init_dom();
+	init_api();
+	init_callout_sound();
+	init_callouts$1();
+	init_icons();
+	init_hosted_player();
+	init_panes();
+	KEEP_OPEN_MS = 4 * 6e4;
+	LOOK_MS = 800;
+	DONE_BEFORE = "dt_callout_recorded";
+	lineup$1 = [];
+	roster$2 = [];
+	callouts = [];
+	door = null;
+	volume = .8;
+	timers = [];
+	looking = false;
+	asked = null;
+	player = new Audio();
+	afterClose = () => {};
+}));
+            
+                                
+                                                                               
+                                                                                                
+function withPlayOrigin(cfg) {
+	return {
+		...cfg,
+		origin: "play"
+	};
+}
+                                                                                                 
+                                                                         
+function withOrigin(cfg) {
+	const c = cfg || {};
+	return c.origin === "play" || c.origin === "trainer" ? { ...c } : {
+		...c,
+		origin: "trainer"
+	};
+}
+function playOptsKey(mode) {
+	return "dt_play_opts_" + mode;
+}
+                                                                                            
+function playSeatsKey(mode) {
+	return "dt_play_seats_" + mode;
+}
+function parseLineup(raw) {
+	if (!raw) return [];
+	try {
+		const v = JSON.parse(raw);
+		if (!Array.isArray(v)) return [];
+		const out = [];
+		const seen =                 new Set();
+		for (const x of v) {
+			const n = String(x ?? "").trim();
+			if (!n) continue;
+			const k = n.toLowerCase();
+			if (seen.has(k)) continue;
+			seen.add(k);
+			out.push(n);
+		}
+		return out;
+	} catch {
+		return [];
+	}
+}
+function serializeLineup(names) {
+	return JSON.stringify(parseLineup(JSON.stringify(names)));
+}
+                                                                                           
+                                                                                      
+function toggleLineup(lineup, name) {
+	const n = String(name ?? "").trim();
+	if (!n) return {
+		lineup: [...lineup],
+		toast: null
+	};
+	const key = n.toLowerCase();
+	const idx = lineup.findIndex((p) => p.toLowerCase() === key);
+	if (idx >= 0) return {
+		lineup: lineup.slice(0, idx).concat(lineup.slice(idx + 1)),
+		toast: null
+	};
+	return {
+		lineup: [...lineup, n],
+		toast: null
+	};
+}
+                                                     
+function rotateLineup(lineup) {
+	if (lineup.length < 2) return [...lineup];
+	return [...lineup.slice(1), lineup[0]];
+}
+                                                 
+function shuffleLineup(lineup, rng = Math.random) {
+	const a = [...lineup];
+	for (let i = a.length - 1; i > 0; i--) {
+		const j = Math.floor(rng() * (i + 1));
+		const t = a[i];
+		a[i] = a[j];
+		a[j] = t;
+	}
+	return a;
+}
+   
+                                                                              
+                                                                                
+  
+function shelfTileUnavailable(t, playerCount, teamsMode) {
+	if (playerCount < 1) return "Check at least 1 player above";
+	if (teamsMode && playerCount === 4) return modesSupportTeams(t.mode) ? null : t.label + " is free-for-all — switch to 4 Players";
+	if (TWO_SIDES.has(t.mode) && playerCount !== 2) return t.label + " needs 2 players or 2v2 Teams";
+	const need = t.minPlayers || 1;
+	const max = t.maxPlayers ?? 4;
+	if (playerCount > max) return t.label + " needs " + need + "–" + max + " players — uncheck some in Play";
+	if (playerCount < need) return t.label + " needs " + need + (max === Infinity ? "+ players" : "–" + max + " players");
+	return null;
+}
+                                                              
+function requirementTag(t) {
+	if (TWO_SIDES.has(t.mode)) return "2p or 2v2 Teams";
+	const need = t.minPlayers || 1;
+	const max = t.maxPlayers ?? 4;
+	return max === Infinity ? need + "+p" : need + "–" + max + "p";
+}
+   
+                                                                                
+                                                                                    
+  
+function shelfWhyText(tiles, playerCount, teamsMode) {
+	const blocked = tiles.filter((t) => shelfTileUnavailable(t, playerCount, teamsMode) !== null);
+	if (!blocked.length) return "";
+	if (playerCount < 1) return "Check at least 1 player above to start a game.";
+	if (teamsMode && playerCount === 4) return "2v2 Teams supports X01, Cricket, Tic-Tac-Toe, and Scram — switch to 4 Players for free-for-all games.";
+	return `Unavailable for ${playerCount === 1 ? "1 player" : playerCount + " players"}: ${blocked.map((t) => `${t.label} (${requirementTag(t)})`).join(" · ")}.`;
+}
+                                                                           
+function saveIdNudgeNames(players, statsOff, claimed) {
+	const out = [];
+	for (let i = 0; i < players.length; i++) {
+		const p = players[i];
+		if (!p) continue;
+		if (statsOff && statsOff[i]) continue;
+		if (claimed[p.toLowerCase()]) continue;
+		out.push(p);
+	}
+	return out;
+}
+                                                                                 
+function seatNotSaved(index, tracked, statsOff) {
+	if (tracked === false) return true;
+	if (statsOff && statsOff[index]) return true;
+	return false;
+}
+var PLAY_LINEUP_KEY, PLAY_LAST_KEY, PLAY_START_OPTS, PLAY_DEFAULTS, PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, TWO_SIDES;
+var init_play_lineup = __esmMin((() => {
+	init_play_teams();
+	PLAY_LINEUP_KEY = "dt_play_lineup";
+	PLAY_LAST_KEY = "dt_play_last";
+	PLAY_START_OPTS = {
+		keepDefault: true,
+		keepLastGame: true
+	};
+	PLAY_DEFAULTS = { x01: {
+		start: 301,
+		ranked: false
+	} };
+	PRIMARY_SHELF = [
+		{
+			mode: "x01",
+			label: "X01",
+			instant: false
+		},
+		{
+			mode: "cricket",
+			label: "Cricket",
+			instant: false
+		},
+		{
+			mode: "around_the_clock",
+			label: "Around the Clock",
+			instant: false
+		},
+		{
+			mode: "shanghai",
+			label: "Shanghai",
+			instant: true
+		},
+		{
+			mode: "count_up",
+			label: "Count-Up",
+			instant: true
+		},
+		{
+			mode: "bermuda",
+			label: "Bermuda",
+			instant: true
+		},
+		{
+			mode: "hs3",
+			label: "High Score 3",
+			instant: true
+		}
+	];
+	SECONDARY_SHELF = [
+		{
+			mode: "bobs_27",
+			label: "Bob's 27",
+			instant: true
+		},
+		{
+			mode: "jdc",
+			label: "JDC",
+			instant: true
+		},
+		{
+			mode: "treble20",
+			label: "Treble 20",
+			instant: false
+		},
+		{
+			mode: "treble20_until",
+			label: "Treble 20 Until",
+			instant: false
+		},
+		{
+			mode: "around_the_world",
+			label: "Around the World",
+			instant: true
+		},
+		{
+			mode: "checkout",
+			label: "Checkout",
+			instant: true
+		},
+		{
+			mode: "finishing50",
+			label: "Finishing 50",
+			instant: true
+		},
+		{
+			mode: "checkout_routes",
+			label: "Checkout Routes",
+			instant: false
+		},
+		{
+			mode: "group_builder",
+			label: "Group Builder",
+			instant: false
+		}
+	];
+	PARTY_SHELF = [
+		{
+			mode: "party501",
+			label: "Party 501",
+			instant: false,
+			minPlayers: 2,
+			maxPlayers: Infinity
+		},
+		{
+			mode: "gotcha",
+			label: "Gotcha",
+			instant: false,
+			minPlayers: 2
+		},
+		{
+			mode: "killer",
+			label: "Killer",
+			instant: false,
+			minPlayers: 3
+		},
+		{
+			mode: "tictactoe",
+			label: "Tic-Tac-Toe",
+			instant: false,
+			minPlayers: 2
+		},
+		{
+			mode: "golf",
+			label: "Golf",
+			instant: false,
+			minPlayers: 1
+		},
+		{
+			mode: "pin_sniper",
+			label: "Closest to the Pin",
+			instant: false,
+			minPlayers: 2
+		},
+		{
+			mode: "beat_score",
+			label: "Beat the Score",
+			instant: false,
+			minPlayers: 2
+		},
+		{
+			mode: "scram",
+			label: "Scram",
+			instant: false,
+			minPlayers: 2
+		}
+	];
+	TWO_SIDES =                 new Set(["tictactoe", "scram"]);
 }));
             
                                
@@ -17405,13 +18203,13 @@ function openSettingsBody() {
 	resetPaneEdits();
 	resetModelEdits();
 	refreshAdmins().then(() => {
-		paint$3();
+		paint$4();
 		syncGuestLockUi();
 	});
 	syncGuestLockUi();
 	const vi = $("ver-info");
 	const _jsErrs = jsErrs();
-	if (vi) vi.textContent = "fe 26.12.8 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
+	if (vi) vi.textContent = "fe 26.12.13 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
 	showScreen$1("settings-pane");
 	loadGroups();
 	loadModels();
@@ -17722,7 +18520,7 @@ function init$13(opts) {
 	wireGlow();
 	wireGuestLock();
 	wireReplaceKey();
-	init$17({ onChange: syncGuestLockUi });
+	init$18({ onChange: syncGuestLockUi });
 	const pane = $("settings-pane");
 	if (pane) pane.addEventListener("pointerdown", touch$1);
 	$("grp-pass").oninput = () => {
@@ -17761,7 +18559,11 @@ function init$13(opts) {
 		} else $("grp-msg").textContent = "could not join — try again";
 	};
 	$("settings").onclick = openSettings;
-	for (const id of ["start-settings", "setup-settings"]) {
+	for (const id of [
+		"start-settings",
+		"setup-settings",
+		"play-opts-settings"
+	]) {
 		const b = $(id);
 		if (b) b.onclick = openSettings;
 	}
@@ -17770,8 +18572,8 @@ function init$13(opts) {
 	if (unlinkBtn) unlinkBtn.onclick = () => {
 		onUnlink();
 	};
+	init$16();
 	init$15();
-	init$14();
 	$("set-style").onchange = onCorrectionPrefChange;
 	applyPanMode();
 	$("set-confirm").onchange = onCorrectionPrefChange;
@@ -17927,6 +18729,13 @@ function wireCaller() {
 	const user = $("caller-pi-user");
 	if (user) user.onchange = () => {
 		onCallerChange("pi_user");
+	};
+	$("caller-callouts-row")?.classList.toggle("hidden", !calloutsOffered());
+	const own = $("caller-callouts");
+	if (own) own.onclick = () => {
+		openCallouts(parseLineup(localStorage.getItem(PLAY_LINEUP_KEY)), () => {
+			loadCaller();
+		});
 	};
 }
 function resetPaneEdits() {
@@ -18232,6 +19041,8 @@ var init_settings = __esmMin((() => {
 	init_groups();
 	init_views();
 	init_pin();
+	init_callouts();
+	init_play_lineup();
 	st.RENDER = loadBoardRender();
 	jsErrs = () => 0;
 	callerGen = 0;
@@ -18449,6 +19260,25 @@ function seatAnswersOf(opts, c) {
 function seatAnswers(s, c) {
 	return seatAnswersOf(s.seat, c);
 }
+                                                                                             
+                                                                                                  
+                                     
+function recallSeats(kept, s, players) {
+	if (!kept) return {};
+	const by = kept.by;
+	if (!by || Array.isArray(by)) return { ...kept };
+	return Object.fromEntries(s.seat.map((o) => [o.id, players.map((p) => by[seatName(p)]?.[o.id])]));
+}
+                                                                                        
+function rememberSeats(kept, s, c, players) {
+	const answers = seatAnswers(s, c);
+	const now = players.map((p, i) => [seatName(p), Object.fromEntries(s.seat.map((o) => [o.id, answers[o.id][i]]))]);
+	const old = kept?.by;
+	return { by: {
+		...old && !Array.isArray(old) ? old : {},
+		...Object.fromEntries(now)
+	} };
+}
                                                                                       
                                                                         
 function seatChoices(o, answers, i) {
@@ -18456,7 +19286,7 @@ function seatChoices(o, answers, i) {
 	const taken = new Set(answers.filter((_v, j) => j !== i).map(String));
 	return o.choices.filter((ch) => !taken.has(String(ch.v)));
 }
-var handicapOn, rankedWhy, rankedPossible, rankedOn, LEGS, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, starterPreset, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, KILLER_SEAT, plain, pressureOpt, pressed, BASE, SETUPS, PLAIN;
+var handicapOn, rankedWhy, rankedPossible, rankedOn, LEGS, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, starterPreset, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, ON_OFF, PARTY_STARTS, PARTY_SEAT, oneOrEach, KILLER_SEAT, plain, pressureOpt, pressed, BASE, SETUPS, PLAIN, seatName;
 var init_setup_schema = __esmMin((() => {
 	handicapOn = (c) => c.values.handicap === true && c.n >= 2 && !c.teams;
 	rankedWhy = (c) => {
@@ -18598,6 +19428,41 @@ var init_setup_schema = __esmMin((() => {
 		when: (c) => plainX01(c) && (c.n === 1 || handicapOn(c)),
 		def: (c) => c.values.finish === "straight" ? "straight" : "double"
 	}];
+	ON_OFF = [{
+		v: "on",
+		label: "On"
+	}, {
+		v: "off",
+		label: "Off"
+	}];
+	PARTY_STARTS = STARTS.filter((s) => s.v === 301 || s.v === 501);
+	PARTY_SEAT = [
+		{
+			kind: "seg",
+			id: "start",
+			label: "Start",
+			choices: PARTY_STARTS,
+			when: handicapOn,
+			def: (c) => Number(c.values.start) || 501
+		},
+		{
+			kind: "toggle",
+			id: "double_in",
+			label: "Double in",
+			choices: ON_OFF,
+			when: handicapOn,
+			def: (c) => c.values.double_in === true ? "on" : "off"
+		},
+		{
+			kind: "toggle",
+			id: "double_out",
+			label: "Double out",
+			choices: ON_OFF,
+			when: handicapOn,
+			def: (c) => c.values.double_out === false ? "off" : "on"
+		}
+	];
+	oneOrEach = (row) => new Set(row).size === 1 ? row[0] : row;
 	KILLER_SEAT = [{
 		kind: "pick",
 		id: "number",
@@ -19013,20 +19878,84 @@ var init_setup_schema = __esmMin((() => {
 				max: Number.POSITIVE_INFINITY,
 				def: 2
 			},
-			game: [{
-				kind: "toggle",
-				id: "skip",
-				label: "Skip player",
-				def: true,
-				note: (c) => c.values.skip === false ? "No Skip player button during the game" : "Shows a Skip player button — pass a turn before the first dart"
-			}],
-			build: (mode, players, c) => ({
-				mode,
-				cfg: {
-					players,
-					skip: c.values.skip !== false
+			seat: PARTY_SEAT,
+			game: [
+				{
+					kind: "toggle",
+					id: "catch_up",
+					label: CATCH_UP.label,
+					def: true,
+					note: (c) => c.values.catch_up === false ? "The game ends on the first finish" : "After the first finish, everyone who has not thrown this round still gets their turn. The fewest darts win."
+				},
+				{
+					kind: "toggle",
+					id: "places",
+					label: "Play for 2nd and 3rd place",
+					def: false,
+					when: (c) => c.n >= 3,
+					note: (c) => c.values.places === true ? "After the win the others play on, at most 3 rounds for each place. A place nobody takes goes by the points left." : "The game ends when the winner is known"
+				},
+				{
+					kind: "seg",
+					id: "start",
+					label: "Starting score",
+					def: 501,
+					choices: PARTY_STARTS,
+					when: (c) => !handicapOn(c)
+				},
+				{
+					kind: "toggle",
+					id: "double_in",
+					label: "Double in",
+					def: false,
+					when: (c) => !handicapOn(c),
+					note: () => "Scoring starts on a double or the inner bull"
+				},
+				{
+					kind: "toggle",
+					id: "double_out",
+					label: "Double out",
+					def: true,
+					when: (c) => !handicapOn(c),
+					note: (c) => c.values.double_out === false ? "Any dart may finish" : "The last dart is a double or the inner bull"
+				},
+				{
+					kind: "toggle",
+					id: "handicap",
+					label: "Handicap",
+					def: true,
+					note: (c) => c.values.handicap === false ? "" : "Each player sets their own start, double in and double out"
+				},
+				{
+					kind: "toggle",
+					id: "skip",
+					label: "Skip player",
+					def: true,
+					note: (c) => c.values.skip === false ? "No Skip player button during the game" : "Shows a Skip player button — pass a turn before the first dart"
 				}
-			})
+			],
+			build: (mode, players, c) => {
+				const own = seatAnswersOf(PARTY_SEAT, handicapOn(c) ? c : {
+					...c,
+					seats: {}
+				});
+				const ins = own.double_in.map((v) => v === "on"), outs = own.double_out.map((v) => v === "on");
+				const cfg = {
+					players,
+					start: oneOrEach(own.start.map(Number))
+				};
+				if (ins.some(Boolean)) cfg.double_in = oneOrEach(ins);
+				if (!outs.every(Boolean)) cfg.double_out = oneOrEach(outs);
+				if (players.length >= 3) cfg.places = c.values.places === true;
+				return {
+					mode,
+					cfg: {
+						...cfg,
+						catch_up: c.values.catch_up !== false,
+						skip: c.values.skip !== false
+					}
+				};
+			}
 		},
 		gotcha: {
 			...BASE,
@@ -19246,290 +20175,7 @@ var init_setup_schema = __esmMin((() => {
 	};
 	for (const m of Object.keys(SETUPS)) if (m !== "match501" && !OWN_TURN_ORDER.includes(m)) SETUPS[m] = withStarter(SETUPS[m]);
 	PLAIN = withStarter(BASE);
-}));
-            
-                                
-                                                                               
-                                                                                                
-function withPlayOrigin(cfg) {
-	return {
-		...cfg,
-		origin: "play"
-	};
-}
-                                                                                                 
-                                                                         
-function withOrigin(cfg) {
-	const c = cfg || {};
-	return c.origin === "play" || c.origin === "trainer" ? { ...c } : {
-		...c,
-		origin: "trainer"
-	};
-}
-function playOptsKey(mode) {
-	return "dt_play_opts_" + mode;
-}
-                                                                                            
-function playSeatsKey(mode) {
-	return "dt_play_seats_" + mode;
-}
-function parseLineup(raw) {
-	if (!raw) return [];
-	try {
-		const v = JSON.parse(raw);
-		if (!Array.isArray(v)) return [];
-		const out = [];
-		const seen =                 new Set();
-		for (const x of v) {
-			const n = String(x ?? "").trim();
-			if (!n) continue;
-			const k = n.toLowerCase();
-			if (seen.has(k)) continue;
-			seen.add(k);
-			out.push(n);
-		}
-		return out;
-	} catch {
-		return [];
-	}
-}
-function serializeLineup(names) {
-	return JSON.stringify(parseLineup(JSON.stringify(names)));
-}
-                                                                                           
-                                                                                      
-function toggleLineup(lineup, name) {
-	const n = String(name ?? "").trim();
-	if (!n) return {
-		lineup: [...lineup],
-		toast: null
-	};
-	const key = n.toLowerCase();
-	const idx = lineup.findIndex((p) => p.toLowerCase() === key);
-	if (idx >= 0) return {
-		lineup: lineup.slice(0, idx).concat(lineup.slice(idx + 1)),
-		toast: null
-	};
-	return {
-		lineup: [...lineup, n],
-		toast: null
-	};
-}
-                                                     
-function rotateLineup(lineup) {
-	if (lineup.length < 2) return [...lineup];
-	return [...lineup.slice(1), lineup[0]];
-}
-                                                 
-function shuffleLineup(lineup, rng = Math.random) {
-	const a = [...lineup];
-	for (let i = a.length - 1; i > 0; i--) {
-		const j = Math.floor(rng() * (i + 1));
-		const t = a[i];
-		a[i] = a[j];
-		a[j] = t;
-	}
-	return a;
-}
-   
-                                                                              
-                                                                                
-  
-function shelfTileUnavailable(t, playerCount, teamsMode) {
-	if (playerCount < 1) return "Check at least 1 player above";
-	if (teamsMode && playerCount === 4) return modesSupportTeams(t.mode) ? null : t.label + " is free-for-all — switch to 4 Players";
-	if (TWO_SIDES.has(t.mode) && playerCount !== 2) return t.label + " needs 2 players or 2v2 Teams";
-	const need = t.minPlayers || 1;
-	const max = t.maxPlayers ?? 4;
-	if (playerCount > max) return t.label + " needs " + need + "–" + max + " players — uncheck some in Play";
-	if (playerCount < need) return t.label + " needs " + need + (max === Infinity ? "+ players" : "–" + max + " players");
-	return null;
-}
-                                                              
-function requirementTag(t) {
-	if (TWO_SIDES.has(t.mode)) return "2p or 2v2 Teams";
-	const need = t.minPlayers || 1;
-	const max = t.maxPlayers ?? 4;
-	return max === Infinity ? need + "+p" : need + "–" + max + "p";
-}
-   
-                                                                                
-                                                                                    
-  
-function shelfWhyText(tiles, playerCount, teamsMode) {
-	const blocked = tiles.filter((t) => shelfTileUnavailable(t, playerCount, teamsMode) !== null);
-	if (!blocked.length) return "";
-	if (playerCount < 1) return "Check at least 1 player above to start a game.";
-	if (teamsMode && playerCount === 4) return "2v2 Teams supports X01, Cricket, Tic-Tac-Toe, and Scram — switch to 4 Players for free-for-all games.";
-	return `Unavailable for ${playerCount === 1 ? "1 player" : playerCount + " players"}: ${blocked.map((t) => `${t.label} (${requirementTag(t)})`).join(" · ")}.`;
-}
-                                                                           
-function saveIdNudgeNames(players, statsOff, claimed) {
-	const out = [];
-	for (let i = 0; i < players.length; i++) {
-		const p = players[i];
-		if (!p) continue;
-		if (statsOff && statsOff[i]) continue;
-		if (claimed[p.toLowerCase()]) continue;
-		out.push(p);
-	}
-	return out;
-}
-                                                                                 
-function seatNotSaved(index, tracked, statsOff) {
-	if (tracked === false) return true;
-	if (statsOff && statsOff[index]) return true;
-	return false;
-}
-var PLAY_LINEUP_KEY, PLAY_LAST_KEY, PLAY_START_OPTS, PLAY_DEFAULTS, PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, TWO_SIDES;
-var init_play_lineup = __esmMin((() => {
-	init_play_teams();
-	PLAY_LINEUP_KEY = "dt_play_lineup";
-	PLAY_LAST_KEY = "dt_play_last";
-	PLAY_START_OPTS = {
-		keepDefault: true,
-		keepLastGame: true
-	};
-	PLAY_DEFAULTS = { x01: {
-		start: 301,
-		ranked: false
-	} };
-	PRIMARY_SHELF = [
-		{
-			mode: "x01",
-			label: "X01",
-			instant: false
-		},
-		{
-			mode: "cricket",
-			label: "Cricket",
-			instant: false
-		},
-		{
-			mode: "around_the_clock",
-			label: "Around the Clock",
-			instant: false
-		},
-		{
-			mode: "shanghai",
-			label: "Shanghai",
-			instant: true
-		},
-		{
-			mode: "count_up",
-			label: "Count-Up",
-			instant: true
-		},
-		{
-			mode: "bermuda",
-			label: "Bermuda",
-			instant: true
-		},
-		{
-			mode: "hs3",
-			label: "High Score 3",
-			instant: true
-		}
-	];
-	SECONDARY_SHELF = [
-		{
-			mode: "bobs_27",
-			label: "Bob's 27",
-			instant: true
-		},
-		{
-			mode: "jdc",
-			label: "JDC",
-			instant: true
-		},
-		{
-			mode: "treble20",
-			label: "Treble 20",
-			instant: false
-		},
-		{
-			mode: "treble20_until",
-			label: "Treble 20 Until",
-			instant: false
-		},
-		{
-			mode: "around_the_world",
-			label: "Around the World",
-			instant: true
-		},
-		{
-			mode: "checkout",
-			label: "Checkout",
-			instant: true
-		},
-		{
-			mode: "finishing50",
-			label: "Finishing 50",
-			instant: true
-		},
-		{
-			mode: "checkout_routes",
-			label: "Checkout Routes",
-			instant: false
-		},
-		{
-			mode: "group_builder",
-			label: "Group Builder",
-			instant: false
-		}
-	];
-	PARTY_SHELF = [
-		{
-			mode: "party501",
-			label: "Party 501",
-			instant: false,
-			minPlayers: 2,
-			maxPlayers: Infinity
-		},
-		{
-			mode: "gotcha",
-			label: "Gotcha",
-			instant: false,
-			minPlayers: 2
-		},
-		{
-			mode: "killer",
-			label: "Killer",
-			instant: false,
-			minPlayers: 3
-		},
-		{
-			mode: "tictactoe",
-			label: "Tic-Tac-Toe",
-			instant: false,
-			minPlayers: 2
-		},
-		{
-			mode: "golf",
-			label: "Golf",
-			instant: false,
-			minPlayers: 1
-		},
-		{
-			mode: "pin_sniper",
-			label: "Closest to the Pin",
-			instant: false,
-			minPlayers: 2
-		},
-		{
-			mode: "beat_score",
-			label: "Beat the Score",
-			instant: false,
-			minPlayers: 2
-		},
-		{
-			mode: "scram",
-			label: "Scram",
-			instant: false,
-			minPlayers: 2
-		}
-	];
-	TWO_SIDES =                 new Set(["tictactoe", "scram"]);
+	seatName = (name) => name.trim().toLowerCase();
 }));
             
                             
@@ -20387,13 +21033,37 @@ function nextRematch(g) {
 		cfg
 	};
 }
+function shownGame(v) {
+	if (!v) return null;
+	const p = v.state && Array.isArray(v.state.players) && v.state.players.length ? v.state.players : v.player ? [v.player] : [];
+	return {
+		mode: v.mode,
+		players: p
+	};
+}
+                                                                                            
+function isThatGame(g, shown) {
+	if (!g || !shown || !shown.mode || g.mode !== shown.mode) return false;
+	const key = (p) => (Array.isArray(p) ? p : []).map((x) => String(x || "").trim().toLowerCase()).sort().join("|");
+	return key(g.players) === key(shown.players);
+}
+                                                                                                    
+                                                                                                 
+                                                                         
+function tabToRepeat(stored, from, shown) {
+	const t = isThatGame(stored.trainer, shown), p = isThatGame(stored.play, shown);
+	if (t !== p) return p ? "play" : "trainer";
+	return from === "play" ? "play" : "trainer";
+}
 var PER_PLAYER, up;
 var init_rematch = __esmMin((() => {
 	PER_PLAYER = [
 		"players",
+		"double_in",
 		"double_out",
 		"start",
-		"stats_off"
+		"stats_off",
+		"numbers"
 	];
 	up = (a) => a.length > 1 ? [...a.slice(1), a[0]] : a;
 }));
@@ -20750,7 +21420,7 @@ var init_mode_tips = __esmMin((() => {
 		bermuda: "Thirteen rounds, one target each. Miss it with all three darts and your total is cut in half.",
 		cricket: "Close 20 to 15 and the bull with three marks each. Once closed, a number scores for you while a rival still has it open.",
 		cricket_noscore: "Close 20 to 15 and the bull with three marks each. Marks only: the first to close all seven wins.",
-		party501: "Any number of players on one board, all starting from 501 double-out; the first checkout wins. The Skip player button passes one player's turn to the next player before a dart is thrown.",
+		party501: "Any number of players on one board, each with their own 301 or 501, Double in and Double out; Skip player passes a turn on. After the first finish the others still get their turn of that round and the fewest darts win; if you like, the rest play on for 2nd and 3rd place.",
 		gotcha: "Count up to exactly 301 or 501. Land on a rival's score and they go back to zero.",
 		killer: "Hit the double of your own number to become a Killer, then take lives with your rivals' doubles. Last player standing wins.",
 		killer_claim: "Killer, but each number is claimed with one dart from your weaker hand first.",
@@ -21770,12 +22440,14 @@ function initPaneNav() {
 			depth++;
 		}
 	};
+	                                                                                              
 	const top = () => {
 		let best = null, bz = -1;
 		for (const s of screens) {
 			if (s.el.classList.contains("hidden")) continue;
 			const z = parseInt(getComputedStyle(s.el).zIndex, 10) || 0;
-			if (z >= bz) {
+			const later = best && best.el.compareDocumentPosition(s.el) & Node.DOCUMENT_POSITION_FOLLOWING;
+			if (z > bz || z === bz && later) {
 				best = s;
 				bz = z;
 			}
@@ -23127,7 +23799,7 @@ function readStored(key) {
                                                                                        
                                                                                         
 function readStoredSeats(mode) {
-	const seats = readStored(playSeatsKey(mode)) || {};
+	const seats = recallSeats(readStored(playSeatsKey(mode)), optsSetup, lineup);
 	if (mode === "killer" && !Array.isArray(seats.number)) {
 		const old = readStored(KILLER_NUMBERS_KEY);
 		if (Array.isArray(old)) seats.number = old.map(Number);
@@ -23285,11 +23957,13 @@ function paintOpts() {
 		wrap.dataset.playSeats = seatList.map((o) => o.id).join(" ");
 		lineup.forEach((name, i) => {
 			const card = document.createElement("div");
-			card.className = "rounded-theme bg-surface-1 px-3 py-2 flex flex-col gap-1";
+			card.className = "rounded-theme bg-surface-1 px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1";
 			const nm = document.createElement("div");
-			nm.className = "font-bold text-sm truncate";
+			nm.className = "font-bold text-sm truncate flex-1 min-w-[7rem]";
 			nm.textContent = name;
-			card.appendChild(nm);
+			const keys = document.createElement("div");
+			keys.className = "flex flex-wrap items-center gap-x-3 gap-y-1";
+			card.append(nm, keys);
 			for (const o of seatList) {
 				const choices = seatChoices(o, answers[o.id], i);
 				const set = (v) => {
@@ -23316,7 +23990,13 @@ function paintOpts() {
 						const hit = choices.find((ch) => String(ch.v) === sel.value);
 						if (hit) set(hit.v);
 					};
-					card.appendChild(sel);
+					keys.appendChild(sel);
+				} else if (o.kind === "toggle") {
+					const on = answers[o.id][i] === "on";
+					const b = segBtn(o.label, on, true);
+					b.setAttribute("aria-label", name + " " + o.label.toLowerCase());
+					b.onclick = () => set(on ? "off" : "on");
+					keys.appendChild(b);
 				} else {
 					const row = document.createElement("div");
 					row.className = "flex flex-wrap gap-1";
@@ -23326,13 +24006,32 @@ function paintOpts() {
 						b.onclick = () => set(ch.v);
 						row.appendChild(b);
 					}
-					card.appendChild(row);
+					keys.appendChild(row);
 				}
 			}
 			wrap.appendChild(card);
 		});
 		body.appendChild(wrap);
 	}
+	if (calloutsOffered() && PARTY_SHELF.some((t) => t.mode === optsMode)) body.appendChild(calloutsRow());
+}
+                                                                                                    
+function calloutsRow() {
+	const row = document.createElement("div");
+	row.className = "flex flex-col gap-1 pt-3 border-t border-surface-2";
+	const b = document.createElement("button");
+	b.type = "button";
+	b.id = "play-opts-callouts";
+	b.className = "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-theme text-sm font-bold bg-surface-2 self-start";
+	setIconLabel(b, "mic", "Record callouts");
+	b.onclick = () => {
+		openCallouts(lineup);
+	};
+	const note = document.createElement("div");
+	note.className = "text-xs text-ink-faint";
+	note.textContent = "Each player’s own sound, played when it is their turn";
+	row.append(b, note);
+	return row;
 }
 function buildOptsConfig() {
 	const c = optsCtx();
@@ -23340,7 +24039,10 @@ function buildOptsConfig() {
 	const players = usingTeamsForOpts() && teams ? throwOrderFromTeams(teams) : [...lineup];
 	const built = optsSetup.build(optsMode, players, c);
 	if ("error" in built) return built;
-	if (optsSetup.seat.length) localStorage.setItem(playSeatsKey(optsMode), JSON.stringify(seatAnswers(optsSetup, c)));
+	if (optsSetup.seat.length) {
+		const key = playSeatsKey(optsMode);
+		localStorage.setItem(key, JSON.stringify(rememberSeats(readStored(key), optsSetup, c, lineup)));
+	}
 	if (usingTeamsForOpts() && teams) return {
 		mode: built.mode,
 		cfg: withTeamsConfig(built.cfg, teams)
@@ -23519,6 +24221,13 @@ function init$8() {
 			});
 		};
 	}
+	const own = $("play-callouts");
+	if (own) {
+		own.classList.toggle("hidden", !calloutsOffered());
+		own.onclick = () => {
+			openCallouts(lineup);
+		};
+	}
 	const moreBtn = $("play-more-toggle");
 	const moreBox = $("play-more-wrap");
 	if (moreBtn && moreBox) moreBtn.onclick = () => {
@@ -23552,7 +24261,9 @@ var init_play = __esmMin((() => {
 	init_play_teams();
 	init_setup_schema();
 	init_users();
+	init_callouts();
 	init_guest();
+	init_icons();
 	init_renew();
 	init_setup();
 	init_sharing();
@@ -23609,13 +24320,19 @@ function hideAbandon() {
 	hideScreen("abandon-pane");
 	_abandonThen = null;
 }
-function showAbandon(detail, then, tournament = false) {
+                                                                                                     
+function showAbandon(detail, then, tournament = false, won = "") {
 	if (!$("abandon-pane")) {
 		then();
 		return;
 	}
-	$("abandon-what")?.classList.toggle("hidden", tournament);
+	$("abandon-what")?.classList.toggle("hidden", tournament || !!won);
 	$("abandon-what-tournament")?.classList.toggle("hidden", !tournament);
+	$("abandon-what-won")?.classList.toggle("hidden", !won);
+	const w = $("abandon-won");
+	if (w) w.textContent = won;
+	const y = $("abandon-yes");
+	if (y) y.textContent = won ? "End game & continue" : "Abandon & continue";
 	const d = $("abandon-detail");
 	if (d) d.textContent = detail || "";
 	_abandonThen = then;
@@ -23671,6 +24388,8 @@ function confirmAbandonIfPlaying(then, detail) {
 		const v = st.VIEW;
 		const who = v && v.state ? (v.state.players || []).join(" vs ") || st.MODE : st.MODE;
 		const tour = !!(v && v.tournament);
+		const now = st.BATCH && v?.preview_state || v?.state;
+		const won = now?.playing_for ? winText(now) : "";
 		showAbandon(detail || "Current: " + who, async () => {
 			_abandonAsk.next();
 			await req("/game/abandon", {
@@ -23682,7 +24401,7 @@ function confirmAbandonIfPlaying(then, detail) {
 			clearDarts();
 			if (tour) forgetTournamentMatch();
 			await then();
-		}, tour);
+		}, tour, won);
 	})();
 }
 function showStartPicker(msg) {
@@ -23782,16 +24501,22 @@ function canRepeatLastGame(shown) {
 	const last = lastGameStored();
 	if (!last) return false;
 	if (!shown) return true;
-	const norm = (p) => String(p || "").trim().toLowerCase();
-	const a = (last.players || []).map(norm).sort().join("|");
-	const b = (Array.isArray(shown.players) ? shown.players : []).map(norm).sort().join("|");
-	return !!shown.mode && last.mode === shown.mode && a === b;
+	return isThatGame(last, shown);
 }
                                                                                                
                                                                                      
-                                                                      
-async function repeatLastGame() {
-	const last = lastGameStored();
+                                                                                                 
+                                                                                    
+async function repeatLastGame(shown) {
+	const last = lastGameStored(), play = loadPlayLast();
+	if (tabToRepeat({
+		trainer: last,
+		play
+	}, getLaunchedFromView(), shown) === "play") {
+		if (play) await rematchFromPlay(true);
+		else showStartPicker("no previous game — pick one");
+		return;
+	}
 	if (!last) {
 		showStartPicker("no previous game — pick one");
 		return;
@@ -23996,7 +24721,8 @@ function init$7() {
 		});
 	};
 	$("repeatgame").onclick = () => {
-		confirmAbandonIfPlaying(repeatLastGame);
+		const shown = shownGame(st.VIEW);
+		confirmAbandonIfPlaying(() => repeatLastGame(shown));
 	};
 	const ay = $("abandon-yes"), an = $("abandon-no");
 	if (ay) ay.onclick = async () => {
@@ -26882,6 +27608,7 @@ init_theme();
 init_colors();
 init_views();
 init_play();
+init_rematch();
 init_icons();
 init_users();
 init_sharing();
@@ -26967,7 +27694,7 @@ function showSummaryFallback(reason) {
 		html = (s.players || []).map((p, i) => "<div class=\"flex justify-between rounded-theme px-3 py-2 bg-surface-2\"><span>" + esc$5(p) + "</span><span class=\"font-bold\">" + esc$5(lg[i]) + " legs</span></div>").join("");
 	} else if (s.multiplayer) html = (s.standings || []).map((r) => {
 		const ps = (s.per_player || [])[(s.players || []).indexOf(r.player)] || {};
-		return "<div class=\"rounded-theme px-3 py-2 bg-surface-2 text-left\"><div class=\"flex justify-between\"><span class=\"font-bold\">#" + esc$5(r.rank) + " " + esc$5(r.player) + "</span><span class=\"font-bold\">" + esc$5(r.metric) + "</span></div><div class=\"text-xs text-ink-muted\">" + esc$5(summaryStats(mode, ps)) + "</div></div>";
+		return "<div class=\"rounded-theme px-3 py-2 bg-surface-2 text-left\"><div class=\"flex justify-between\"><span class=\"font-bold\">#" + esc$5(r.rank) + " " + esc$5(r.player) + "</span><span class=\"font-bold\">" + esc$5(rankFigure(r)) + "</span></div><div class=\"text-xs text-ink-muted\">" + esc$5(summaryStats(mode, ps)) + "</div></div>";
 	}).join("");
 	else html = "<div class=\"rounded-theme px-3 py-3 bg-surface-2\"><div class=\"sum-fig\">" + figHtml(s.score != null ? s.score : "") + "</div><div class=\"text-sm text-ink-muted\">" + esc$5(summaryStats(mode, s)) + "</div></div>";
 	const sheet = onlineScoresheetHref(v.run_id || s.run_id, isHostedSession());
@@ -27313,11 +28040,7 @@ function paintPlayLoop() {
 	const swapKey = $("summary-play-swap");
 	if (swapKey) swapKey.classList.toggle("hidden", !fromPlay);
 	const fromTrainer = getLaunchedFromView() === "trainer";
-	const v = st.LAST_VIEW, ps = v && v.state && Array.isArray(v.state.players) && v.state.players.length ? v.state.players : v && v.player ? [v.player] : [];
-	const shown = v ? {
-		mode: v.mode,
-		players: ps
-	} : null;
+	const shown = shownGame(st.LAST_VIEW);
 	$("summary-play-again").classList.toggle("hidden", !(fromPlay || fromTrainer && canRepeatLastGame(shown)));
 }
                                                                                                     
@@ -28279,6 +29002,7 @@ init_calibrate();
 init_cameras();
 init_setup();
 init_guest();
+init_callouts();
 init_pin();
 init_sharing();
 init_tournaments();
@@ -28323,10 +29047,10 @@ if (viewer) init$1();
 else initScreens();
 function initScreens() {
 	init$13({ jsErrs: () => _jsErrs });
+	init$22();
 	init$21();
-	init$20();
 	init$6();
-	init$16();
+	init$17();
 	init$3();
 	init$4();
 	init$2();
@@ -28336,8 +29060,9 @@ function initScreens() {
 	init();
 	bindSetupHooks({ renderStartMsg });
 	init$12();
+	init$20();
+	init$14();
 	init$19();
-	init$18();
 	initSharing();
 	initPaneNav();
 	init$7();
@@ -28348,7 +29073,7 @@ function initScreens() {
 	});
 	init$8();
 	init$9();
-	init$22();
+	init$23();
 }
 function startMicBanner() {
 	if (isHostedSession()) return;
@@ -29572,6 +30297,9 @@ video {
 .min-w-\[44px\] {
   min-width: 44px;
 }
+.min-w-\[7rem\] {
+  min-width: 7rem;
+}
 .max-w-2xl {
   max-width: 42rem;
 }
@@ -29728,6 +30456,13 @@ video {
 .gap-x-2 {
   -moz-column-gap: 0.5rem;
        column-gap: 0.5rem;
+}
+.gap-x-3 {
+  -moz-column-gap: 0.75rem;
+       column-gap: 0.75rem;
+}
+.gap-y-1 {
+  row-gap: 0.25rem;
 }
 .space-y-1 > :not([hidden]) ~ :not([hidden]) {
   --tw-space-y-reverse: 0;
@@ -30178,6 +30913,10 @@ video {
 }
 .italic {
   font-style: italic;
+}
+.ordinal {
+  --tw-ordinal: ordinal;
+  font-variant-numeric: var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction);
 }
 .tabular-nums {
   --tw-numeric-spacing: tabular-nums;
@@ -30802,15 +31541,33 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
   .pcards[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset}
   .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn>.pcard-score{font-size:var(--card-fs,2.75rem)}
 }
-                                                                                        
-                                                               
-#match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding-right:.1rem}
-#match-board .pcards[data-many="1"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:.3rem}
+                                                                                                       
+                                                                                                 
+                                                                                  
+                                                                                                     
+                                                                                                     
+                   
+#match-board{--many-ring:8px}
+@media (orientation:portrait) and (max-width:599px){#match-board{--many-ring:6px}}
+#match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding:var(--many-ring)}
+#match-board .pcards[data-many="1"]{grid-template-columns:repeat(var(--many-cols),minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:var(--many-ring);--many-cols:3}
+#match-board .pcards[data-many="1"]>.pcard.is-turn{box-shadow:0 0 0 var(--many-ring) rgb(var(--c-ok-text))}
+@media (orientation:portrait){#match-board .pcards[data-many="1"]:not([data-n="5"],[data-n="6"]){--many-cols:4}}
+@media (orientation:landscape){#match-board .pcards[data-many="1"]:is([data-n="5"],[data-n="6"]){--many-cols:2}}
 #match-board .pcards[data-many="1"]>.pcard{flex-direction:column;align-items:stretch;height:auto;min-height:calc(var(--card-row,2.75rem) + .4rem);
   padding:.25rem .45rem;text-align:center;gap:.05rem}
 #match-board .pcards[data-many="1"]>.pcard>.pcard-name{flex:none;font-size:.85rem;line-height:1.1}
 #match-board .pcards[data-many="1"]>.pcard>.pcard-score{font-size:1.75rem;line-height:1}
 #match-board .pcards[data-many="1"]>.pcard .mp-avg{font-size:.62rem;line-height:1.05;margin-top:.05rem}
+                                                                                              
+#match-board .pcards[data-many="1"]>.pcard>.sc-visit{font-size:.85rem;line-height:1;top:.1rem;right:.15rem;padding:.05rem .2rem}
+#match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:2.4rem}
+                                                                                                       
+                                             
+@media (orientation:portrait) and (max-width:599px),(orientation:landscape) and (max-width:1199px){
+  #match-board .pcards[data-many="1"]>.pcard>.pcard-name{text-align:left}
+  #match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:0 2.1rem}
+}
 
                                                                             
                                                                                      
@@ -31134,6 +31891,8 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
                                                                                                   
                                                                                    
   #game-shell[data-board="cards"]:has(.pcards[data-n="4"]) #board-col{--board-chrome:38rem}                                                          
+                                                
+  #game-shell[data-board="cards"]:has(.pcards[data-many="1"]) #board-col{--board-chrome:28rem}
   #game-shell:has(#online-banner:not(.hidden)) #board-col{--board-chrome:31.625rem}                                                                             
 }
 
@@ -31385,7 +32144,7 @@ html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
                                                                             
                                                                
                                                                                           
-#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
+#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#callouts-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
 
                                      
 .pin-dots{font-variant-numeric:tabular-nums;letter-spacing:.35em;font-size:2rem;font-weight:700;
@@ -31624,6 +32383,21 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
     .roster-grid .roster-stats,.roster-grid .roster-global{justify-self:stretch;text-align:center}
     .roster-grid .roster-id-explainer{grid-column:1/-1}
   }
+                                                                                                          
+                                                                                                  
+  @media (min-width:600px) and (max-width:767.98px){
+    #user-pane .players-list.roster-grid:not(.hidden),
+    #user-pane .players-list.roster-grid.roster-grid-nosettings:not(.hidden){
+      grid-template-columns:calc(36px + .75rem) max-content auto auto max-content max-content minmax(0,1fr)}                                                   
+    #user-pane .roster-swatch-wrap{grid-area:1/1}
+    #user-pane .roster-row .roster-name{grid-area:1/2/auto/6;width:0;min-width:100%}                                    
+    #user-pane .roster-rm{grid-area:1/6/auto/-1;justify-self:end}
+    #user-pane .roster-idcell{grid-area:2/1/auto/3}
+    #user-pane .roster-id-act{grid-area:2/3}
+    #user-pane .roster-settings{grid-area:2/4}
+    #user-pane .roster-stats{grid-area:2/5}
+    #user-pane .roster-global{grid-area:2/6}
+  }
 }
 #user-pane .players-msg:empty{display:none}
 #user-pane .players-msg:not(:empty){font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink));text-align:left}
@@ -31700,6 +32474,27 @@ body:has(#fs-toggle:not([style*="display: none"])) .pg-head{padding-left:52px}
                                                                                                  
                                                               
 html.in-app .pg-head{padding-left:52px}
+                                                                                             
+                                                                
+.co-col{display:grid;gap:16px;max-width:46rem;line-height:1.45;overflow-wrap:anywhere}
+.co-col button{min-height:44px;padding:0 14px;border-radius:var(--radius);font-size:.875rem;font-weight:700;
+  background:rgb(var(--c-surface-3));color:rgb(var(--c-ink))}
+.co-col button:disabled{opacity:.5}
+.co-list{display:grid;gap:8px}
+.co-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:60px;padding:8px 8px 8px 14px;
+  background:rgb(var(--c-surface-1));border-radius:var(--radius)}
+.co-name{flex:1 1 8rem;min-width:0;font-weight:700;color:rgb(var(--c-ink-bright))}
+.co-keys{display:flex;flex-wrap:wrap;gap:8px}
+.co-keys button{display:inline-flex;align-items:center;gap:6px}
+.co-keys .co-del{background:transparent;color:rgb(var(--c-danger-text))}
+.co-off:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;
+  border:1px solid rgb(var(--c-line));border-radius:var(--radius)}
+.co-col .co-off button{background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast))}
+.co-msg{color:rgb(var(--c-ink-bright));font-weight:700}
+.co-msg:empty{display:none}
+.co-steps summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:700;color:rgb(var(--c-ink))}
+.co-steps ol{list-style:decimal;padding-left:1.5rem;display:grid;gap:8px}
+.co-quiet{font-size:.875rem;color:rgb(var(--c-ink-muted))}
                                                                                  
                                                                                                 
                                                  
@@ -32770,10 +33565,14 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
       <section class="play-card flex flex-col gap-2 rounded-theme bg-surface-1 p-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <h2 class="text-base font-bold text-ink-bright">Who’s playing?</h2>
-          <div id="play-order-btns" class="hidden flex flex-wrap gap-1">
-            <button id="play-rotate" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="rotate"></i> Rotate</button>
-            <button id="play-shuffle" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="shuffle"></i> Shuffle</button>
-            <button id="play-clear" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold">Clear</button>
+          <div class="flex flex-wrap gap-1">
+            <div id="play-order-btns" class="hidden flex flex-wrap gap-1">
+              <button id="play-rotate" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="rotate"></i> Rotate</button>
+              <button id="play-shuffle" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="shuffle"></i> Shuffle</button>
+              <button id="play-clear" type="button" class="px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold">Clear</button>
+            </div>
+            
+            <button id="play-callouts" type="button" class="hidden px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="mic"></i> Callouts</button>
           </div>
         </div>
         
@@ -32814,6 +33613,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
   <div class="su-page pg-page">
     <div class="su-head">
       <h2 id="play-opts-title" class="su-title">Game options</h2>
+      <button id="play-opts-settings" type="button" class="su-icon" title="Settings" aria-label="Settings">⚙</button>
       <button id="play-opts-cancel" type="button" class="su-icon" title="Close" aria-label="Close">✕</button>
     </div>
     
@@ -33178,7 +33978,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     <div id="action-main" class="ctl-row">
     <button id="results" class="ctl-btn rounded-theme bg-tournament active:bg-tournament-active text-tournament-contrast font-bold hidden"><i data-icon="flag"></i> See results</button>
     <button id="save"  class="ctl-btn rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold" data-look="confirm">Save throw</button>
-    <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span> Skip player</span></button>
+    <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span class="ico-words">Skip player</span></button>
     
     
     <button id="resume-detection" data-tip-title="Resume" data-tip="Score darts again. The board checks it is still first." class="ctl-btn hidden rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold"><i data-icon="play"></i><span> Resume</span></button>
@@ -33586,6 +34386,10 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
       <input id="caller-online" type="checkbox" class="w-5 h-5 rounded-theme">
       <span class="text-sm text-ink">Call online matches</span>
     </label>
+    <div id="caller-callouts-row" class="hidden flex flex-col items-start gap-1">
+      <span class="text-sm text-ink-muted">Players' own callouts, for party games</span>
+      <button id="caller-callouts" type="button" class="min-h-[44px] px-3 rounded-theme bg-surface-2 border border-line text-sm font-bold"><i data-icon="mic"></i> Record callouts</button>
+    </div>
     <label class="block">
       <span class="text-sm text-ink-muted">Pi audio user</span>
       <input id="caller-pi-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -33880,6 +34684,8 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
         <p id="abandon-what" class="text-base text-ink">This will <b class="text-danger-text">abandon the current game</b>. Finished legs and confirmed darts stay in the stats, but you cannot resume this match.</p>
         
         <p id="abandon-what-tournament" class="hidden text-base text-ink">This tournament match <b class="text-warn-text">stays in its tournament</b>. Every confirmed dart is kept: carry on with Tournaments → Resume match, or void it there.</p>
+        
+        <p id="abandon-what-won" class="hidden text-base text-ink"><b id="abandon-won" class="text-accent-text"></b>, and that counts. The open places go by the points left, and the game ends here.</p>
         <p id="abandon-detail" class="su-note"></p>
       </div>
     </div>
@@ -34304,6 +35110,38 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     </div>
     <div class="su-bar">
       <button id="sharing-cancel" type="button" class="su-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="callouts-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Callouts</h2><button id="callouts-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div class="co-col">
+        <p>Give every player their own sound. The caller plays it when it is their turn in a party game, and again when they win.</p>
+        <div id="callouts-caller" class="co-off hidden">
+          <p id="callouts-caller-why"></p>
+          <button id="callouts-caller-on" type="button">Turn the caller on</button>
+        </div>
+        <p id="callouts-msg" class="co-msg" aria-live="polite"></p>
+        <ul id="callouts-list" class="co-list"></ul>
+        <details id="callouts-steps" class="co-steps">
+          <summary>How to record</summary>
+          <ol>
+            <li data-where="page">Tap Record next to a name. The recorder opens beside this page.</li>
+            <li data-where="browser">Tap Record next to a name. This tablet's browser opens, because this version of the app has no microphone.</li>
+            <li data-where="app">Tap Record next to a name.</li>
+            <li data-where="page browser">The first time, the browser warns you about the recorder. It does so because the recorder comes from your own board and not from the internet. Tap Advanced, then Proceed.</li>
+            <li data-where="page browser">Allow the microphone. The first time, the tablet may ask twice.</li>
+            <li data-where="app">Allow the microphone. The tablet asks the first time.</li>
+            <li>Speak after 3, 2, 1. You have up to 3 seconds.</li>
+            <li data-where="browser">When it says Done, press Back until you are here again. The recording is saved then.</li>
+          </ol>
+        </details>
+        <p class="co-quiet">Your recordings stay on this board. Delete them here at any time.</p>
+      </div>
     </div>
   </div>
 </div>

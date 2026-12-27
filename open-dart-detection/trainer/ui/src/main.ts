@@ -38,6 +38,7 @@ import { init as initCameras } from './panes/cameras'
 import { init as initOrient } from './panes/orient'
 import { init as initSetup, bindSetupHooks } from './panes/setup'
 import { init as initGuest } from './panes/guest'
+import { init as initCallouts } from './panes/callouts'
 import { init as initPin } from './panes/pin'
 import { initSharing } from './panes/sharing'
 import { init as initTournaments, onGameView as tournamentView } from './panes/tournaments'
@@ -121,6 +122,7 @@ function initScreens(): void {
   bindSetupHooks({ renderStartMsg });
   initSetup();
   initGuest();
+  initCallouts();
   initPin();                   // Guest PIN pad presenter (no-op on hosted)
   initSharing();
   initPaneNav();          // after every pane's init: it presses their own way-out buttons

@@ -89,6 +89,10 @@ export function createCropStrip(deps: { ownBoard: string; revoke: (url: string) 
    * a slow tab): an older one still showing my finished visit "ended" the opponent's running
    * visit and every later picture of it was refused (seen in Firefox).*/
   let newestSeq = -1
+  /** Set when a picture opened their next visit before the journal did: the position the journal
+   * was read at then. Until it shows a visit that began later, its scores may still be those of
+   * the visit before; `stale` when they certainly are.*/
+  let behind: { seq: number; stale: boolean } | null = null
   let prevPhase: string | null = null, prevTurn: boolean | null = null
   /** Last completed opponent visit that had at least one close-up. Replaced, never stacked. */
   let previous: PreviousVisit | null = null
@@ -149,7 +153,7 @@ export function createCropStrip(deps: { ownBoard: string; revoke: (url: string) 
       cleared.push(key)
       if (cleared.length > CLEARED_KEPT) cleared.shift()
     }
-    key = null; dropped = false; hadJournal = false; prev = []
+    key = null; dropped = false; hadJournal = false; prev = []; behind = null
   }
   /** A visit is standing on this strip: the journal shows the opponent's, or a picture
    *  of it arrived before the journal did.*/
@@ -200,6 +204,13 @@ export function createCropStrip(deps: { ownBoard: string; revoke: (url: string) 
       else if (phase === 'none' && myTurn === false) adoptEarly()
       return
     }
+    if (behind && typeof o.last_seq === 'number') {
+      // Every dart takes a place in the journal, and so does the pull between two visits: only
+      // a visit that began after `behind.seq` is further away than it has darts.
+      if (o.last_seq - behind.seq > list.length) { behind = null; prev = []; hadJournal = false; dropped = false }
+      else if (behind.stale) return
+      else behind.seq = o.last_seq
+    }
     adoptEarly()
     const next = list.map((d) => JSON.stringify(d))
     if (hadJournal && !dropped && renumbered(prev, next)) { dropPictures(); dropped = true }
@@ -238,7 +249,7 @@ export function createCropStrip(deps: { ownBoard: string; revoke: (url: string) 
     // plainly this seat's throw (then it is a late picture of a visit already pulled); a
     // crop that names no seat needs the turn to say "not mine".
     const gap = phase === 'none' && (seat !== null ? myTurn !== true : myTurn === false)
-    if (dropped) return 'renumbered_visit'
+    if (dropped && !(key !== null && newerVisit(meta.visit, key))) return 'renumbered_visit'
     const lastSeen = key ?? (cleared.length ? cleared[cleared.length - 1]! : null)
     const startsTheirNext = meta.idx === 0 && (lastSeen === null || newerVisit(meta.visit, lastSeen))
     if ((phase === 'me' || (phase === 'none' && myTurn === true))
@@ -276,7 +287,9 @@ export function createCropStrip(deps: { ownBoard: string; revoke: (url: string) 
       // shorter list read as a renumbering that dropped it.
       // Only when the list is AHEAD of this picture (dart 1's close-up over three scores): a
       // journal already showing the new visit's first dart is that visit's and stays.
-      if (darts.length > meta.idx + 1) { darts = []; prev = [] }
+      const stale = darts.length > meta.idx + 1
+      if (stale) { darts = []; prev = [] }
+      behind = newestSeq >= 0 ? { seq: newestSeq, stale } : null
       // "The journal had this visit" was about the OLD one. Kept, the next envelope with no
       // visit in it yet (the new dart not journaled) read as "their visit ended" and cleared
       // the brand-new key (release gate, Firefox).

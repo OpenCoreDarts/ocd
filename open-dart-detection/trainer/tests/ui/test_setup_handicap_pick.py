@@ -71,5 +71,6 @@ def test_play_killer_pick_by_hand_sends_one_number_each_and_remembers_it_in_play
         trainer: Object.keys(localStorage).filter((k) => k.startsWith('dt_') && !k.startsWith('dt_play_')
             && !['dt_name', 'dt_last_game'].includes(k)),
     })""")
-    assert json.loads(stored["seats"])["number"] == [20, 19, 7]
+    by = json.loads(stored["seats"])["by"]
+    assert {n: by[n]["number"] for n in names} == dict(zip(names, [20, 19, 7]))
     assert not [k for k in stored["trainer"] if "killer" in k or "assign" in k], stored["trainer"]

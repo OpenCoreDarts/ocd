@@ -170,13 +170,14 @@ def dart_stem(score: str, voice: str | None = None) -> str | None:
 
 def game_start_phrase(mode: str, extra: dict, opener: str | None,
                       rng: random.Random, voice: str | None = None,
-                      pressure: bool = False) -> list[str]:
+                      pressure: bool = False, own: str | None = None) -> list[str]:
+    # `own` is the player's own recording: it stands in for the name.
     # Order: bull-off, then the handover, then a resumed game, then a plain start.
     if mode == "bulloff":
         return [variant("bulling_start", rng, voice)]
     if extra.get("after_bulloff"):
         phrase: list[str] = []
-        name = name_stem(opener, voice)
+        name = own or name_stem(opener, voice)
         if name is not None:
             phrase.append(name)
         phrase.append(variant("bulling_end", rng, voice))
@@ -185,7 +186,7 @@ def game_start_phrase(mode: str, extra: dict, opener: str | None,
     if extra.get("resumed"):
         return []
     phrase = [variant("gameon", rng, voice)]
-    name = name_stem(opener, voice)
+    name = own or name_stem(opener, voice)
     if name is not None:
         phrase.append(name)
     if pressure:
@@ -214,8 +215,8 @@ def visit_phrase(*, busted: bool, over: bool, match: bool, legs_won: int, solo: 
     return []
 
 
-def need_phrase(player: str | None, remaining: int, double_out: bool,
-                rng: random.Random, voice: str | None = None) -> list[str]:
+def need_phrase(player: str | None, remaining: int, double_out: bool, rng: random.Random,
+                voice: str | None = None, own: str | None = None) -> list[str]:
     # Double-out: 2..170 except bogeys. Straight-out: 2..170. 1 and >170 are not finishes.
     if remaining < 2 or remaining > 170:
         return []
@@ -226,7 +227,7 @@ def need_phrase(player: str | None, remaining: int, double_out: bool,
     if f"c_{remaining}" not in stems(voice):
         return []
     phrase: list[str] = []
-    name = name_stem(player, voice)
+    name = own or name_stem(player, voice)
     if name is not None:
         phrase.append(name)
     phrase.append(variant("you_require", rng, voice))

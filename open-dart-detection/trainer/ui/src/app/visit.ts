@@ -111,7 +111,7 @@ export function clearDarts(){
   if(bd.XH) cancelCrosshairEdit('clear');
   oppArrivals.reset(); oppZoom.reset();
   st.VISIT_DARTS=[]; $('prev-darts').innerHTML=''; $('marker').style.display='none';
-  setVisitTotal(''); st.BUST_IDX=null; clearSelection(); st.HELD_N=0; st.SAID_UNTIL=0;  st.HOLD_MSG='';   // any reset (new game, pull, new visit) ends a held line
+  setVisitTotal(''); st.BUST_IDX=null; st.UNOPENED=0; clearSelection(); st.HELD_N=0; st.SAID_UNTIL=0;  st.HOLD_MSG='';   // any reset (new game, pull, new visit) ends a held line
   renderSlots([], st.PLAN); syncBounce([]); }               // slots back to the suggested route
 export function setVisitTotal(txt){
   // Number only (v15): −30 / +30 / 💥. Red is BUST and nothing else.
@@ -124,7 +124,7 @@ export function visitPoints(held){
   // The visit total as a NUMBER — the match501 card shows it in brackets on the thrower's
   // card (the 2-player layout has no "N this visit" fourth field).
   if(!held || !held.length || st.BUST_IDX!==null) return 0;
-  return held.reduce((a,h)=>a+segmentPoints(h.score),0);
+  return held.slice(st.UNOPENED).reduce((a,h)=>a+segmentPoints(h.score),0);
 }
 export function visitLine(held){
   // The per-dart scores now live in the slots (renderSlots) — finger-sized and always visible. This
@@ -135,9 +135,9 @@ export function visitLine(held){
   // a points sum means nothing in either, so don't print one.
   const target = st.HELD_HITS.some(h=>h===true||h===false);
   if(target || st.MODE==='group_builder') return '';
-  const n = held.reduce((a,h)=>a+segmentPoints(h.score),0);
   // The points as a plain number, as on every score card (// no minus in front of the small visit number). No words.
-  return visitText(n);
+  // Nothing while every dart came before the opening double.
+  return held.length > st.UNOPENED ? visitText(visitPoints(held)) : '';
 }
 export function selectDart(held,i){
   // Selecting a dart is the ONE gesture: pick the slot, then act on it (tap the board to place or

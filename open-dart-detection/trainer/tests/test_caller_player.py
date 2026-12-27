@@ -394,7 +394,7 @@ def test_player_imports_no_game_code_and_main_is_not_called_on_import():
             mods.extend(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             mods.append(node.module.split(".")[0])
-    allowed = {"json", "os", "subprocess", "time", "urllib"}
+    allowed = {"json", "os", "subprocess", "tempfile", "time", "urllib"}
     assert set(mods) <= allowed, mods
     for node in tree.body:
         if isinstance(node, ast.If):

@@ -411,6 +411,14 @@ def _mode_params(game: object, mode: str) -> dict[str, object]:
         _put(mp, "numbers", getattr(game, "numbers", None))
     elif mode == "scram":
         _put(mp, "targets", getattr(game, "target_set", None))
+    elif mode == "party501":
+        starts, outs = _starts_outs(game)
+        _put(mp, "start", starts)
+        _put(mp, "double_out", outs)
+        games = getattr(game, "games", None) or []
+        _put(mp, "double_in", _uniform([getattr(sub, "double_in", False) is True for sub in games]))
+        _put(mp, "catch_up", getattr(game, "catch_up", None))
+        _put(mp, "places", getattr(game, "places", None))
     elif mode == "killer_claim":
         _put(mp, "numbers", getattr(game, "numbers", None))
     else:

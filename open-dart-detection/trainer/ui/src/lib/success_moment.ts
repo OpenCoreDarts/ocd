@@ -26,21 +26,24 @@ export type SeatState = {
   teams?: unknown[] | null
   is_over?: boolean | null
   winner?: unknown
+  winners?: unknown[] | null
   winner_team?: unknown
   current?: number | null
   display_current?: number | null
   current_team?: number | null
   display_current_team?: number | null
+  playing_for?: unknown
 } | null | undefined
 
 const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0
 
 /** Which scorecard the moment lights, by the game's own fields (one rule for every card view):
- *  a finished game → the WINNER's card (`winner_team` for a 2v2 side card, else `winner`'s seat) —
- *  no card is on turn any more; otherwise (a leg won, a checkout made) → the THROWER's card, read
+ *  a finished game → the WINNER's card (`winner_team` for a 2v2 side card, else `winner`'s seat; of
+ *  a shared win the thrower's, if they are in it) — no card is on turn any more; otherwise (a leg won, a checkout made) → the THROWER's card, read
  *  from the state BEFORE the darts, because the state after a leg is already the next leg's.
  *  null when the game names nobody (a draw) — then no card glows.*/
 export function successCard(before: SeatState, after: SeatState): number | null {
+  const pick = (a: unknown, b: unknown) => (isInt(a) ? a : isInt(b) ? b : null)
   const sideCards = (s: SeatState) => !!s && Array.isArray(s.teams) && s.teams.length === 2
   if (after && after.is_over) {
     if (sideCards(after)) {
@@ -48,11 +51,15 @@ export function successCard(before: SeatState, after: SeatState): number | null 
       const n = (t === null || t === undefined || t === '') ? NaN : Number(t)
       return isInt(n) ? n : null
     }
-    const i = Array.isArray(after.players) ? after.players.indexOf(after.winner) : -1
+    const seats = Array.isArray(after.players) ? after.players : []
+    const thrower = before ? pick(before.display_current, before.current) : null
+    // the winner had their moment: this one is for the player who has just taken a place
+    if (thrower !== null && before && before.playing_for) return thrower
+    if (thrower !== null && Array.isArray(after.winners) && after.winners.indexOf(seats[thrower]) >= 0) return thrower
+    const i = seats.indexOf(after.winner)
     return (after.winner !== null && after.winner !== undefined && i >= 0) ? i : null
   }
   if (!before) return null
-  const pick = (a: unknown, b: unknown) => (isInt(a) ? a : isInt(b) ? b : null)
   return sideCards(before)
     ? pick(before.display_current_team, before.current_team)
     : pick(before.display_current, before.current)

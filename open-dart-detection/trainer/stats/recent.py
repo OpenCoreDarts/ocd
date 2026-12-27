@@ -10,6 +10,7 @@ from __future__ import annotations
 from trainer.stats.player import label_for
 from trainer.stats.recap import norm_player, player_stats_off
 from trainer.stats.window import mode_key, variant_of
+from trainer.stats.x01_metrics import is_seat_row, seat_config, stats_mode
 
 MATCH_MODES = {"match501", "cricket", "x01_h2h"}
 # The Play tab's own party modes: never a Trainer tile (home_model.ts HIDDEN), so never a Trainer
@@ -38,6 +39,8 @@ def _mine(row: dict, me: str) -> bool:
         return False
     if norm_player(row.get("player")) == me:
         return True
+    if is_seat_row(row):
+        return False                     # another seat's darts; this player has a row of their own
     return any(norm_player(p) == me for p in _players(row))
 
 
@@ -79,10 +82,14 @@ def _last(row: dict, me: str) -> dict:
 
 
 def _key(row: dict) -> str | None:
-    """The stats key, or None for a row whose config cannot make one (a non-numeric start)."""
-    mode = row.get("mode") or "unknown"
+    """The stats key, or None for a row whose config cannot make one (a non-numeric start, rules
+    per player and no telling which were this player's)."""
+    mode = stats_mode(row.get("mode")) or "unknown"
+    cfg = seat_config(row)
+    if cfg is None:
+        return None
     try:
-        return mode_key(mode, variant_of(mode, row.get("config") or {}))
+        return mode_key(mode, variant_of(mode, cfg))
     except (TypeError, ValueError):
         return None
 
@@ -157,7 +164,7 @@ def x01_average(games: list[dict], player: str, n: int = 10) -> tuple[float | No
     game: the board stores a game's average, not each leg's)."""
     me = norm_player(player)
     rows = [g for g in games if isinstance(g, dict) and _readable(g) and _mine(g, me)
-            and (g.get("mode") in ("x01", "match501"))]
+            and stats_mode(g.get("mode")) in ("x01", "match501")]
     rows.sort(key=lambda g: _num(g.get("ended_ts")) or 0.0, reverse=True)
     avgs = [a for a in (_game_avg(g, me) for g in rows) if a is not None][:n]
     if not avgs:

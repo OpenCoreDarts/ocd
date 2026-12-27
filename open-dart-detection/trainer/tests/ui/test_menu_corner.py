@@ -25,7 +25,7 @@ CORNER = 48
 SCREENS = [("lb-pane", False), ("help-pane", True), ("guide", False), ("settings-pane", True),
            ("setup-pane", True), ("stats-pane", True), ("calib-pane", True), ("cameras-pane", True),
            ("abandon-pane", True), ("sharing-pane", True), ("fb-pane", True), ("reports-pane", True), ("orient-pane", True),
-           ("guest-pane", False), ("claim-pane", False), ("user-pane", False), ("big-pane", False),
+           ("guest-pane", False), ("callouts-pane", False), ("claim-pane", False), ("user-pane", False), ("big-pane", False),
            ("summary-pane", False), ("play-opts-pane", False), ("pin-pane", True), ("howto-pane", False),
            ("play-root", True), ("tournaments-root", True)]          # the Play and Tournaments views
 

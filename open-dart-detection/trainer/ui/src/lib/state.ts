@@ -70,6 +70,8 @@ export const st: {
   /** Per held dart: hit the target? null in games that have no target.*/
   HELD_HITS: (boolean | null)[]
   BUST_IDX: number | null
+  /** How many held darts, always the first ones, came before the opening double: worth nothing.*/
+  UNOPENED: number
   /** Board-mm pins for the visit in progress (the previous-dart marks).*/
   VISIT_DARTS: ContactMm[]
   BOUNCE_TS: number
@@ -150,6 +152,7 @@ export const st: {
   NOTICE_SEEN: -1,
   HELD_HITS: [],
   BUST_IDX: null,
+  UNOPENED: 0,
   VISIT_DARTS: [],
   BOUNCE_TS: 0,
   SAID_UNTIL: 0,

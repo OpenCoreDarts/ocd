@@ -21,7 +21,7 @@ from trainer import throw_store
 from calibration.board_geometry import score_parts
 from trainer import boards, params, perf
 from trainer.events import FORWARDED_GAME_EVENTS, derive_outcome
-from trainer.games.base import Throw
+from trainer.games.base import Throw, player_config
 from trainer.online_match_port import live_match_port, notify_match_port
 from trainer.pipeline.dart import Dart
 from trainer.pipeline.decide import remember_ui
@@ -29,8 +29,10 @@ from trainer.pipeline.events import highscore_payload, public_throw_facts, throw
 from trainer.pipeline.hold import is_success
 from trainer.visit_band import attach_visit_band, committed_scores, event_flags, is_checkout
 from trainer.pipeline.game_shapes import (
-    has_player_metric, is_per_player_composite, is_ranked, is_seated_cricket, is_x01_finish, won_x01,
+    decided_places, has_player_metric, is_per_player_composite, is_ranked, is_seated_cricket,
+    is_x01_finish, winner_facts, won_x01,
 )
+from trainer.pipeline.visit import announce_places
 from trainer.session import SessionState, context_outcome
 
 if TYPE_CHECKING:
@@ -234,7 +236,8 @@ def is_party_mode(mode: str | None) -> bool:
 
 
 def is_no_board_mode(mode: str | None) -> bool:
-    """Party + Golf (+ Pin Sniper later) — stats.db yes, competitive boards never."""
+    """Party games and Golf — stats.db yes, competitive boards never. Party 501 is no part of
+    this: its players each play an x01."""
     from trainer.games.registry import NO_BOARD_MODES
     return mode in NO_BOARD_MODES
 
@@ -281,11 +284,17 @@ def seat_tracked_flags(players, config) -> list[bool]:
 
 
 def post_x01_finish(st, rig_id, post_board, player: str, darts: int, finish, out: str, run_id: str,
-                    averages: dict | None = None, start: int | None = None):
+                    averages: dict | None = None, start: int | None = None, seat: int | None = None):
     """A completed X01 leg/run: darts-to-finish onto its combo board; the checkout onto the
     global Highest Finish board when double-out (every leg is a real leg).
     `averages` (x01_leg_averages) rides in the darts-to-finish row's details.
-    `start` is the seat's X01 start (handicaps); falls back to scalar config start."""
+    `start` is the seat's X01 start (handicaps); falls back to scalar config start.
+    `seat`: where the player sits in a game with rules per player. The row then says that player's
+    own rules, so whoever replays the darts plays the right game."""
+    config = st.config if seat is None else player_config(st.config, seat)
+    # Party 501's skipped turns: without them a player's visits look as if some never arrived.
+    if skips := getattr(getattr(st, "game", None), "skip_log", None):
+        config = {**config, "skips": list(skips)}
     if start is None:
         raw = (st.config or {}).get("start", 501)
         start = int(raw) if isinstance(raw, (int, float)) else 501
@@ -295,17 +304,17 @@ def post_x01_finish(st, rig_id, post_board, player: str, darts: int, finish, out
     for k in ("avg", "first9", "avg_to_170"):
         if averages and averages.get(k) is not None:
             details[k] = averages[k]
-    double_in = (st.config or {}).get("double_in") is True
+    double_in = (config or {}).get("double_in") is True
     post_board({"player": player, "rig_id": rig_id, "run_id": run_id,
                 "game_mode": boards.board_key(start, out, double_in),
                 "metric": float(darts),
-                "metric_kind": "lower_better", "game_config": st.config,
+                "metric_kind": "lower_better", "game_config": config,
                 "details": details})
     # Highest Finish is the straight-in double-out board. Double-In checkouts stay off it.
     if out == "double" and finish and not double_in:
         post_board({"player": player, "rig_id": rig_id, "run_id": run_id + "-fin",
                     "game_mode": "x01_finish", "metric": float(finish),
-                    "metric_kind": "higher_better", "game_config": st.config,
+                    "metric_kind": "higher_better", "game_config": config,
                     "details": {"darts": darts}})
 
 
@@ -344,7 +353,7 @@ def record_highscore(p: HighscoreHost):
     no_board = is_no_board_mode(getattr(st.game, "name", None)) or is_no_board_mode(
         getattr(st.game, "base", None))
 
-    def post_x01_fn(player, darts, finish, out, run_id, start=None):
+    def post_x01_fn(player, darts, finish, out, run_id, start=None, seat=None):
         if start is None:
             raw = (st.config or {}).get("start", 501)
             start = int(raw) if isinstance(raw, (int, float)) else 501
@@ -352,7 +361,7 @@ def record_highscore(p: HighscoreHost):
             start = int(start)
         post_x01_finish(st, rig_id, post_board, player, darts, finish, out, run_id,
                         averages=x01_leg_averages(stats, run_id, start, darts),
-                        start=start)
+                        start=start, seat=seat)
 
     def post_shanghai_fn(player, sub, run_id):
         return post_shanghai(st, rig_id, post_board, player, sub, run_id)
@@ -376,7 +385,7 @@ def record_highscore(p: HighscoreHost):
             if getattr(g, "base", g.name) == "x01":
                 if won_x01(sub):
                     post_x01_fn(name, sub.darts, sub.finish, sub.out, run,
-                                start=getattr(sub, "start", None))
+                                start=getattr(sub, "start", None), seat=i)
                 continue
             if not sub.is_over:
                 continue
@@ -906,7 +915,7 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
     _band: dict = {}
     _busted, _checkout = event_flags(events, already_busted=bool(faced.get("visit_busted")))
     attach_visit_band(
-        _band, committed_scores(st.visit_buf, label["score"]),
+        _band, committed_scores(st.visit_buf, label["score"], tctx),
         cap=p.frozen_visit_cap(), busted=_busted, checkout=_checkout,
         mode=getattr(st, "mode", None))
     if not landed_published and not late_add:
@@ -1072,6 +1081,7 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
                             start=int(_start))
     persist_throw_frames(st, rd, facts, frames, prev, overflow, flight=flight,
                          ts_fn=ctx.ts_fn, async_save=ctx.async_save, elog=ctx.elog)
+    ended = False
     if st.game.is_over and not st.finished:
         if ((getattr(st.game, "is_opening_phase", False)
                 or getattr(st.game, "name", None) == "bulloff")
@@ -1082,7 +1092,7 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
                 handover = getattr(p, "handover_from_opening", None) or p.handover_from_bulloff
                 handover()
         else:
-            st.finished = True
+            st.finished = ended = True
             p.record_highscore()
             from trainer.sign_run import sign_finished
             sign_finished(ctx, st)
@@ -1133,13 +1143,20 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
             _throw["on_track"] = bool(e.payload["on_track"])
             break
     p.pub("throw", **_throw)
+    announce_places(p, decided_places(snap), by_dart=True)
     ui_events = [e for e in events if not (e.type == "game_over" and not st.game.is_over)]
     for _e in ui_events:
         if _e.type in FORWARDED_GAME_EVENTS:
             payload = dict(_e.payload)
             if _e.type == "bust" or is_checkout(_e.type, payload):
                 payload.update(_band)
+            if _e.type == "game_over":
+                # a player's own game knows its checkout, not who won: the whole game says that
+                payload.update(winner_facts(st.game))
             p.pub(_e.type, **payload)
+    if ended and not any(e.type == "game_over" for e in ui_events):
+        # the last player of a catch-up round missed: the game is over, and no event said so
+        p.pub("game_over", **winner_facts(st.game))
     if not landed_published and tiv == p.frozen_visit_cap():
         p.pub("visit_full", n=tiv)
     if not st.game.is_over:

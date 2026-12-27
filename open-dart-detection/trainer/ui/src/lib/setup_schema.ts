@@ -17,7 +17,9 @@
 export type Values = Record<string, string | number | boolean>
 /** Per-player answers, by seat option id: one entry per seat, in seat order. A seat without an
  *  entry (or with one the option does not offer) takes the option's default — see seatAnswers.*/
-export type SeatValues = Record<string, (string | number)[]>
+export type SeatValues = Record<string, (string | number | undefined)[]>
+/** Play's memory of them: what each player last chose in this mode, under their name.*/
+export type SeatMemory = { by: Record<string, Record<string, string | number>> }
 /** What `when`, `note`, `enabled` and `build` may look at.*/
 export type Ctx = {
   n: number
@@ -63,11 +65,12 @@ export type TextOpt = Base & { kind: 'text'; def: string; placeholder: string }
 export type Opt = SegOpt | StepOpt | ToggleOpt | TextOpt
 
 /** A per-player answer: one per seat (a handicap's own start, a Killer number).
- *  `seg` = a row of buttons; `pick` = a list (twenty numbers do not fit a row).*/
+ *  `seg` = a row of buttons; `pick` = a list (twenty numbers do not fit a row); `toggle` = one
+ *  switch, its choices ON_OFF.*/
 export type SeatOpt = {
   id: string
   label: string
-  kind: 'seg' | 'pick'
+  kind: 'seg' | 'pick' | 'toggle'
   choices: Choice[]
   /** What a seat without an answer takes; it may follow a shared answer (the Starting score).*/
   def: (c: Ctx) => string | number
@@ -214,6 +217,22 @@ function x01Finish(c: Ctx): boolean[] {
   return Array.from({ length: c.n }, (_x, i) =>
     (per ? seat[i] : c.values.finish) !== 'straight')
 }
+
+// ── Party 501's rules, for everybody or per player ───────────────────────────────────────
+// The same Handicap as x01's, on from the start: a party is rarely all of one strength. Off, one
+// Starting score, Double in and Double out hold for everybody.
+const ON_OFF: Choice[] = [{ v: 'on', label: 'On' }, { v: 'off', label: 'Off' }]
+const PARTY_STARTS: Choice[] = STARTS.filter((s) => s.v === 301 || s.v === 501)
+const PARTY_SEAT: SeatOpt[] = [
+  { kind: 'seg', id: 'start', label: 'Start', choices: PARTY_STARTS, when: handicapOn,
+    def: (c) => Number(c.values.start) || 501 },
+  { kind: 'toggle', id: 'double_in', label: 'Double in', choices: ON_OFF, when: handicapOn,
+    def: (c) => c.values.double_in === true ? 'on' : 'off' },
+  { kind: 'toggle', id: 'double_out', label: 'Double out', choices: ON_OFF, when: handicapOn,
+    def: (c) => c.values.double_out === false ? 'off' : 'on' },
+]
+/** One value when every player has the same, else the list.*/
+const oneOrEach = <T>(row: T[]): T | T[] => new Set(row).size === 1 ? row[0] : row
 
 // ── Killer: Pick by hand — one number per player, never twice ───────
 const KILLER_NUMBERS: Choice[] = Array.from({ length: 20 }, (_x, i) => ({ v: 20 - i, label: 'D' + (20 - i) }))
@@ -453,11 +472,41 @@ export const SETUPS: Record<string, ModeSetup> = {
   party501: {
     ...BASE,
     players: { min: 2, max: Number.POSITIVE_INFINITY, def: 2 },
-    game: [{ kind: 'toggle', id: 'skip', label: 'Skip player', def: true,
-      note: (c) => c.values.skip === false
-        ? 'No Skip player button during the game'
-        : 'Shows a Skip player button — pass a turn before the first dart' }],
-    build: (mode, players, c) => ({ mode, cfg: { players, skip: c.values.skip !== false } }),
+    seat: PARTY_SEAT,
+    game: [
+      // First on the sheet and always there: it decides how the game ends.
+      { kind: 'toggle', id: 'catch_up', label: CATCH_UP.label, def: true,
+        note: (c) => c.values.catch_up === false
+          ? 'The game ends on the first finish'
+          : 'After the first finish, everyone who has not thrown this round still gets their turn. The fewest darts win.' },
+      // with two players the other one is second as soon as somebody wins
+      { kind: 'toggle', id: 'places', label: 'Play for 2nd and 3rd place', def: false, when: (c) => c.n >= 3,
+        note: (c) => c.values.places === true
+          ? 'After the win the others play on, at most 3 rounds for each place. A place nobody takes goes by the points left.'
+          : 'The game ends when the winner is known' },
+      { kind: 'seg', id: 'start', label: 'Starting score', def: 501, choices: PARTY_STARTS,
+        when: (c) => !handicapOn(c) },
+      { kind: 'toggle', id: 'double_in', label: 'Double in', def: false, when: (c) => !handicapOn(c),
+        note: () => 'Scoring starts on a double or the inner bull' },
+      { kind: 'toggle', id: 'double_out', label: 'Double out', def: true, when: (c) => !handicapOn(c),
+        note: (c) => c.values.double_out === false ? 'Any dart may finish' : 'The last dart is a double or the inner bull' },
+      { kind: 'toggle', id: 'handicap', label: 'Handicap', def: true,
+        note: (c) => c.values.handicap === false ? '' : 'Each player sets their own start, double in and double out' },
+      { kind: 'toggle', id: 'skip', label: 'Skip player', def: true,
+        note: (c) => c.values.skip === false
+          ? 'No Skip player button during the game'
+          : 'Shows a Skip player button — pass a turn before the first dart' },
+    ],
+    build: (mode, players, c) => {
+      // the shared answers are every seat's default, so without Handicap no seat has one of its own
+      const own = seatAnswersOf(PARTY_SEAT, handicapOn(c) ? c : { ...c, seats: {} })
+      const ins = own.double_in.map((v) => v === 'on'), outs = own.double_out.map((v) => v === 'on')
+      const cfg: Record<string, unknown> = { players, start: oneOrEach(own.start.map(Number)) }
+      if (ins.some(Boolean)) cfg.double_in = oneOrEach(ins)
+      if (!outs.every(Boolean)) cfg.double_out = oneOrEach(outs)
+      if (players.length >= 3) cfg.places = c.values.places === true
+      return { mode, cfg: { ...cfg, catch_up: c.values.catch_up !== false, skip: c.values.skip !== false } }
+    },
   },
   gotcha: {
     ...BASE,
@@ -651,6 +700,26 @@ function seatAnswersOf(opts: SeatOpt[], c: Ctx): Record<string, (string | number
  *  seat holds is dropped and the gaps take the first free choices (Killer: D20, D19, …).*/
 export function seatAnswers(s: ModeSetup, c: Ctx): Record<string, (string | number)[]> {
   return seatAnswersOf(s.seat, c)
+}
+
+const seatName = (name: string): string => name.trim().toLowerCase()
+
+/** The answers of these players as `kept` has them: each under their name, so a new order or
+ *  another player at the board never hands one player's rules to the next. A tablet's older memory
+ *  is one list per option, by seat.*/
+export function recallSeats(kept: SeatMemory | SeatValues | null | undefined, s: ModeSetup, players: string[]): SeatValues {
+  if (!kept) return {}
+  const by = (kept as SeatMemory).by
+  if (!by || Array.isArray(by)) return { ...(kept as SeatValues) }
+  return Object.fromEntries(s.seat.map((o) => [o.id, players.map((p) => by[seatName(p)]?.[o.id])]))
+}
+
+/** `kept` with what these players start on now; players not at the board keep theirs.*/
+export function rememberSeats(kept: SeatMemory | SeatValues | null | undefined, s: ModeSetup, c: Ctx, players: string[]): SeatMemory {
+  const answers = seatAnswers(s, c)
+  const now = players.map((p, i) => [seatName(p), Object.fromEntries(s.seat.map((o) => [o.id, answers[o.id][i]]))])
+  const old = (kept as SeatMemory | null | undefined)?.by
+  return { by: { ...(old && !Array.isArray(old) ? old : {}), ...Object.fromEntries(now) } }
 }
 
 /** The choices seat `i` may take: its own and every one no other seat holds (a number

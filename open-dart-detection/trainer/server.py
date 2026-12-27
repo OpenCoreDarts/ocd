@@ -33,7 +33,8 @@ from trainer.routes import big_photos
 from trainer.routes import guest as guest_routes
 from trainer.routes import identity as identity_routes
 from trainer.routes import (backup as backup_routes, calibrate,
-                            caller as caller_routes, control as control_routes, detect,
+                            caller as caller_routes, callouts as callouts_routes,
+                            control as control_routes, detect,
                             events as events_routes, game, models, review, social,
                             status, throws, tournament)
 from trainer.leaderboard import LocalLeaderboard
@@ -203,15 +204,20 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
     ctx.events = bus
 
     from trainer.caller.caller import Caller
+    from trainer.caller.callouts import Callouts
     from trainer.caller.settings import CallerSettings
     from trainer.online_match_port import live_match_port
+    from trainer.recorder import Recorder
+    ctx.callouts = Callouts(out_dir)
+    ctx.recorder = Recorder(out_dir)     # opens on demand, never at start
     ctx.caller = Caller(
         CallerSettings(out_dir),
         publish=lambda payload: bus.publish("call", payload),
         voice_ok=caller_routes.voice_installed,
         online=lambda: live_match_port(ctx) is not None,
         game=lambda: ctx.st.game,
-        run_id=lambda: ctx.st.run_id)
+        run_id=lambda: ctx.st.run_id,
+        callout=ctx.callouts.stem)
 
     pipe = Pipeline(ctx)
     app.state.pipe = pipe               # __main__ drives its DecisionWorker off this
@@ -340,7 +346,7 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
             return True
     route_modules = [review, calibrate, game, status, detect, throws, social, models,
                      identity_routes, guest_routes, tournament, events_routes, backup_routes,
-                     caller_routes, control_routes, big_photos, admin_routes]
+                     caller_routes, callouts_routes, control_routes, big_photos, admin_routes]
     # plugin register() mounts its own routes before core modules.
     for m in route_modules:
         m.mount(app, ctx, pipe)

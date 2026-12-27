@@ -11,7 +11,7 @@ from trainer import params
 from trainer.online_match_port import live_match_port, notify_match_port
 import trainer.pipeline.anchor as pipeline_anchor
 from trainer.pipeline import round_ref
-from trainer.pipeline.game_shapes import has_new_visit
+from trainer.pipeline.game_shapes import decided_places, has_new_visit, winner_facts
 from trainer.session import SessionState
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ class VisitHost(Protocol):
     def flush_visit(self) -> None: ...
     def handover_from_bulloff(self) -> None: ...
     def record_highscore(self) -> None: ...
+    def pub(self, ev_type: str, **data) -> None: ...
     def compute_visit_cap(self) -> int: ...
     def pub_turn(self, player=None, force: bool = False, announce: bool = True) -> None: ...
     def capture_clean_board(self, frames=None, *, tries=None, wait_s=None, who="clean_board"): ...
@@ -98,6 +99,39 @@ def reset_visit_in_place(p: VisitHost, frames=None, suppress_s=3.0):
             "healed": healed}
 
 
+class PlaceHost(Protocol):
+    """What announce_places needs: the pipeline itself, or commit()'s narrower view of it."""
+    st: SessionState
+    ctx: "TrainerContext"
+
+    def pub(self, ev_type: str, **data) -> None: ...
+
+
+def announce_places(p: PlaceHost, before: list[dict], by_dart: bool = False) -> None:
+    """The places decided since `before`, while the game may well go on. A dart that decides the
+    win is called with that dart; after a pull or a skipped turn the caller hears it from here."""
+    for place in decided_places(p.st.game):
+        if place in before:
+            continue
+        p.pub("place_decided", **place)
+        if place["place"] == 1 and not by_dart and p.ctx.caller is not None:
+            p.ctx.caller.win_without_a_dart()
+
+
+def end_without_a_dart(p: VisitHost) -> None:
+    """A pull or a skipped turn was the last thing the game waited for (the end of a catch-up
+    round): write and sign the result, and announce it. No dart did, so no game event has."""
+    st, ctx = p.st, p.ctx
+    assert st.game is not None
+    st.finished = True
+    p.record_highscore()
+    from trainer.sign_run import sign_finished
+    sign_finished(ctx, st)
+    p.pub("game_over", **winner_facts(st.game))
+    if ctx.caller is not None:
+        ctx.caller.win_without_a_dart()
+
+
 def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None, *,
                 pull_emit=None):
     """`compute_visit_cap` freezes st.visit_cap for the visit this opens.
@@ -111,8 +145,7 @@ def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None,
     st, trainer_ctx = p.st, p.ctx
     touch, capture_fn, monitor, elog = (trainer_ctx.touch, trainer_ctx.capture_fn,
                                         trainer_ctx.monitor, trainer_ctx.elog)
-    flush_visit, handover, record_highscore = (p.flush_visit, p.handover_from_bulloff,
-                                               p.record_highscore)
+    flush_visit, handover = p.flush_visit, p.handover_from_bulloff
     compute_visit_cap, pub_turn = p.compute_visit_cap, p.pub_turn
     dirty_streak = pipeline_anchor.dirty_streak_suspect
     # Dart-count first, rev last. touch() used to run on line 1 while
@@ -165,7 +198,9 @@ def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None,
             elog("out_of_turn_pulled_kept", n=len(st.pending_out_of_turn))
         elog("online_pull_not_on_turn")
     elif st.game is not None and has_new_visit(st.game):
+        decided = decided_places(st.game)
         st.game.new_visit()
+        announce_places(p, decided)
         tr = getattr(trainer_ctx, "tournaments", None)
         if tr is not None:
             tr.on_visit_pull()
@@ -176,10 +211,7 @@ def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None,
                 and st.pending_match):
             handover()
         else:
-            st.finished = True
-            record_highscore()
-            from trainer.sign_run import sign_finished
-            sign_finished(trainer_ctx, st)
+            end_without_a_dart(p)
     _streaking = dirty_streak(st.dirty_takeout_residuals or [])
     if (frames and st.empty_anchor is not None and capture_fn is not None
             and not _streaking):
