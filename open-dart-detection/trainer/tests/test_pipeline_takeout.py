@@ -31,6 +31,22 @@ def test_dispute_timeout_returns_the_fresh_capture_after_the_deadline():
     assert st.disputed_at > time.monotonic() - 1.0   # restamped
 
 
+def test_only_zero_means_that_no_wait_is_running():
+    """The clock counts from the start of the computer. A wait that began a minute ago lies below
+    zero on a computer that was started less than a minute ago, and still has to end."""
+    from trainer.pipeline.takeout import dispute_timeout_frames
+
+    frames = {"0": object()}
+
+    def host(at: float) -> Any:
+        return SimpleNamespace(st=SimpleNamespace(disputed=True, disputed_at=at),
+                               ctx=SimpleNamespace(capture_fn=lambda: frames,
+                                                   elog=lambda *a, **k: None))
+
+    assert dispute_timeout_frames(host(0.0), dispute_max_s=0) is None
+    assert dispute_timeout_frames(host(-30.0), dispute_max_s=0) is frames
+
+
 def test_takeout_event_fires_after_the_new_visit_is_open():
     """The takeout SSE is the tablet's doorbell for 'ready to throw'. If it fires
     while throw_in_visit is still the old visit's 3, the first /status paints PULL

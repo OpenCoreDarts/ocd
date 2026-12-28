@@ -437,7 +437,7 @@ def dispute_timeout_frames(p: TakeoutHost, dispute_max_s=None):
     st, capture_fn, elog = p.st, p.ctx.capture_fn, p.ctx.elog
     if dispute_max_s is None:
         dispute_max_s = params._DISPUTE_MAX_S
-    if not st.disputed or st.disputed_at <= 0.0:
+    if not st.disputed or st.disputed_at == 0.0:
         return None
     if time.monotonic() - st.disputed_at < dispute_max_s:
         return None
