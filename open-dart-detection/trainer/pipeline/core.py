@@ -362,7 +362,9 @@ class Pipeline:
         return bulloff.handle_decider(self)
 
     def flush_visit(self):
-        return bulloff.flush_visit(self.st, self.ctx.rig_id, self.ctx.submitter, self.ctx)
+        from trainer.photo_pref import QUEUE_LOCK
+        with QUEUE_LOCK:
+            return bulloff.flush_visit(self.st, self.ctx.rig_id, self.ctx.submitter, self.ctx)
 
     # --- batch review: throw 3, then review/correct the whole visit before committing ---
 
@@ -777,6 +779,8 @@ class Pipeline:
         # while round_dir stays on the previous round (see throw_store.open_round).
         st.round_dir = throw_store.new_round(st.session_dir, st.round_idx + 1, frames)
         st.round_idx += 1
+        from trainer.photo_pref import mark_if_off
+        mark_if_off(st, ctx)
         # The game in play starts at this round: on a board with no central the frames of the
         # rounds before it may go when the stage tree is over its budget (trainer.stage_retention).
         st.stage_game_start = (st.session_dir.name, st.round_idx)
@@ -1209,6 +1213,8 @@ class Pipeline:
         # while round_dir stays on the previous round (see throw_store.open_round).
         st.round_dir = throw_store.new_round(st.session_dir, st.round_idx + 1, frames)
         st.round_idx += 1
+        from trainer.photo_pref import mark_if_off
+        mark_if_off(st, ctx)
         # throw_in_visit: prefer the replayed sub-game's dart_in_visit when mid-visit.
         # TeamGame has 4 seats / 2 side games — never index games[cur] raw (seats 2–3 IndexError).
         tiv = 0
@@ -1460,6 +1466,8 @@ class Pipeline:
         # while round_dir stays on the previous round (see throw_store.open_round).
         st.round_dir = throw_store.new_round(st.session_dir, st.round_idx + 1, frames)
         st.round_idx += 1
+        from trainer.photo_pref import mark_if_off
+        mark_if_off(st, ctx)
         st.throw_in_visit = 0
         st.ref_frames = frames
         round_ref.on_open(st, frames, "resume", verified=False, judge=st.empty_anchor, elog=ctx.elog)

@@ -744,6 +744,15 @@ def test_a_bool_end_time_is_not_an_end():
     assert still_expected(BoolEnd(), GID, 50.0, True) is False
 
 
+def test_a_pass_row_is_off_global_when_central_no_longer_lists_delegation():
+    from trainer.m13_send import shape_upload
+    row: dict[str, object] = {"run_id": "run-1", "tags": ["trainer"], "player_pass": {"kind": 31210}}
+    assert shape_upload("highscore", row, None, 0.0, False) == (
+        "post", {**row, "tags": ["trainer", "noglobal"]})
+    resident: dict[str, object] = {"run_id": "run-1", "tags": ["trainer"]}
+    assert shape_upload("highscore", resident, None, 0.0, False) == ("post", resident)
+
+
 def test_shape_upload_strips_the_flag_without_a_key_and_posts_a_plain_row():
     from trainer.m13_send import shape_upload
     flagged: dict[str, object] = {"run_id": GID, "_m1_ranked": True, "winner": "Ada", "loser": "Bea"}

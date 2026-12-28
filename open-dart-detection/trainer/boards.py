@@ -12,6 +12,7 @@ import json
 import os
 
 _OUT_SUFFIX = {"double": "", "straight": "_so"}   # "master": "_mo" reserved
+X01_STARTS = (170, 301, 501, 701)                  # the starts a board offers; each has its own lists
 
 
 def board_key(start: int, out: str, double_in: bool = False) -> str:

@@ -34,6 +34,7 @@ from trainer.server import create_app
 from trainer.stats.export_events import export_archive
 from trainer.stats.restore_events import RestoreReport
 from trainer.stats.store import StatsStore
+from trainer.tests.test_server_boards import _mm
 
 pytestmark = pytest.mark.skipif(not identity.AVAILABLE, reason="crypto libraries not installed")
 
@@ -417,6 +418,33 @@ def test_a_signed_game_comes_back_with_its_averages_and_its_day(tmp_path: Path) 
     assert _lists(client) == {"x01": [(GID, 9.0, str(ENDED))], "x01_finish": [(GID + "-fin", 141.0, str(ENDED))]}
     row = client.get("/leaderboard", params={"mode": "x01"}).json()["entries"][0]
     assert row["player"] == "ada" and row["details"]["avg"] == 167.0
+
+
+def test_a_restored_match_brings_back_the_legs_its_player_won(tmp_path: Path) -> None:
+    ident = from_mnemonic(WORDS)
+    old = tmp_path / "old"
+    old.mkdir()
+    save(str(old), "ada", ident)
+    client = _app(old)
+    started = client.post("/game/new", json={"mode": "match501", "player": "ada", "config": {
+        "players": ["ada", "bob"], "legs": 2, "starter_mode": "off", "start": 40}})
+    assert started.status_code == 200, started.text
+    # ada takes leg 1, bob leg 2 and ada the last one
+    for score in ("D20", "D20", "S20", "D10"):
+        done = client.post("/throw", json={"confirmed_mm": _mm(score)}).json()
+    assert done["is_over"], done
+    filed = [r["run_id"] for rows in client.app.state.ctx.local_lb._data.values() for r in rows if r["player"] == "ada"]
+    assert client.post("/visit/new", json={}).status_code == 200
+    exported = client.post("/identity/archive/export", json={"player": "ada"})
+    assert exported.status_code == 200, exported.text
+    new = tmp_path / "new"
+    new.mkdir()
+    board = _app(new)
+    done = _import(board, exported.content, {"X-OCD-Player": "ada", "X-OCD-Words": WORDS})
+    assert done.status_code == 200, done.text
+    back = [r for rows in board.app.state.ctx.local_lb._data.values() for r in rows]
+    assert filed and sorted(r["run_id"] for r in back) == sorted(filed)
+    assert {r["player"] for r in back} == {"ada"}
 
 
 def test_a_restore_leaves_the_games_already_on_the_board_alone(tmp_path: Path) -> None:

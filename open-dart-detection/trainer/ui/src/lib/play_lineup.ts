@@ -4,6 +4,7 @@
  * Party 501 has no player limit, so the lineup itself stores every checked name; each
  * shelf tile enforces its own max through shelfTileUnavailable().
  */
+import type { Values } from './setup_schema.ts'
 
 export const PLAY_CAP = 4
 export const PLAY_LINEUP_KEY = 'dt_play_lineup'
@@ -32,10 +33,17 @@ export function playSeatsKey(mode: string): string {
   return 'dt_play_seats_' + mode
 }
 
-/** Where Play's options sheet opens before it remembers anything: casual-friendly (301 for x01,
- *  Ranked off — Play asks for it, it does not assume it). The Trainer keeps its own defaults.*/
-export const PLAY_DEFAULTS: Record<string, Record<string, string | number | boolean>> = {
-  x01: { start: 301, ranked: false },
+/** Every start stores the whole sheet, untouched rows included. X01 answers stored while its sheet
+ *  opened on 301 therefore say 301 where nobody chose it: answers without this mark are ignored.*/
+const X01_OPTS_MARK = 'opens_on_501'
+
+/** The answers Play remembers for a mode, as `stored` has them.*/
+export function playOptsRemembered(mode: string, stored: Values | null): Values {
+  return mode === 'x01' && !(stored && stored[X01_OPTS_MARK]) ? {} : { ...stored }
+}
+/** What Play stores for a mode.*/
+export function playOptsStored(mode: string, values: Values): Values {
+  return mode === 'x01' ? { ...values, [X01_OPTS_MARK]: true } : values
 }
 
 export function parseLineup(raw: string | null): string[] {

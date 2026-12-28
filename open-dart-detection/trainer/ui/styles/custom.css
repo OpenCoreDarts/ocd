@@ -1056,7 +1056,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-note{font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink-muted))}
 .su-note:empty{display:none}
 .su-note b{color:rgb(var(--c-accent-text));font-weight:600}
-.su-note.is-ok{color:rgb(var(--c-ok-text))}
 /* segmented: one answer out of 2–4; the answer is FILLED, not ringed */
 .su-seg{flex:1;min-width:0;border:1px solid rgb(var(--c-ink-faint));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:var(--radius);background:rgb(var(--c-surface-2))}
 /* long labels (the four ways to decide the start) take two rows of two */
@@ -1084,7 +1083,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-text>input{height:46px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-2));padding:0 12px;font-size:.875rem;min-width:0}
 /* a player: colour, name, sign-in — and that player's own rows under them */
 .su-player{background:rgb(var(--c-surface-2));border:2px solid transparent;border-radius:var(--radius);padding:10px;display:grid;gap:10px;min-width:0}
-.su-player.is-active{border-color:rgb(var(--c-accent-text))}
 .su-pl-top{display:flex;align-items:center;gap:10px;min-width:0}
 .su-sw{width:48px;height:48px;border-radius:var(--radius);flex:none}
 .su-name::placeholder,.su-text>input::placeholder{color:rgb(var(--c-ink-muted));opacity:1}
@@ -1227,7 +1225,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-roster:not(.hidden){display:flex}
 .su-roster>div{flex:0 0 100%;font-size:.875rem;color:rgb(var(--c-ink-muted))}
 .su-roster>button{min-height:44px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));padding:0 12px;font-size:1rem;display:inline-flex;align-items:center;gap:8px}
-.su-roster>button.is-used{opacity:.5;border-style:dashed;cursor:not-allowed}
 .su-roster>button.is-cur{border-color:rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
 .su-roster>button>i{width:10px;height:10px;border-radius:50%}
 .su-msg{min-height:1.4em;padding-top:8px;text-align:center;font-size:1rem;color:rgb(var(--c-ink))}

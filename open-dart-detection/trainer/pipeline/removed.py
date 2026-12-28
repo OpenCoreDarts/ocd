@@ -26,6 +26,11 @@ def _never_sent(ctx, st, player_id) -> bool:
     return send_consent.seat_never_sent(ctx, st, player_id)
 
 
+def photos_leave_now(ctx) -> bool:
+    from trainer.photo_pref import photos_leave
+    return photos_leave(ctx)
+
+
 def _next_dir(round_dir: Path, now: float) -> tuple[str, Path]:
     """Reserve a removed-<ms> folder (mkdir now, so an async save can never collide). The id is the
     removal time, never "the first free number": the uploader frees a sent folder and the spill
@@ -209,12 +214,20 @@ def record_undone(ctx, meta: dict | None, td: str, reason: str = "undone") -> di
                     "player_npub": m["player_npub"] if "player_npub" in m else out.get("player_npub", ""),
                     "run_id": m.get("run_id") or out["run_id"],
                     "calibration_id": m.get("calibration_id", out["calibration_id"])})
+        from trainer.photo_pref import central_has, kept_here, pictures_may_leave
+        held_back = kept_here(td) or not photos_leave_now(ctx)
         _save(rdir, None, out, elog)
         _keep_local(ctx, out)
-        # Never void on central what was never uploaded (Stats OFF, or a player whose games stay here).
-        if not m.get("central_skipped") and not _never_sent(ctx, st, out.get("player_id")):
+        # Never void on central what was never uploaded (Stats OFF, or a visit that never left).
+        # A throw that already left still gets its void, even if photos were turned off since.
+        never_sent = bool(m.get("central_skipped")) or _never_sent(ctx, st, out.get("player_id"))
+        already = central_has(m)
+        queued = False
+        if not never_sent and (already or (not held_back and (m.get("capture_id") or pictures_may_leave(ctx, td)))):
             ctx.submitter.submit_throw(out, str(rdir))
-        (getattr(st, "revert_open", None) or {}).pop(voided, None)
+            queued = True
+        if queued or never_sent:
+            (getattr(st, "revert_open", None) or {}).pop(voided, None)
         elog("removed_dart_recorded", capture_id=out["capture_id"], reason=reason,
              voided=voided, dart_origin=out["dart_origin"], has_frames=False)
         return out
@@ -225,6 +238,12 @@ def record_undone(ctx, meta: dict | None, td: str, reason: str = "undone") -> di
 
 def record_removed(ctx, d: dict, idx: int, reason: str) -> dict | None:
     """Write + queue the record of a held dart the player just took off the card. Never raises."""
+    from trainer.photo_pref import QUEUE_LOCK
+    with QUEUE_LOCK:
+        return _record_removed(ctx, d, idx, reason)
+
+
+def _record_removed(ctx, d: dict, idx: int, reason: str) -> dict | None:
     st, elog = ctx.st, ctx.elog
     try:
         if st.round_dir is None or st.session_dir is None or st.game is None:
@@ -234,20 +253,43 @@ def record_removed(ctx, d: dict, idx: int, reason: str) -> dict | None:
         tag, td = _next_dir(Path(st.round_dir), now)
         meta = removed_meta(st, ctx, d, idx, reason, tag, now)
         frames = d.get("frames")
-        if getattr(ctx, "async_save", False):
+        voided = meta.get("voided_capture_id")
+        owed = (getattr(st, "revert_open", None) or {}).get(voided) if voided else None
+        prev = (owed or {}).get("meta") if isinstance(owed, dict) else None
+        from trainer.photo_pref import (board_outbox, central_has, held_folders, kept_here,
+                                        pictures_may_leave, release_pictures)
+        skipped_original = bool(d.get("central_skipped")) or (isinstance(prev, dict) and prev.get("central_skipped"))
+        already = bool(d.get("central_queued")) or central_has(prev)
+        seat_off = _never_sent(ctx, st, meta.get("player_id"))
+        held_back = kept_here(st.round_dir) or not photos_leave_now(ctx)
+        # A dart central already has still gets its void without pictures when the round is marked.
+        # A dart that never left stays off central, including after the switch goes on.
+        send = (not seat_off) and (already or (pictures_may_leave(ctx, st.round_dir) and not skipped_original))
+        save_frames = frames if pictures_may_leave(ctx, st.round_dir) else None
+        if held_back:
+            # Label first, on this thread: a follow-up record must not wait for the save thread.
+            _save(td, None, meta, elog)
+        elif getattr(ctx, "async_save", False):
             from trainer.perf import lower_thread_priority
 
             def _bg():
                 lower_thread_priority()          # the webp/JPEG write must never cost a tick (score.py's save)
-                _save(td, frames, meta, elog)
-            threading.Thread(target=_bg, daemon=True).start()
+                pics = save_frames if pictures_may_leave(ctx, st.round_dir) else None
+                _save(td, pics, meta, elog)
+                # The job may already be queued: drop only pictures this save wrote,
+                # and leave a folder a queued job still names.
+                if pics and kept_here(st.round_dir):
+                    release_pictures(td, held_folders(board_outbox(ctx)))
+            threading.Thread(target=_bg, daemon=True, name="save-removed").start()
         else:
-            _save(td, frames, meta, elog)
+            _save(td, save_frames, meta, elog)
         _keep_local(ctx, meta)
-        if not _never_sent(ctx, st, meta.get("player_id")):
+        queued = False
+        if send:
             ctx.submitter.submit_throw(meta, str(td))
-        if meta.get("voided_capture_id"):
-            (getattr(st, "revert_open", None) or {}).pop(meta["voided_capture_id"], None)
+            queued = True
+        if voided and (queued or not already or seat_off):
+            (getattr(st, "revert_open", None) or {}).pop(voided, None)
         elog("removed_dart_recorded", capture_id=meta["capture_id"], reason=meta["reason"],
              trigger=meta["trigger"], dart_origin=meta["dart_origin"], has_frames=meta["has_frames"])
         return meta

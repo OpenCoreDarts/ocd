@@ -200,6 +200,9 @@ class SessionState:
     # them ("cleared"); the next pull voids what is left ("superseded" — an unpaired revert
     # re-commits under fresh ids, so the originals would be duplicates).
     revert_open: dict = dataclasses.field(default_factory=dict)
+    # The round whose pictures were last queued, until a new round, an undo or a revert reopens play in
+    # it: turning dart photos off then concerns the next round, not the visit that has just left.
+    sent_round: str | None = None
     # (session folder name, first round) of the game in play, stamped by Pipeline.start_game: on a
     # board with no central the frames of the rounds before it may be pruned (trainer.stage_retention).
     # None = unknown (a game resumed after a restart): nothing of this session is pruned.

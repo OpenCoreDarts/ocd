@@ -107,6 +107,24 @@ def test_new_game_during_a_tournament_match_pauses_it_and_tournaments_resumes_it
     assert status.get("tournament") and status["tournament"]["tid"] == tid, status
 
 
+def test_repeat_during_a_tournament_match_starts_no_free_game(cup_live):
+    """An earlier free game of the same two players is the tablet's last one: 🔁 used to start it
+    in the match's place. It does what New game does: ask, pause the match, back to Tournaments."""
+    page, url, tid = cup_live
+    shown = page.request.get(url + "/status").json()
+    page.evaluate("([mode, players]) => localStorage.setItem('dt_play_last', JSON.stringify("
+                  "{mode, players, cfg: {players, legs: 3, ranked: true, origin: 'play'}}))",
+                  [shown["mode"], shown["state"]["players"]])
+    page.click("#repeatgame")
+    expect(page.locator("#abandon-what-tournament")).to_be_visible()
+    page.click("#abandon-yes")
+    expect(page.locator("#tournaments-root")).to_be_visible()
+    expect(page.locator("#msg-start")).not_to_contain_text("no previous game")
+    assert page.request.get(url + "/status").json().get("state") is None
+    page.locator("#t-list button", has_text="friday cup").first.click()
+    expect(page.locator("#t-resume-match")).to_be_visible()
+
+
 @pytest.fixture
 def cup_drawn(tmp_path, page):
     """A board with a drawn 4-player single-elim cup, nothing played; Tournaments open on it."""

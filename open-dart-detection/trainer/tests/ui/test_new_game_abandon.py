@@ -49,7 +49,7 @@ def test_a_finished_party_game_is_let_go_without_asking(ui):
     status = ui.request.get(_base_url(ui) + "/status").json()
     assert status["is_over"] is True
     _tap_new_game(ui)
-    expect(ui.locator("#start")).to_be_visible()
+    expect(ui.locator("#play-root")).to_be_visible()      # a party game leads back to Play
     ui.wait_for_timeout(600)
     expect(ui.locator("#abandon-pane")).to_be_hidden()
     assert ui.request.get(_base_url(ui) + "/status").json()["mode"] is None   # released (post_game)
@@ -65,7 +65,7 @@ def test_a_tab_that_remembers_a_game_the_board_released_asks_nothing(ui):
     # another tablet releases it; this tab is not told
     _post(ui, "/game/abandon", {"reason": "new_game"})
     _tap_new_game(ui)
-    expect(ui.locator("#start")).to_be_visible()
+    expect(ui.locator("#play-root")).to_be_visible()      # a party game leads back to Play
     ui.wait_for_timeout(600)
     expect(ui.locator("#abandon-pane")).to_be_hidden()
     _tap_new_game(ui)                      # and again: the stale game is forgotten, not re-asked

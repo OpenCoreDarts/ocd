@@ -55,9 +55,6 @@ class _Client:
         self.sent.append(("profile", {"player": player, "player_key": player_key}))
         return {"player": player}
 
-    def get_insights(self, player, mode=None, player_key=None):
-        self.sent.append(("insights", {"player": player, "player_key": player_key}))
-        return {"player": player}
 
 
 def _sub(tmp_path, client=None, ids=None):
@@ -112,13 +109,13 @@ def test_without_an_identity_lookup_uploads_are_unchanged(tmp_path):
     assert c.sent == [("highscore", {"player": "Ann", "metric": 5})]
 
 
-def test_profile_and_insights_ask_by_key_or_say_no_id(tmp_path):
+def test_profile_asks_by_key_or_says_no_id(tmp_path):
     c = _Client()
     s = _sub(tmp_path, c, ids={"ann": "npub1ann"})
     s.get_profile("Ann")
-    s.get_insights("Guest", "x01")
+    s.get_profile("Guest")
     assert c.sent == [("profile", {"player": "Ann", "player_key": central_key("npub1ann")}),
-                      ("insights", {"player": "Guest", "player_key": ""})]
+                      ("profile", {"player": "Guest", "player_key": ""})]
 
 
 # ── proving at start ────────────────────────────────────────────────────────────────────────

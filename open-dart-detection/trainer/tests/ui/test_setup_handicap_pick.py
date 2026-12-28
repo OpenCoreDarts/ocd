@@ -1,41 +1,33 @@
-"""Per-player answers from the shared setup schema: the Trainer's x01 Handicap, and
-Play's Killer "Pick by hand". Both screens draw them from lib/setup_schema; each keeps its own memory.
+"""Per-player answers from the shared setup schema, in Play: X01's Handicap and Killer's "Pick by
+hand".
 """
 import json
 
 from playwright.sync_api import expect
 
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import play_opt, play_options, play_start
 from trainer.tests.ui.test_setup_roster import _ensure_players
 
 
-def _x01_three(ui):
-    _ensure_players(ui, ["hcann", "hcbob", "hccat"])
-    ui.locator("#modes button").filter(has_text="501").first.click()
-    ui.wait_for_selector("#setup-pane", state="visible")
-    ui.locator(".setup-n[data-n='3']").click()
-    for i, n in enumerate(["hcann", "hcbob", "hccat"]):
-        fill_slot(ui, i, n)
-
-
-def test_trainer_x01_handicap_sends_each_players_start_and_finish(ui):
-    _x01_three(ui)
-    # one Finish for everyone, no per-player finish rows
-    expect(ui.locator("[data-opt='finish']")).to_be_visible()
-    expect(ui.locator("[data-seat='finish']")).to_have_count(0)
-    ui.locator("#setup-handicap").click()
+def test_x01_handicap_sends_each_players_start_and_finish(ui):
+    names = ["hcann", "hcbob", "hccat"]
+    _ensure_players(ui, names)
+    play_options(ui, "x01", names)
+    body = ui.locator("#play-opts-body")
+    seats = body.locator("[data-play-seats]")
+    # one Finish for everyone, no per-player rows
+    expect(play_opt(ui, "finish")).to_be_visible()
+    expect(seats).to_have_count(0)
+    play_opt(ui, "handicap").get_by_role("button").click()
     # Handicap: the shared start and finish and the legs give way to a start and finish per player
-    expect(ui.locator("[data-opt='start']")).to_have_count(0)
-    expect(ui.locator("[data-opt='finish']")).to_have_count(0)
-    expect(ui.locator("[data-opt='match_legs']")).to_have_count(0)
-    expect(ui.locator("[data-seat='start']")).to_have_count(3)
-    expect(ui.locator("[data-seat='finish']")).to_have_count(3)
-    ui.locator("[data-seat='start'][data-i='1'] button[data-v='301']").click()
-    ui.locator("[data-seat='finish'][data-i='2'] button[data-v='straight']").click()
-    expect(ui.locator("#setup-title")).to_contain_text("handicap · mixed finish")
-    with ui.expect_request(lambda r: r.url.endswith("/game/new") and r.method == "POST") as req:
-        ui.click("#setup-start")
-    cfg = json.loads(req.value.post_data or "{}")["config"]
+    for gone in ("start", "finish", "match_legs"):
+        expect(play_opt(ui, gone)).to_have_count(0)
+    for name in names:
+        for own in ("start", "finish"):
+            expect(body.get_by_label("%s %s" % (name, own), exact=True)).to_be_visible()
+    body.get_by_label("hcbob start", exact=True).get_by_role("button", name="301").click()
+    body.get_by_label("hccat finish", exact=True).get_by_role("button", name="Straight out").click()
+    cfg = play_start(ui)["config"]
     assert cfg["start"] == [501, 301, 501]
     assert cfg["double_out"] == [True, True, False]
     assert cfg["catch_up"] is False

@@ -504,7 +504,11 @@ def test_the_launcher_reads_the_one_settings_file():
 
 
 def _run_admin_reset(tmp_path, uid, *args, conf=None):
-    """ocd-core.sh admin-reset … with stub id/sudo/systemctl: sudo prints what it would run."""
+    return _run_as_board(tmp_path, uid, "admin-reset", *args, conf=conf)
+
+
+def _run_as_board(tmp_path, uid, command, *args, conf=None):
+    """ocd-core.sh COMMAND … with stub id/sudo/systemctl: sudo prints what it would run."""
     import os
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -517,8 +521,33 @@ def _run_admin_reset(tmp_path, uid, *args, conf=None):
     if conf is not None:
         conf_path.write_text(conf)
     env = {"PATH": "%s:%s" % (bindir, os.environ["PATH"]), "DT_SUDO": "", "DT_CONF": str(conf_path)}
-    return subprocess.run(["bash", str(PKG / "ocd-core.sh"), "admin-reset", *args], env=env,
+    return subprocess.run(["bash", str(PKG / "ocd-core.sh"), command, *args], env=env,
                           capture_output=True, text=True)
+
+
+def test_export_results_reads_the_boards_data_as_opendarts(tmp_path):
+    """`sudo ocd-core export-results > results.jsonl`: nothing but results may reach the file, so the
+    script itself prints nothing, and the trainer is never started."""
+    r = _run_as_board(tmp_path, 0, "export-results")
+    unit = (PKG / "ocd-core.service").read_text()
+    pypath = next(x for x in unit.splitlines() if x.startswith("Environment=PYTHONPATH=")).split("=", 2)[2]
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == ("SUDO -u opendarts env -C /opt/ocd-core PYTHONPATH=%s "
+                        "python3 -m trainer.indexer export --data /var/lib/ocd-core\n" % pypath)
+    assert r.stderr == ""
+
+
+def test_export_results_without_root_says_the_whole_command(tmp_path):
+    r = _run_as_board(tmp_path, 1000, "export-results")
+    assert r.returncode == 1 and r.stdout == ""
+    assert "sudo ocd-core export-results > results.jsonl" in r.stderr
+
+
+def test_a_word_the_command_does_not_know_starts_nothing(tmp_path):
+    """A slip in the name of a command must not stop autodarts and start the board."""
+    r = _run_as_board(tmp_path, 0, "export-result")
+    assert r.returncode == 2 and "SYSTEMCTL" not in r.stderr and "SUDO" not in r.stdout
+    assert "admin-reset" in r.stderr and "export-results" in r.stderr
 
 
 def test_admin_reset_runs_as_opendarts_with_the_services_pythonpath(tmp_path):

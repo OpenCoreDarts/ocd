@@ -42,6 +42,28 @@ def burst_name(cam, k: int) -> str:
     return "cam%s.burst.%d.jpg" % (cam, k)
 
 
+def flight_name(cam) -> str:
+    """In-flight picture snapped at the motion peak, written beside the throw."""
+    return "flight_cam%s.png" % cam
+
+
+def picture_paths(dirpath) -> list:
+    """Every camera image the board can write into a throw, reference or removed folder.
+
+    Includes the legacy picture, a half-written burst, and the in-flight frames.
+    The label and frames metadata are not pictures.
+    """
+    d = Path(dirpath)
+    out = []
+    for cam in (0, 1, 2):
+        for ext in LEGACY_EXTS:
+            out.append(d / legacy_name(cam, ext))
+        for k in range(BURST_N):
+            out.append(d / burst_name(cam, k))
+        out.append(d / flight_name(cam))
+    return out
+
+
 def entry(dirpath, cam) -> dict | None:
     """The camera's `frames` entry, or None (= legacy form)."""
     d = Path(dirpath)

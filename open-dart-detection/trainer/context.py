@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from trainer.bindings import Bindings
     from trainer.board_model import BoardModel
     from trainer.guest import GuestStore
+    from trainer.photo_pref import PhotoPref
 
 
 class TrainerContext:
@@ -69,6 +70,8 @@ class TrainerContext:
         # cannot reach is not a feature, and /models says so rather than pretending.
         self.model_pref = None
         self.model_sync = None
+        # Whether dart photos leave this board. create_app sets it from the stored choice.
+        self.photo_pref: PhotoPref | None = None
         self.board_model: BoardModel | None = None   # which model file, on which calibration (set by __main__)
         self.fieldab = None          # FieldabClient (set by __main__; None = not participating)
         self.fieldab_active = False  # an arm overlay is serving (maybe_swap_model defers on it)

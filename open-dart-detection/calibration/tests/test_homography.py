@@ -1,6 +1,11 @@
+from itertools import combinations
+
+import cv2
 import numpy as np
-from calibration.board_model import DOUBLE_OUTER_MM
-from calibration.homography import (solve_from_detected_wires,
+import pytest
+
+from calibration.board_model import DOUBLE_OUTER_MM, TRIPLE_OUTER_MM
+from calibration.homography import (reproj_error_mm, solve_from_detected_wires,
                                      model_ring_points, ray_ellipse_point)
 
 
@@ -57,3 +62,48 @@ def test_solve_survives_dropping_any_one_wire():
         keep = [j for j in range(20) if j != i]
         _, err = solve_from_detected_wires(bull_px, triple_px[keep], double_px[keep])
         assert err < 1.0, (i, err)
+
+
+def _board_seen_from_the_side(missing, noise, seed=0):
+    """Bull, triple and double points in the picture, without the wires in `missing`."""
+    rng = np.random.default_rng(seed)
+    view = np.array([[2.1, 0.3, 640.0], [-0.2, 1.7, 360.0], [2e-4, 5e-4, 1.0]])
+
+    def to_px(pts):
+        q = (view @ np.c_[pts, np.ones(len(pts))].T).T
+        return q[:, :2] / q[:, 2:3] + rng.normal(0, noise, (len(pts), 2))
+    keep = [i for i in range(20) if i not in missing]
+    return (to_px(np.zeros((1, 2))), np.roll(to_px(model_ring_points(TRIPLE_OUTER_MM)), 7, axis=0)[keep],
+            np.roll(to_px(model_ring_points(DOUBLE_OUTER_MM)), 7, axis=0)[keep])
+
+
+def _try_everything(bull, triple, double):
+    """Every way to leave wires out with every turn of the board: slow, and the answer to match."""
+    img, best = np.vstack([bull, triple, double]), (None, 1e18)
+    for miss in combinations(range(20), 20 - len(double)):
+        kept = [i for i in range(20) if i not in miss]
+        for k in range(20):
+            model = np.vstack([np.zeros((1, 2))] + [np.roll(model_ring_points(r), k, axis=0)[kept]
+                                                    for r in (TRIPLE_OUTER_MM, DOUBLE_OUTER_MM)])
+            H, _ = cv2.findHomography(img, model, method=0)
+            if H is not None and reproj_error_mm(H, img, model) < best[1]:
+                best = (H, reproj_error_mm(H, img, model))
+    return best
+
+
+@pytest.mark.parametrize("missing", [(), (4,), (0, 1), (3, 12), (0, 19)])
+@pytest.mark.parametrize("noise", [0.0, 1.0, 6.0])
+def test_the_short_search_finds_the_very_same_answer(missing, noise):
+    seen = _board_seen_from_the_side(missing, noise, seed=len(missing))
+    H, err = solve_from_detected_wires(*seen)
+    H_all, err_all = _try_everything(*seen)
+    assert (H.tobytes(), err) == (H_all.tobytes(), err_all)
+
+
+def test_sixteen_wires_do_not_keep_a_small_board_busy(monkeypatch):
+    """Trying all 96,900 cases took a desktop more than ten seconds, for one camera."""
+    fits, real = [], cv2.findHomography
+    monkeypatch.setattr(cv2, "findHomography", lambda *a, **k: fits.append(1) or real(*a, **k))
+    H, err = solve_from_detected_wires(*_board_seen_from_the_side((3, 9, 10, 17), 1.0))
+    assert H is not None and err < 2.0
+    assert len(fits) < 5000

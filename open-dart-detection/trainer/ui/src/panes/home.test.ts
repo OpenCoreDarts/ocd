@@ -108,15 +108,6 @@ test('recent cards carry three lines', () => {
   assert.match(text, /Bob's 27/); assert.match(text, /yesterday · solo/); assert.match(text, /412/); assert.match(text, /best 655/)
 })
 
-test('Play again with nothing exact to replay opens that game\'s setup', () => {
-  const els = fakeDom()
-  const opened: string[] = []
-  renderHome({ ...base, quick: { kind: 'again', mode: 'cricket', title: 'Cricket', sub: 'today · vs Ned', past: 'last time won', last: null } },
-    { ...noop, play: (m: string) => opened.push(m) })
-  els.get('home-again-go').onclick()
-  assert.deepEqual(opened, ['cricket'])
-})
-
 test('a recent card opens setup as that game was played', () => {
   const els = fakeDom()
   const opened: unknown[] = []

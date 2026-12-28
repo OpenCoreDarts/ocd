@@ -17,9 +17,9 @@
 #   DT_AUTOUPDATE_D         directory of *.list drop-ins
 #                           (default: /etc/ocd-core/autoupdate.d).
 #                           One Debian package name per line, # comments allowed.
-#                           The file is read, not sourced. An add-on gets onto the
-#                           list through the drop-in its own package ships, not
-#                           through this default.
+#                           The file is read, not sourced. An add-on that is not in
+#                           OPTIONAL below gets onto the list through the drop-in its
+#                           own package ships, not through this default.
 #   DT_UPDATE_DEFER_CAP_S   hard cap on total deferral seconds (default: 2700 = 45 min;
 #                           a deferred update must not become a never-update)
 #   DT_UPDATE_DEFER_POLL_S  first re-check interval, doubles to 300s max (default: 30)
@@ -29,9 +29,10 @@
 #   DT_PORT                 trainer port to probe              (default: 8788)
 #
 # No --only-upgrade: a name a drop-in adds must be installable the day it
-# appears. The default list is ocd-core alone, so a board with no drop-in does
-# not gain anything else. A hold on it keeps every package where it is: one
-# log line, no error.
+# appears. The default list is ocd-core plus those of our optional packages the
+# board already has, so a board with no drop-in does not gain anything else. A
+# hold on ocd-core keeps every package where it is: one log line, no error. A hold
+# on any other package keeps that one.
 set -u
 
 GATE=/usr/lib/ocd-core/autoupdate_gate.py
@@ -65,15 +66,24 @@ if [ -e "$LIST" ]; then
         || log "WARNING: apt-get update failed (offline?) — will try with the stale list"
 fi
 
-# Base, then every *.list drop-in, deduped, in that order. DT_AUTOUPDATE_PKGS
-# replaces the base only. An empty drop-in directory adds nothing.
+# "installed", not "known to dpkg": a removed package that left its settings behind must not
+# come back.
+installed() { dpkg-query -W -f='${Status}\n' "$1" 2>/dev/null | grep -q ' installed$'; }
+
+# Base, then the optional packages the board has, then every *.list drop-in, deduped, in that
+# order. DT_AUTOUPDATE_PKGS replaces the base only. An empty drop-in directory adds nothing.
 # The two builds of the board replace each other: naming the other one here would swap them.
 BOARD=ocd-core
-if dpkg-query -W -f='${Status}\n' ocd-core-offline 2>/dev/null | grep -q ' installed$'; then
+if installed ocd-core-offline; then
     BOARD=ocd-core-offline
 fi
 BASE=${DT_AUTOUPDATE_PKGS:-$BOARD}
+# Nothing depends on these, so apt does not bring them along with the base.
+OPTIONAL="ocd-dartswitch ocd-sfx ocd-wled"
 EXTRA=""
+for p in $OPTIONAL; do
+    installed "$p" && EXTRA="$EXTRA $p"
+done
 DROP=${DT_AUTOUPDATE_D:-/etc/ocd-core/autoupdate.d}
 if [ -d "$DROP" ]; then
     for f in "$DROP"/*.list; do
@@ -105,8 +115,12 @@ PKGS=${PKGS# }
 # ever. Quiet on purpose.
 # "Has a version to install", not "apt has heard the name": a name another package only
 # Recommends is known to apt with no candidate, and `apt-cache show` exits 0 for it.
+# A held package leaves the list for the same reason: asked for it by name, an unattended apt
+# refuses the whole install. A hold on the board's own package is handled below.
+held=$(apt-mark showhold 2>/dev/null)
 known=""
 for p in $PKGS; do
+    [ "$p" != "$BOARD" ] && printf '%s\n' "$held" | grep -qxF "$p" && continue
     apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: [0-9]' && known="$known $p"
 done
 PKGS=${known# }
@@ -114,7 +128,7 @@ PKGS=${known# }
 
 # A hold on the board's package keeps the board where it is. apt would otherwise fail
 # the install every night.
-if apt-mark showhold 2>/dev/null | grep -qx "$BOARD"; then
+if printf '%s\n' "$held" | grep -qxF "$BOARD"; then
     log "held $BOARD — leaving packages as they are"
     exit 0
 fi
@@ -168,8 +182,10 @@ done
 # on the new code. The shutdown bound (2s graceful drain + TimeoutStopSec=15) limits how
 # long the stop can take; nothing here changes that.
 # No --only-upgrade, so a drop-in name the board does not have yet is newly installed.
+# confold: a settings file its owner edited stays as it is. Without it dpkg asks, finds nobody
+# there and leaves the package unpacked but not set up.
 # shellcheck disable=SC2086
-DEBIAN_FRONTEND=noninteractive apt-get install -y $PKGS
+DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold $PKGS
 rc=$?
 [ "$rc" -eq 0 ] && log "upgrade complete" || log "WARNING: apt-get install failed (rc=$rc)"
 exit "$rc"

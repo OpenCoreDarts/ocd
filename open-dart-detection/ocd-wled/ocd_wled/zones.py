@@ -7,6 +7,8 @@ with autodarts mode) -> SEGMENTS/PLAYER_SEGMENT/STATUS_SEGMENT env keys (real WL
 The shim auto-divides the strip evenly by the LENGTH of a posted seg list, so every
 payload carries the FULL segment list — partial updates are not a thing."""
 import json
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
@@ -72,11 +74,30 @@ def _http_get_json(url: str) -> dict:
         return json.loads(r.read().decode())
 
 
-def fetch_layout(cfg: Config, get_fn: Optional[Callable[[str], dict]] = None) -> Optional[Layout]:
+def _once_it_listens(get: Callable[[str], dict], url: str, sleep: Callable[[float], None]) -> dict:
+    """The answer, with a few more tries while nothing listens there yet. Only then: a wrong
+    address or a strip that is switched off does not start answering by itself."""
+    for _ in range(LAYOUT_TRIES - 1):
+        try:
+            return get(url)
+        except urllib.error.URLError as e:
+            if not isinstance(e.reason, ConnectionRefusedError):
+                raise
+            sleep(LAYOUT_RETRY_S)
+    return get(url)
+
+
+# A strip program that starts together with this one refuses for about a second.
+LAYOUT_TRIES = 5
+LAYOUT_RETRY_S = 1.0
+
+
+def fetch_layout(cfg: Config, get_fn: Optional[Callable[[str], dict]] = None,
+                 sleep: Callable[[float], None] = time.sleep) -> Optional[Layout]:
     """Never raises: layout discovery is best-effort; the fallback is today's behavior."""
     get = get_fn or _http_get_json
     try:
-        lay = layout_from_cfg(get(cfg.wled_url + "/json/cfg"))
+        lay = layout_from_cfg(_once_it_listens(get, cfg.wled_url + "/json/cfg", sleep))
         if lay is not None:
             return lay
     except Exception as e:

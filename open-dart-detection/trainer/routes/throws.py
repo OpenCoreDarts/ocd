@@ -215,7 +215,13 @@ def mount(app, ctx, pipe):
                     or seat_never_sent(ctx, st, flushed_update.get("player_id"))):
                 flushed_update["central_skipped"] = True
             else:
-                _submitter.submit_throw(flushed_update, last["td"])
+                from trainer.photo_pref import pictures_may_leave, write_label
+                dest = Path(last["td"])
+                if not pictures_may_leave(ctx, dest) and not (dest / "label.json").is_file():
+                    write_label(dest, {"contact_mm": c, "score": score,
+                                       "sector": sector, "ring": ring})
+                if flushed_update.get("central_queued") or pictures_may_leave(ctx, dest):
+                    _submitter.submit_throw(flushed_update, str(dest))
         _stats_safe(lambda: stats.correct_last_throw(last.get("run") or st.run_id, x_mm=c["x"], y_mm=c["y"],
                                                      score=score, sector=sector, ring=ring,
                                                      outcome=out, corrected=new_flag))
@@ -231,6 +237,9 @@ def mount(app, ctx, pipe):
             st.finished = True
             _record_highscore()
             sign_run.sign_finished(ctx, st)
+        elif not st.finished:
+            from trainer.photo_pref import round_reopened
+            round_reopened(st, ctx)
         if old is not None:
             _elog("correct", moved_mm=((old["x"] - c["x"]) ** 2 + (old["y"] - c["y"]) ** 2) ** 0.5,
                   **_correction_facts(old, c))
@@ -312,6 +321,8 @@ def mount(app, ctx, pipe):
         st.throw_in_visit = last["tiv"] - 1
         st.throws_in_session = max(0, st.throws_in_session - 1)
         st.finished = st.game.is_over
+        from trainer.photo_pref import round_reopened
+        round_reopened(st, ctx)
         from trainer import sign_run
         sign_run.sign_run(ctx, st, trigger="correction")
         # Visit-shrinking: the dispute (if any) described the pre-undo board. Keep it live and

@@ -76,7 +76,7 @@ def test_recent_and_x01_average_skip_stats_off_seat(tmp_path):
     s = StatsStore(str(tmp_path))
     _mixed_match501(s)
     games = s.games()
-    assert [e["mode"] for e in recent_games(games, "ann")] == ["match501"]
+    assert recent_games(games, "ann") == []
     assert recent_games(games, "bob") == []
     avg_ann, n_ann = x01_average(games, "ann")
     assert n_ann == 1 and avg_ann == 60.0

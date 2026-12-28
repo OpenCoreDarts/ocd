@@ -1,6 +1,6 @@
 """Board-wide statistics from local stats.db (offline-first).
 
-Distinct from central `/insights` / `/profile` (per-player, cross-rig). This is "what happened
+Distinct from central `/profile` (per-player, cross-rig). This is "what happened
 on THIS board": volume by mode, model acceptance rankings, and who has played here.
 """
 from __future__ import annotations

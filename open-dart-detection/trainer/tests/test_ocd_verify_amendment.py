@@ -27,6 +27,7 @@ from trainer.ocd_verify import (
     set_schnorr_verifier,
     verify_amendment,
 )
+from trainer.tests._index_games import ELEVEN, NINE, correction, game, leg
 
 
 @pytest.fixture(autouse=True)
@@ -387,6 +388,23 @@ def test_tie_keeps_the_lower_id() -> None:
     low = left if _str(left, "id") < _str(right, "id") else right
     assert latest_version(root, [left, right]) is low
     assert latest_version(root, [right, left]) is low
+
+
+def test_the_root_is_replayed_once_for_all_its_amendments(monkeypatch) -> None:
+    root = game("board-a", "r-1", ["ann"], [leg(NINE)])
+    fixes = [correction(root, [leg(ELEVEN)], created=root["created_at"] + n, signer="board-a") for n in range(1, 6)]
+    replayed = []
+    real = _verify_mod.replay_legs
+    monkeypatch.setattr(_verify_mod, "replay_legs", lambda *a, **k: replayed.append(1) or real(*a, **k))
+    assert latest_version(root, fixes) is fixes[-1]
+    assert latest_version(root, fixes, receipts={root["id"]: root["created_at"]}) is fixes[-1]
+    assert len(replayed) == 2 * 6
+
+
+def test_an_amendment_of_a_root_that_does_not_verify_never_counts() -> None:
+    root = game("board-a", "r-1-p0", ["ann"], [leg(NINE)])
+    fixed = correction(root, [leg(ELEVEN)], created=root["created_at"] + 1, signer="board-a")
+    assert latest_version(root, [fixed]) is root
 
 
 def test_an_invalid_amendment_is_ignored() -> None:

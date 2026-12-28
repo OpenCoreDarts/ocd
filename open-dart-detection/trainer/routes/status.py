@@ -18,6 +18,8 @@ from trainer.schemas import ClientResume, ClientShown, FeedbackReq
 # A plugin script URL: same-origin, under /plugins/, no scheme and no parent segments.
 _UI_SCRIPT = re.compile(r"^/plugins/[A-Za-z0-9_./-]+$")
 _UI_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Where a report goes from a board that has no server to send it to: the page names the same address (#fb-offline).
+REPORT_URL = "https://github.com/opencoredarts/ocd/discussions"
 _STATIC = Path(__file__).resolve().parent.parent / "static"
 # the copy the UI build makes: an installed board has no ui/ folder
 _FONTS = _STATIC / "fonts"
@@ -303,7 +305,7 @@ def mount(app, ctx, pipe):
             raise HTTPException(status_code=400, detail="say what went wrong, or send a quick snap")
         if not submitter.configured:
             _elog("feedback_no_central", text=req.text[:200], has_screenshot=bool(req.screenshot_b64))
-            return {"ok": False, "queued": False, "no_central": True,
+            return {"ok": False, "queued": False, "no_central": True, "report_url": REPORT_URL,
                     "detail": "this board is not connected to ocdarts.com (DT_CENTRAL_URL is empty) — feedback cannot be sent"}
         # Gather each piece of evidence INDEPENDENTLY: one of them failing must not take the others
         # down with it. (It did: on a freshly restarted rig the event log does not exist yet, the

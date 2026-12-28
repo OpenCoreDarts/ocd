@@ -64,6 +64,25 @@ def merge_flushed(prev: dict | None, buf: list) -> dict:
     return out
 
 
+def _stamp_skipped(st, buf) -> None:
+    for t in buf:
+        meta = t.setdefault("meta", {})
+        meta["central_skipped"] = True
+        lf = (st.last_flushed or {}).get(str(t["td"]))
+        if isinstance(lf, dict):
+            lf["central_skipped"] = True
+        cid = meta.get("capture_id")
+        if cid:
+            (getattr(st, "revert_open", None) or {}).pop(cid, None)
+
+
+def _stamp_queued(st, t) -> None:
+    t.setdefault("meta", {})["central_queued"] = True
+    lf = (st.last_flushed or {}).get(str(t["td"]))
+    if isinstance(lf, dict):
+        lf["central_queued"] = True
+
+
 def flush_visit(st, rig_id, submitter, ctx=None):
     """On visit-end push the whole SET (reference + 3 throws) to central.
 
@@ -72,7 +91,13 @@ def flush_visit(st, rig_id, submitter, ctx=None):
     """
     buf = st.visit_buf
     st.visit_buf = []
+    from trainer.photo_pref import (board_outbox, central_has, kept_here, label_changed,
+                                    mark_round, photos_leave)
+    rd = Path(buf[0]["td"]).parent if buf else getattr(st, "round_dir", None)
+    marked = rd is not None and (kept_here(rd) or (ctx is not None and not photos_leave(ctx)))
     if not buf:
+        if marked and rd is not None and st.sent_round != str(rd):
+            mark_round(rd, board_outbox(ctx) if ctx is not None else None)
         return
     # The moved-camera check's verdict on this round's reference rides the reference AND every dart
     # (0.11.45): central stores `context` as sent, and only a dart's context reaches a training label.
@@ -88,14 +113,39 @@ def flush_visit(st, rig_id, submitter, ctx=None):
     st.last_flushed = merge_flushed(st.last_flushed, buf)
     thrower = (buf[0].get("meta") or {}).get("player_id")
     if send_consent.seat_never_sent(ctx, st, thrower):
-        # Stamp so post-flush /correct and undo voids know central never got these.
+        _stamp_skipped(st, buf)
+        if rd is not None and (marked or (ctx is not None and send_consent.stays_here(ctx, st, thrower))):
+            mark_round(rd, board_outbox(ctx) if ctx is not None else None)
+        return
+    if marked:
+        mark_round(rd, board_outbox(ctx) if ctx is not None else None)
         for t in buf:
             meta = t.setdefault("meta", {})
+            owed = (getattr(st, "revert_open", None) or {}).get(meta.get("capture_id")) or {}
+            prev = owed.get("meta") if isinstance(owed, dict) else None
+            already = central_has(meta) or central_has(prev)
+            if already:
+                if label_changed(meta, prev or meta) and ctx is not None:
+                    update = dict(meta)
+                    update["update"] = True
+                    ctx.submitter.submit_throw(update, t["td"])
+                (getattr(st, "revert_open", None) or {}).pop(meta.get("capture_id"), None)
+                lf = (st.last_flushed or {}).get(str(t["td"]))
+                if isinstance(lf, dict):
+                    lf["central_queued"] = True
+                    meta["central_queued"] = True
+                continue
             meta["central_skipped"] = True
             lf = (st.last_flushed or {}).get(str(t["td"]))
             if isinstance(lf, dict):
                 lf["central_skipped"] = True
-        return  # local flush done; never upload such a visit
+            cid = meta.get("capture_id")
+            if cid:
+                (getattr(st, "revert_open", None) or {}).pop(cid, None)
+        return
+    buf = [t for t in buf if not t["meta"].get("central_skipped")]      # darts without a picture
+    if not buf:
+        return
     ref_dir = Path(buf[0]["td"]).parent / "reference"
     rid = int(Path(buf[0]["td"]).parent.name.split("-")[1])
     ref_meta = {
@@ -118,6 +168,8 @@ def flush_visit(st, rig_id, submitter, ctx=None):
     submitter.submit_throw(ref_meta, str(ref_dir))
     for t in buf:
         submitter.submit_throw(t["meta"], t["td"])
+        _stamp_queued(st, t)
+    st.sent_round = str(rd)
 
 
 def handle_decider(p: DeciderHost):

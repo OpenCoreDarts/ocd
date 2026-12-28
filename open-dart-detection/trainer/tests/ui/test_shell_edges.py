@@ -16,7 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from trainer import identity
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import fill_name
 from trainer.tests.ui.test_calibration import _labelled_status, _start_calibration, _stub_calibration
 from trainer.tests.ui.test_cameras_pane import _in_game
 from trainer.tests.ui.test_player_id_screen import _open_player_id
@@ -131,9 +131,7 @@ def _open_setup_501(ui):
     _ensure_players(ui, ["edgeann", "edgebob"])
     ui.locator("#modes button").filter(has_text="501").first.click()
     ui.wait_for_selector("#setup-pane", state="visible")
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, "edgeann")
-    fill_slot(ui, 1, "edgebob")
+    fill_name(ui, "edgeann")
     return "#setup-pane"
 
 

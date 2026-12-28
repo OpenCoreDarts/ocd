@@ -24,7 +24,8 @@ _LOOK = """() => {
   const R = (sel) => { const e = document.querySelector(sel); if (!e || !seen(e)) return null
     const r = e.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom} }
   return {
-    filled: keys.filter(b => getComputedStyle(b).backgroundColor === accent).map(b => b.id || b.textContent.trim()),
+    // a chosen chip (whose numbers are shown) is a state, not an action
+    filled: keys.filter(b => b.getAttribute('aria-pressed') !== 'true' && getComputedStyle(b).backgroundColor === accent).map(b => b.id || b.textContent.trim()),
     title: document.getElementById('summary-title').textContent.trim(),
     fbInHead: !!document.querySelector('#summary-pane .su-head #summary-fb'),
     nudge: R('#summary-id-nudge'), hero: R('#summary-hero'),

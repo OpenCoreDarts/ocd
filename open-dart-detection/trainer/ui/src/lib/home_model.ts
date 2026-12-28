@@ -9,7 +9,7 @@
  *  - a group of one or two games is a column, and consecutive columns share a row.
 */
 import { LABELS, BOARD_LABELS } from './labels.ts'
-import type { LastGame } from './rematch.ts'
+import { ownerOfGame, PLAY_ONLY, type LastGame } from './rematch.ts'
 import { planBlocks, type SessionBlock } from './practice_session.ts'
 
 export type RecentEntry = {
@@ -38,11 +38,8 @@ export type HomePractice = {
 
 export type HomeQuick =
   | { kind: 'resume'; label: string; left: number | null }
-  /** `last` null: nothing can be replayed exactly (a multi-player game with nothing stored) —
-   *  the key opens that game's setup instead of guessing players or a ranked flag.*/
-  | { kind: 'again'; mode: string; title: string; sub: string; past: string; last: LastGame | null
-      /** the game's own settings, for setup when there is nothing exact to replay*/
-      config?: Record<string, unknown> }
+  /** `last`: the game Play again starts.*/
+  | { kind: 'again'; mode: string; title: string; sub: string; past: string; last: LastGame }
   | { kind: 'first-run' }
 
 export type HomeView = {
@@ -60,17 +57,22 @@ export const GROUPS: { name: string; modes: string[] }[] = [
   { name: 'Scoring drills', modes: ['count_up', 'hs3', 'treble20', 'treble20_until', 'shanghai', 'jdc'] },
   { name: 'Doubles & finishing', modes: ['bobs_27', 'checkout', 'finishing50', 'checkout_routes'] },
   { name: 'Around the board', modes: ['around_the_clock', 'around_the_world'] },
-  { name: 'Match & multiplayer', modes: ['x01', 'cricket'] },
+  { name: '501 & Cricket', modes: ['x01', 'cricket'] },
   { name: 'Specialty', modes: ['bermuda', 'group_builder'] },
 ]
-/** The Play tab's own party modes (trainer/stats/recent.py PLAY_ONLY_MODES). */
-export const PLAY_ONLY = new Set(['party501', 'gotcha', 'killer', 'tictactoe', 'golf', 'pin_sniper', 'beat_score', 'scram'])
 /** Offered by /games but never a tile of their own (same as the old start list). */
 const HIDDEN = new Set(['match501', 'cricket_noscore', ...PLAY_ONLY])
-/** A game started from the Play tab is never a Trainer quick card. The board leaves them
- *  out of /home/recent; this guard holds for an older board's answer too. Never hides match501.*/
-const fromPlay = (e: RecentEntry): boolean =>
-  PLAY_ONLY.has(e.mode) || (e.config || {}).origin === 'play'
+/** A recent game had several players: it names someone it was played with, or its config lists them.*/
+function severalPlayers(e: RecentEntry): boolean {
+  const c = e.config || {}
+  return e.with.length > 0 || (Array.isArray(c.players) && c.players.length > 1) || !!c.teams
+}
+/** A quick card is a Trainer game for one player. The board leaves every other game out of
+ *  /home/recent; this guard holds for an older board's answer too.*/
+const fromPlay = (e: RecentEntry): boolean => ownerOfGame({
+  canStart: true, launchedFrom: String((e.config || {}).origin || ''), tournament: false,
+  mode: e.mode, players: severalPlayers(e) ? 2 : 1,
+}) !== 'trainer'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -100,12 +102,12 @@ export function modeTitle(mode: string): string {
 
 const norm = (s: unknown) => String(s ?? '').trim().toLowerCase()
 
-/** The tablet's stored last game IS this recent: same mode, this player first, and for X01 the
+/** The tablet's stored last game IS this recent: same mode, this player alone, and for X01 the
  *  same start and out rule (another player's or another variant's game was
  *  offered as this player's).*/
 function sameGame(g: LastGame | null, e: RecentEntry, player: string): g is LastGame {
-  if (!g || g.mode !== e.mode || !Array.isArray(g.players) || norm(g.players[0]) !== norm(player)) return false
-  if (e.mode === 'x01' || e.mode === 'match501') {
+  if (!g || g.mode !== e.mode || !Array.isArray(g.players) || g.players.length !== 1 || norm(g.players[0]) !== norm(player)) return false
+  if (e.mode === 'x01') {
     const a = g.cfg || {}, b = e.config || {}
     const start = (c: Record<string, unknown>) => Number(c.start ?? 501)
     const dbl = (c: Record<string, unknown>) => {
@@ -141,12 +143,12 @@ export function homeModel(input: {
     // The tablet's stored last game (dt_last_game) replays exactly — but only when it IS this
     // player's newest game; another player's game on this tablet must not be offered here.
     const e = rec[0]
-    const last: LastGame | null = sameGame(input.lastGame, e, input.player) ? input.lastGame
-      : (e.with.length ? null : { mode: e.mode, players: [input.player], cfg: e.config })
+    const last: LastGame = sameGame(input.lastGame, e, input.player) ? input.lastGame
+      : { mode: e.mode, players: [input.player], cfg: e.config }
     const extra = e.last.kind === 'value' && e.best != null ? ' · best ' + num(e.best) : ''
     quick = {
-      kind: 'again', mode: e.mode, title: e.label, last, config: e.config,
-      sub: [when(e.ended_ts, input.now), e.with.length ? 'vs ' + e.with.join(', ') : 'solo'].filter(Boolean).join(' · '),
+      kind: 'again', mode: e.mode, title: e.label, last,
+      sub: [when(e.ended_ts, input.now), 'solo'].filter(Boolean).join(' · '),
       past: 'last time ' + lastText(e) + extra,
     }
     rest = rec.slice(1)
@@ -156,9 +158,9 @@ export function homeModel(input: {
   const recents = rest.slice(0, practice ? 1 : 2).map(e => ({
     mode: e.mode,
     title: e.label,
-    when: [when(e.ended_ts, input.now), e.with.length ? 'vs ' + e.with.join(', ') : 'solo'].filter(Boolean).join(' · '),
+    when: [when(e.ended_ts, input.now), 'solo'].filter(Boolean).join(' · '),
     last: lastText(e),
-    extra: e.best != null && e.last.kind === 'value' ? 'best ' + num(e.best) : (e.with.length ? e.label : ''),
+    extra: e.best != null && e.last.kind === 'value' ? 'best ' + num(e.best) : '',
     config: e.config || {},
   }))
 

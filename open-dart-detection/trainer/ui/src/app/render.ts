@@ -64,6 +64,7 @@ import { cameraStandbyLine } from '../lib/camera_standby'
 import { paintDetectionPause } from './detection_pause'
 import { cameraNoticeDismissed, datasetHintDismissed, severeHiddenFor } from '../lib/camera_notice_store'
 import { showHome } from './views'
+import type { BoardView, GameOwner } from '../lib/rematch'
 import { setIconLabel, setPlainLabel } from '../lib/icons'
 
 /** The two upward calls renderView makes into panes. main binds them before the core starts.*/
@@ -72,6 +73,8 @@ export type RenderHooks = {
   tournamentView: (v: GameView) => void
   /** panes/start: offer Resume from stats.db after the board restarted under a running game.*/
   refreshResumable: () => Promise<void>
+  /** panes/start: which start screen the game in this view belongs to.*/
+  gameOwner: (v: BoardView | null) => GameOwner | null
 }
 let hooks: RenderHooks | null = null
 export function bindRenderHooks(h: RenderHooks): void { hooks = h }
@@ -277,9 +280,10 @@ function _renderView(v: GameView|null|undefined){
     if(st.MODE){                 // server has no game but we think one is on (server restarted):
       st.MODE=null; st.PLAN=[]; st.PLAN_KIND=null; clearDarts(); $('seg-hl').style.display='none';   // resync instead of wedging on 'busy'
       // Do not re-open the free-play start picker while bound to a hub match.
-      // Route through showHome — Play returns to #play-root when launchedFromView says so.
+      // Route through showHome, to the start screen the lost game belongs to.
       if(!(v.online && v.online.bound)){
-        showHome('⚠ board restarted — resume below if your game is still open');
+        showHome('⚠ board restarted — resume below if your game is still open',
+          hooksOrThrow().gameOwner(st.VIEW));
       }
       setReady('idle');
       void hooksOrThrow().refreshResumable();   // offer Resume from stats.db

@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from trainer.tests.ui.test_invariants import _base_url
 from trainer.tests.ui.test_modes import _start_overlay_gone
 from trainer.tests.ui.test_setup_roster import _ensure_players
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import fill_name, game_is_on
 
 
 def _state(page):
@@ -19,14 +19,12 @@ def _state(page):
 
 def test_replay_moves_the_starting_order_up_by_one(ui):
     _ensure_players(ui, ["rotalice", "rotbob", "rotcarl"])
-    ui.locator("#modes button").filter(has_text="Count-Up").first.click()
-    ui.wait_for_selector("#setup-pane", state="visible")
-    ui.locator(".setup-n[data-n='3']").click()
-    for i, n in enumerate(["rotalice", "rotbob", "rotcarl"]):
-        fill_slot(ui, i, n)
-    ui.click("#setup-start")
+    ui.evaluate("(names) => localStorage.setItem('dt_play_lineup', JSON.stringify(names))",
+                ["rotalice", "rotbob", "rotcarl"])
+    ui.click("#view-play")
+    ui.click("button.play-shelf-tile[data-mode='count_up']")
     _start_overlay_gone(ui)
-    s = _state(ui)
+    s = _wait_for(ui, "rotalice", 3, "count_up")
     assert s["players"] == ["rotalice", "rotbob", "rotcarl"] and s["current_player"] == "rotalice"
     tablet_player = ui.locator("#name").input_value()
 
@@ -55,7 +53,19 @@ def _wait_for(page, first, n, mode):
             break
         page.wait_for_timeout(200)
     assert (v["mode"], len(s.get("players") or []), (s.get("players") or [None])[0]) == (mode, n, first), v
+    game_is_on(page)
     return s
+
+
+def _run(page, after=None):
+    """The board's view of the running game, once it is another one than `after`."""
+    for _ in range(50):
+        v = page.evaluate("fetch('/status').then(r => r.json())")
+        if v.get("state") and v["run_id"] != after:
+            game_is_on(page)
+            return v
+        page.wait_for_timeout(200)
+    raise AssertionError("no new game on the board: %s" % v)
 
 
 def _leave(ui):
@@ -69,8 +79,7 @@ def _trainer_game(ui):
     _ensure_players(ui, FIVE)
     ui.locator("#modes button").filter(has_text="Count-Up").first.click()
     ui.wait_for_selector("#setup-pane", state="visible")
-    ui.locator(".setup-n[data-n='1']").click()
-    fill_slot(ui, 0, "ann")
+    fill_name(ui, "ann")
     ui.click("#setup-start")
     _start_overlay_gone(ui)
     _leave(ui)
@@ -144,12 +153,11 @@ def test_repeat_in_a_trainer_game_does_not_bring_back_the_play_game(ui):
     ui.click("#view-trainer")
     ui.locator("#modes button").filter(has_text="Count-Up").first.click()
     ui.wait_for_selector("#setup-pane", state="visible")
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, "ann")
-    fill_slot(ui, 1, "bob")
+    fill_name(ui, "ann")
     ui.click("#setup-start")
     _start_overlay_gone(ui)
-    s = _state(ui)
-    assert s["players"] == ["ann", "bob"]
+    first = _run(ui)
     _repeat(ui)
-    _wait_for(ui, "bob", 2, "count_up")
+    again = _run(ui, after=first["run_id"])
+    for v in (first, again):
+        assert (v["mode"], v["player"]) == ("count_up", "ann") and "bob" not in json.dumps(v["state"]), v

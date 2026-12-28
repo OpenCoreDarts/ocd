@@ -23,7 +23,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol, runtime_checkable
 
 from trainer.game_resume import _rebuild_game
@@ -45,6 +45,8 @@ _CODES = frozenset({
     "too_late", "metric_mismatch",
     # kind 1703 / 1716. Unknown signer on a 1703 is bad_event: §7 names no code for it.
     "end_before_pass", "bad_replacement",
+    # kind 30704.
+    "bad_entry", "wrong_curator",
 })
 # A container counts as one level. 32 is the deepest canonical value; 33 is refused.
 _MAX_NESTING = 32
@@ -103,7 +105,15 @@ class Replayed:
     that seat's start, and ``"double"`` or ``"straight"``. ``leg_rows`` is every
     completed match501 leg in order, ``(seat, darts, finish, out)``, and is None
     for any other mode. ``variant`` and ``targets_mode`` are the cricket game's.
-    These six are how a replayed metric is read; the fields above are unchanged.
+    ``double_in`` is the x01 or match501 game's double-in flag, and None for cricket.
+    These are how a replayed metric is read; the fields above are unchanged.
+
+    ``visits`` is every x01 or match501 visit in order, ``(leg, seat, darts, points)``, the leg
+    counted from 0, and None for cricket. ``points`` is what the visit took off the score, so a
+    bust and the darts before an opening double are 0.
+
+    ``thrown`` is how many darts each seat threw. ``darts`` leaves out those after a checkout in a
+    catch-up round.
     """
 
     over: bool
@@ -122,6 +132,9 @@ class Replayed:
     leg_rows: tuple[tuple[int, int, int, str], ...] | None = None
     variant: str | None = None
     targets_mode: str | None = None
+    double_in: bool | None = None
+    visits: tuple[tuple[int, int, int, int], ...] | None = None
+    thrown: tuple[int, ...] = ()
 
 
 @runtime_checkable
@@ -288,7 +301,8 @@ def replay_legs(mode: object, mp: object, seats: object, legs: object, *,
     after_end = 0
     first = True
     leg_rows: list[tuple[int, int, int, str]] = []
-    for leg in parsed:
+    visits: list[tuple[int, int, int, int]] = []
+    for leg_no, leg in enumerate(parsed):
         if seats > 1:
             _expect_seat(game, leg.s, "leg starter")
         for visit in leg.visits:
@@ -299,6 +313,9 @@ def replay_legs(mode: object, mp: object, seats: object, legs: object, *,
             # Multi-seat: the label is checked before any dart of the visit.
             if seats > 1:
                 _expect_seat(game, visit.seat, "visit seat")
+            # Held here: a match replaces its seats' games when a leg is won.
+            sub = None if mode == "cricket" else _seat_game(game, visit.seat)
+            before = _x01_count(sub)
             for tok in visit.tokens:
                 if _over(game):
                     after_end += 1
@@ -308,6 +325,8 @@ def replay_legs(mode: object, mp: object, seats: object, legs: object, *,
                     if row is not None:
                         leg_rows.append(row)
                 _apply_decider(game, evs, decider)
+            after = _x01_count(sub)
+            visits.append((leg_no, visit.seat, after[0] - before[0], before[1] - after[1]))
     # Spec step 4, same condition as game_resume.replay_game's post-loop catch-up.
     # Display-only: MultiPlayer.new_visit would rotate a casual seat.
     if display_held(game):
@@ -318,7 +337,25 @@ def replay_legs(mode: object, mp: object, seats: object, legs: object, *,
         _pull(game)
     if not _over(game):
         raise RulesError("replay_mismatch", "game is not over")
-    return _snapshot(game, mode, seats, after_end, count_corrected(legs), tuple(leg_rows))
+    thrown = [0] * seats
+    for leg in parsed:
+        for visit in leg.visits:
+            thrown[visit.seat] += len(visit.tokens)
+    done = _snapshot(game, mode, seats, after_end, count_corrected(legs), tuple(leg_rows))
+    return replace(done, thrown=tuple(thrown), visits=None if mode == "cricket" else tuple(visits))
+
+
+def _seat_game(game: object, seat: int) -> object:
+    """The seat's own x01 game: one of a composite's, or the solo game itself."""
+    games = getattr(game, "games", None)
+    return games[seat] if type(games) is list else game
+
+
+def _x01_count(game: object) -> tuple[int, int]:
+    """Darts thrown and points left. Cricket has neither here."""
+    if game is None:
+        return 0, 0
+    return _one_int(getattr(game, "darts", None), "darts"), _one_int(getattr(game, "score", None), "score")
 
 
 def _check_x01(mp: dict[str, object], seats: int) -> None:
@@ -575,6 +612,19 @@ def _snapshot(game: object, mode: str, seats: int, after_end: int, cor: int,
     return _snap_multi(game, seats, after_end, cor)
 
 
+def _double_in_of(game: object) -> bool:
+    """The game's double-in flag. Solo x01 carries it; a composite carries it on each seat."""
+    flag = getattr(game, "double_in", None)
+    if type(flag) is bool:
+        return flag
+    games = getattr(game, "games", None)
+    if type(games) is list and games:
+        flag = getattr(games[0], "double_in", None)
+        if type(flag) is bool:
+            return flag
+    raise RulesError("replay_mismatch", "double_in")
+
+
 def _snap_solo(game: object, after_end: int, cor: int) -> Replayed:
     # A solo checkout signs "win": 0. X01 has no _winner.
     won = getattr(game, "won", None) is True
@@ -584,7 +634,8 @@ def _snap_solo(game: object, after_end: int, cor: int) -> Replayed:
     return Replayed(
         over=True, win=0 if won else None, darts=[darts], legs=None, remaining=[left],
         points=None, closed=None, metric=[float(darts)] if won else [None],
-        after_end=after_end, cor=cor, finish=[finish], starts=[start], outs=[out])
+        after_end=after_end, cor=cor, finish=[finish], starts=[start], outs=[out],
+        double_in=_double_in_of(game))
 
 
 def _snap_multi(game: object, seats: int, after_end: int, cor: int) -> Replayed:
@@ -618,7 +669,7 @@ def _snap_multi(game: object, seats: int, after_end: int, cor: int) -> Replayed:
     return Replayed(
         over=True, win=win, darts=darts, legs=None, remaining=left,
         points=None, closed=None, metric=metric, after_end=after_end, cor=cor,
-        finish=finish, starts=starts, outs=outs)
+        finish=finish, starts=starts, outs=outs, double_in=_double_in_of(game))
 
 
 def _snap_match(game: object, seats: int, after_end: int, cor: int,
@@ -643,7 +694,8 @@ def _snap_match(game: object, seats: int, after_end: int, cor: int,
         over=True, win=w if type(w) is int else None, darts=darts,
         legs=_int_list(getattr(game, "legs", None), seats, "legs"), remaining=left,
         points=None, closed=None, metric=[None] * seats, after_end=after_end, cor=cor,
-        finish=finish, starts=starts, outs=outs, leg_rows=rows)
+        finish=finish, starts=starts, outs=outs, leg_rows=rows,
+        double_in=_double_in_of(game))
 
 
 def _snap_cricket(game: object, seats: int, after_end: int, cor: int) -> Replayed:
@@ -1366,10 +1418,10 @@ _RESULT_KEYS = frozenset({
 # its own check: dropping one lets that row through. Tags are the exact list, not
 # a second pass over these keys.
 _FROZEN_RESULT = ("v", "gid", "rig", "mode", "rules", "mp", "played_ts", "pl", "passes")
-# The spec writes `(?:-p\d+|-l\d+|-fin)+$`. Python `\d` matches non-ASCII digits
-# and `$` matches before a trailing newline, so a suffix followed by `\n` would
-# strip. `[0-9]` and `\Z` do not.
-_RUN_SUFFIX = re.compile(r"(?:-p[0-9]+|-l[0-9]+|-fin)+\Z")
+# The rows of a game are named after it: its id, then `-p<seat>`, `-l<leg>` or `-fin`, also stacked.
+# `[0-9]` because Python's `\d` matches the digits of other scripts too.
+_ROW_SUFFIX = re.compile(r"-(?:p[0-9]+|l[0-9]+|fin)")
+MAX_RUN_ID = 128
 _SEAT_SUFFIX = re.compile(r"-p(0|[1-9][0-9]*)\Z")
 _SEAT_FIN_SUFFIX = re.compile(r"-p(0|[1-9][0-9]*)-fin\Z")
 _LEG_SUFFIX = re.compile(r"-l([1-9][0-9]*)\Z")
@@ -1632,25 +1684,38 @@ def replay_1701(content: Mapping[str, object]) -> Replayed:
 
 
 def base_run(run_id: object) -> str:
-    """Strip a stacked ``-pN`` / ``-lN`` / ``-fin`` suffix. See ``_RUN_SUFFIX``."""
+    """Strip a stacked ``-pN`` / ``-lN`` / ``-fin`` suffix. See ``_ROW_SUFFIX``.
+
+    From the end, one suffix at a time: a pattern that looks for the stack from the front reads a
+    long id again from every suffix in it.
+    """
     if type(run_id) is not str:
         raise RulesError("bad_event", "run_id")
-    return _RUN_SUFFIX.sub("", run_id)
+    end = len(run_id)
+    while (at := run_id.rfind("-", 0, end)) >= 0 and _ROW_SUFFIX.fullmatch(run_id, at, end):
+        end = at
+    return run_id[:end]
 
 
-def _posted_key(start: int, out: str) -> str | None:
+def _posted_key(start: int, out: str, double_in: bool = False) -> str | None:
     """``trainer/boards.board_key`` without importing it (this file is vendored alone).
 
     501 double-out is the bare ``x01`` board. Any other start keeps the number,
     and straight-out adds ``_so`` (501 straight is ``x01_501_so``, not ``x01_so``).
+    Double-in never shares that board: 501 double-in double-out is ``x01_di``,
+    and every other double-in key adds ``_di``.
     """
     if out == "double" and start == 501:
-        return "x01"
-    if out == "double":
-        return "x01_%d" % start
-    if out == "straight":
-        return "x01_%d_so" % start
-    return None
+        key = "x01"
+    elif out == "double":
+        key = "x01_%d" % start
+    elif out == "straight":
+        key = "x01_%d_so" % start
+    else:
+        return None
+    if double_in:
+        return "x01_di" if key == "x01" else key + "_di"
+    return key
 
 
 def _run_shape(suffix: str) -> tuple[str, int | None] | None:
@@ -1686,13 +1751,16 @@ def _x01_darts(rep: Replayed, board_key: str, seat: int) -> float | None:
         return None
     if rep.metric[seat] is None:
         return None
-    if _posted_key(rep.starts[seat], rep.outs[seat]) != board_key:
+    if _posted_key(rep.starts[seat], rep.outs[seat], rep.double_in is True) != board_key:
         return None
     return rep.metric[seat]
 
 
 def _x01_finish_at(rep: Replayed, board_key: str, seat: int) -> float | None:
+    # Highest Finish is the straight-in double-out board. A double-in checkout stays off it.
     if board_key != "x01_finish" or rep.finish is None or rep.outs is None:
+        return None
+    if rep.double_in is True:
         return None
     if seat >= len(rep.finish) or seat >= len(rep.outs):
         return None
@@ -1725,12 +1793,14 @@ def _match_metric(rep: Replayed, board_key: str, kind: str, idx: int | None) -> 
         return None
     seat, darts, finish, out = rep.leg_rows[idx - 1]
     if kind == "leg_fin":
+        if rep.double_in is True:
+            return None
         if board_key != "x01_finish" or out != "double" or finish <= 0:
             return None
         return float(finish)
     if seat < 0 or seat >= len(rep.starts):
         return None
-    if _posted_key(rep.starts[seat], out) != board_key:
+    if _posted_key(rep.starts[seat], out, rep.double_in is True) != board_key:
         return None
     return float(darts)
 
@@ -1885,6 +1955,9 @@ def _result_content(checked: dict[str, object], rig_id: str | None, recv: int | 
     _agree(body, tags)
     _result_keys(body)
     gid = _take_str(body, "gid")
+    # An id that ends like the id of one of the game's rows would name two things.
+    if not 1 <= len(gid) <= MAX_RUN_ID or base_run(gid) != gid:
+        raise RulesError("bad_event", "gid")
     mode = _take_str(body, "mode")
     rules = _take_str(body, "rules")
     # Unknown rules, and ocd-rules-1 on a mode that has no frozen vectors, are
@@ -2450,7 +2523,7 @@ def _frozen_result(body: dict[str, object], orig_body: dict[str, object]) -> Non
 
 def _verify_amendment(evt: object, orig: object, rig_id: object, receive_ts: object,
                       orig_receive_ts: object, ends: object, known_passes: object,
-                      grace_s: object) -> ResultView:
+                      grace_s: object, orig_verified: bool) -> ResultView:
     rid, recv, end_map, known, grace = _result_args(
         rig_id, receive_ts, ends, known_passes, grace_s)
     orig_recv = _opt_receive(orig_receive_ts, "orig_receive_ts")
@@ -2458,10 +2531,11 @@ def _verify_amendment(evt: object, orig: object, rig_id: object, receive_ts: obj
     expect = _corrects_expect(orig)
     if expect is not None and checked["tags"] != expect:
         raise RulesError("bad_tags")
-    verify_result(
-        orig, rig_id=rid, receive_ts=orig_recv, ends=end_map,
-        known_passes=known, grace_s=grace,
-    )
+    if not orig_verified:
+        verify_result(
+            orig, rig_id=rid, receive_ts=orig_recv, ends=end_map,
+            known_passes=known, grace_s=grace,
+        )
     if type(orig) is not dict:
         raise RulesError("bad_event", "orig")
     if checked["pubkey"] != orig.get("pubkey"):
@@ -2491,15 +2565,19 @@ def verify_amendment(evt: object, orig: object, *, rig_id: str | None = None,
                      receive_ts: int | None = None, orig_receive_ts: int | None = None,
                      ends: Mapping[str, int | None] | None = None,
                      known_passes: Mapping[str, str] | None = None,
-                     grace_s: int = DELEGATION_GRACE_S) -> ResultView:
+                     grace_s: int = DELEGATION_GRACE_S, orig_verified: bool = False) -> ResultView:
     """Kind 1706. The original must be a root 1701 that ``verify_result`` accepts.
 
     ``orig_receive_ts`` is the original's receipt, not ``receive_ts``. No clock:
     every time is an argument. The ``ResultView`` is the amended body.
+
+    ``orig_verified`` says that ``verify_result`` has just accepted this very original with these
+    arguments, so its darts are not replayed again. An amendment can be small and its original
+    long: without it, reading many amendments costs their number times the original.
     """
     try:
         return _verify_amendment(
-            evt, orig, rig_id, receive_ts, orig_receive_ts, ends, known_passes, grace_s)
+            evt, orig, rig_id, receive_ts, orig_receive_ts, ends, known_passes, grace_s, orig_verified)
     except RulesError:
         raise
     except Exception:
@@ -2548,16 +2626,18 @@ def latest_version(root: object, amendments: object, *,
             raise RulesError("bad_event", "id")
         best: object = root
         best_id = raw_id
-        for item in _items(amendments, "amendments"):
+        items = _items(amendments, "amendments")
+        root_recv = None if book is None else book.get(raw_id)
+        if items:
             try:
-                if book is None:
-                    verify_amendment(item, root)
-                else:
-                    aid = item.get("id") if type(item) is dict else None
-                    got = book.get(aid) if type(aid) is str else None
-                    verify_amendment(
-                        item, root, receive_ts=got, orig_receive_ts=book.get(raw_id),
-                    )
+                verify_result(root, receive_ts=root_recv)
+            except RulesError:
+                return root
+        for item in items:
+            try:
+                aid = item.get("id") if type(item) is dict else None
+                got = book.get(aid) if book is not None and type(aid) is str else None
+                verify_amendment(item, root, receive_ts=got, orig_receive_ts=root_recv, orig_verified=True)
             except RulesError:
                 continue
             if type(item) is not dict:
@@ -2623,6 +2703,124 @@ def find_equivocations(events: object) -> set[tuple[str, str]]:
 
 
 __all__ += ["verify_amendment", "latest_version", "find_equivocations"]
+
+
+# --- kind 30704 --------------------------------------------------------------------------------
+# A curator's signed list of boards. Refusal order of check_board_list:
+#   1. check_event(kinds={30704})                 bad_event, then wrong_kind
+#   2. content == ""                              else bad_event
+#   3. curator given: signer == curator           else wrong_curator
+#   4. tags ["d", "tb/<list>"], ["v", "1"], then ["board", K, since, until or "", tainted_from or ""]
+#                                                 else bad_tags
+#   5. at most 5,000 entries, in order of K and then since; until not before since; the times of one
+#      K do not touch                             else bad_entry
+
+_KIND_BOARD_LIST = 30704
+LIST_NAME = re.compile(r"[a-z0-9-]{1,32}")
+_MAX_LIST_BOARDS = 5_000
+
+
+@dataclass(frozen=True)
+class BoardEntry:
+    """One stretch of time in which the curator stands behind the board with key ``board``."""
+
+    board: str
+    since: int
+    until: int | None = None
+    tainted_from: int | None = None
+
+
+@dataclass(frozen=True)
+class BoardList:
+    """A kind-30704 list that checked out."""
+
+    event_id: str
+    curator: str
+    name: str
+    created_at: int
+    entries: tuple[BoardEntry, ...]
+
+
+def _list_time(raw: object) -> int:
+    if type(raw) is not str or not is_uint_str(raw) or int(raw) > _CANON_INT:
+        raise RulesError("bad_tags", "time")
+    return int(raw)
+
+
+def _board_entry(tag: object) -> BoardEntry:
+    if type(tag) is not list or len(tag) != 5 or tag[0] != "board":
+        raise RulesError("bad_tags", "board")
+    board = tag[1]
+    if type(board) is not str or not is_hex64(board):
+        raise RulesError("bad_tags", "board")
+    return BoardEntry(
+        board=board, since=_list_time(tag[2]),
+        until=None if tag[3] == "" else _list_time(tag[3]),
+        tainted_from=None if tag[4] == "" else _list_time(tag[4]),
+    )
+
+
+def _board_list_tags(tags: object) -> tuple[str, tuple[BoardEntry, ...]]:
+    if type(tags) is not list or len(tags) < 2 or tags[1] != ["v", "1"]:
+        raise RulesError("bad_tags")
+    first = tags[0]
+    if type(first) is not list or len(first) != 2 or first[0] != "d" or type(first[1]) is not str:
+        raise RulesError("bad_tags", "d")
+    prefix, _, name = first[1].partition("/")
+    if prefix != "tb" or LIST_NAME.fullmatch(name) is None:
+        raise RulesError("bad_tags", "d")
+    entries = tuple(_board_entry(tag) for tag in tags[2:])
+    if len(entries) > _MAX_LIST_BOARDS:
+        raise RulesError("bad_entry", "too many")
+    before: BoardEntry | None = None
+    for entry in entries:
+        if entry.until is not None and entry.until < entry.since:
+            raise RulesError("bad_entry", "until")
+        if before is not None:
+            if (entry.board, entry.since) <= (before.board, before.since):
+                raise RulesError("bad_entry", "order")
+            if entry.board == before.board and (before.until is None or entry.since <= before.until):
+                raise RulesError("bad_entry", "overlap")
+        before = entry
+    return name, entries
+
+
+def check_board_list(evt: object, *, curator: str | None = None) -> BoardList:
+    """The list, or ``RulesError`` in the order on this section. ``curator`` is the key the reader expects."""
+    try:
+        checked = check_event(evt, kinds={_KIND_BOARD_LIST})
+        if _str_field(checked, "content") != "":
+            raise RulesError("bad_event", "content")
+        signer = _str_field(checked, "pubkey")
+        if curator is not None and signer != curator:
+            raise RulesError("wrong_curator")
+        name, entries = _board_list_tags(checked["tags"])
+        return BoardList(
+            event_id=_str_field(checked, "id"), curator=signer, name=name,
+            created_at=_int_field(checked, "created_at"), entries=entries,
+        )
+    except RulesError:
+        raise
+    except Exception:
+        raise RulesError("bad_event", "board list") from None
+
+
+def build_board_list(name: str, entries: Collection[BoardEntry]) -> dict[str, object]:
+    """The unsigned list: ``kind``, ``tags`` and ``content``. Entries may come in any order.
+
+    A list ``check_board_list`` would refuse is refused here with the same code.
+    """
+    def when(value: int | None) -> str:
+        return "" if value is None else str(value)
+
+    tags: list[list[str]] = [["d", "tb/" + name], ["v", "1"]]
+    for e in sorted(entries, key=lambda e: (e.board, e.since)):
+        tags.append(["board", e.board, str(e.since), when(e.until), when(e.tainted_from)])
+    _board_list_tags(tags)
+    return {"kind": _KIND_BOARD_LIST, "tags": tags, "content": ""}
+
+
+__all__ += ["BoardEntry", "BoardList", "check_board_list", "build_board_list"]
 
 
 # --- pass_vectors.json -------------------------------------------------------

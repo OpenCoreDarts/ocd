@@ -615,7 +615,7 @@ def _group(game: object, rows: list[dict[str, object]],
         visits = legs[leg]
         if not visits or visits[-1][0] != rid:
             visits.append((rid, []))
-        visits[-1][1].append((_seat_of(game, row, seats), tok))
+        visits[-1][1].append((seat_of(game, row, seats), tok))
     out: list[dict[str, object]] = []
     for leg in order:
         parts: list[str] = []
@@ -696,7 +696,7 @@ def _token(row: Mapping[str, object]) -> str | None:
     return tok
 
 
-def _seat_of(game: object, row: Mapping[str, object], seats: int) -> int:
+def seat_of(game: object, row: Mapping[str, object], seats: int) -> int:
     ctx = row.get("context")
     if type(ctx) is not dict:
         return 0

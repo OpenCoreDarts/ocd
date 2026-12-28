@@ -428,9 +428,10 @@ def mount(app, ctx, pipe):
             r["name"] = adm.shown_name(ctx, r)
         pref = ctx.model_pref
         model = None if pref is None or model_pin_enabled() else pref.as_dict()
+        photos = None if ctx.photo_pref is None else bool(ctx.photo_pref.stored)
         return {"v": 1, "board": str(ctx.board_name or ctx.rig_id), "admins": exp,
                 "groups": [{"hash": g["hash"], "name": g.get("name", "")} for g in ctx.groups.list()],
-                "model": model}
+                "model": model, "send_dart_photos": photos}
 
     def _clean_copy(raw) -> dict | None:
         if not isinstance(raw, dict) or raw.get("v") != 1 or not isinstance(raw.get("admins"), dict):
@@ -464,9 +465,12 @@ def mount(app, ctx, pipe):
             if ver and not version_ok(ver):
                 mode, ver = "stable", ""
             model = {"mode": mode, "version": ver}
+        photos = raw.get("send_dart_photos")
+        if photos is not None and not isinstance(photos, bool):
+            photos = None
         return {"board": str(raw.get("board") or "")[:64],
                 "admins": {"owner": owner, "admins": rows, "lock_on_play": ad.get("lock_on_play") is True},
-                "groups": groups, "model": model}
+                "groups": groups, "model": model, "send_dart_photos": photos}
 
     def _words(copy: dict) -> str:
         from trainer.model_sync import model_pin_enabled
@@ -480,12 +484,18 @@ def mount(app, ctx, pipe):
             model = "unchanged"
         else:
             model = "version %s" % m["version"] if m["mode"] == "manual" and m["version"] else "stable"
-        return " · ".join([
+        words = " · ".join([
             "Owner: %s" % (owner or "none"),
             "Admins: %s" % (", ".join(r["name"] for r in rows) or "none"),
             "Lock on Play: %s" % ("on" if copy["admins"]["lock_on_play"] else "off"),
             "Groups: %s" % (", ".join(g["name"] for g in copy["groups"]) or "none"),
             "Model: %s" % model])
+        photos = copy.get("send_dart_photos")
+        pref = ctx.photo_pref
+        if (photos is False and pref is not None and not pref.fixed()
+                and pref.stored):
+            words = words + " · Dart photos: off"
+        return words
 
     @app.post(A + "/copy", dependencies=LAN)
     def admin_copy_make(request: Request):
@@ -630,6 +640,11 @@ def mount(app, ctx, pipe):
             ctx.model_pref.set(copy["model"]["mode"], copy["model"]["version"])   # as /models/select does
             if ctx.model_sync is not None:
                 ctx.model_sync.wake()
+        if copy.get("send_dart_photos") is False and ctx.photo_pref is not None:
+            if not ctx.photo_pref.fixed():
+                ctx.photo_pref.set(False)
+                from trainer.photo_pref import sending_turned_off
+                sending_turned_off(ctx)
         ctx.elog("admin_copied", board=copy["board"])
         return state(request)
 

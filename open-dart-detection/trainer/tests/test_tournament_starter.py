@@ -111,7 +111,6 @@ def test_tournament_bulloff_throw_does_not_crash(tmp_path):
         def post_identity_claim(self, *a, **k): pass
         def pending(self): return 0
         def get_leaderboard(self, *a, **k): return None
-        def get_insights(self, *a, **k): return None
         def get_profile(self, *a, **k): return None
 
     f = np.zeros((720, 1280, 3), np.uint8)

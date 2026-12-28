@@ -118,6 +118,7 @@ file. `source_rig` is the first non-empty `rig` string on an included event, or 
 An event line is the literal prefix `{"type":"event","event":`, then the stored event JSON bytes,
 then `}\n`. The event object is not re-keyed. Events are sorted by kind, then `created_at`, then
 `event_id`. The kind order is 1716, 1703, 1701, 1706 (`export_events._KIND_ORDER`).
+[`RESULT_FORMAT.md`](RESULT_FORMAT.md) describes these events.
 
 Which rows are included (`export_events._results`, `export_events._refs`):
 

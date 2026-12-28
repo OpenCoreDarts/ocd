@@ -61,10 +61,14 @@ test('Global is a question of its own: who sees what, and what a no keeps', () =
   for (const t of [q.head, q.lead, q.foot, ...q.yes.lines, ...q.no.lines]) assert.ok(t.length <= 220, t)
 })
 
-test('a board that sends no photos says so instead of naming pictures', () => {
-  const said = question('Ann', { host: 'ocdarts.com', photos: false }, false).yes.lines.join(' ')
-  assert.match(said, /No dart photos are sent/)
-  assert.doesNotMatch(said, /camera pictures/)
+test('with dart photos switched off the question still names the pictures a yes covers', () => {
+  const off = question('Ann', { host: 'ocdarts.com', photos: false }, false).yes.lines
+  const said = off.join(' ')
+  assert.match(said, /Dart photos are switched off on this board/)
+  assert.match(said, /If they are switched on later, the camera pictures of your new darts go too/)
+  assert.match(said, /can show a bit of the room/)
+  assert.doesNotMatch(said, /No dart photos are sent/)
+  for (const t of off) assert.ok(t.length <= 220, t)
 })
 
 test('a board that does not say whether photos go is not said to keep them', () => {

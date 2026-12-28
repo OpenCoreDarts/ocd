@@ -48,9 +48,6 @@ class _Sub(NullCentral):
     def get_leaderboard(self, *a, **k):
         return None
 
-    def get_insights(self, *a, **k):
-        return None
-
     def get_profile(self, *a, **k):
         return None
 

@@ -94,6 +94,8 @@ def test_feedback_tells_the_truth_when_there_is_no_central(tmp_path):
     assert body["ok"] is False
     assert body["queued"] is False
     assert body["no_central"] is True
+    # the person still has something to say: the answer names a place that takes it
+    assert body["report_url"] == "https://github.com/opencoredarts/ocd/discussions"
 
 
 def test_feedback_on_a_refused_board_is_queued_and_says_held(tmp_path):

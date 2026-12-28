@@ -1336,7 +1336,7 @@ def mount(app, ctx, pipe):
         if stats is None or ctx.local_lb is None:
             return
         from trainer.pipeline.score import x01_leg_averages
-        from trainer.restored_scores import board_rows
+        from trainer.restored_scores import board_rows, leg_rows
         try:
             restored = [g for g in stats.games() if g["run_id"] not in before]
         except Exception as exc:
@@ -1347,7 +1347,9 @@ def mount(app, ctx, pipe):
                 start = (game.get("summary") or {}).get("start")
                 averages = (x01_leg_averages(stats, game["run_id"], start, int(game["metric"]))
                             if start and game.get("metric") is not None else None)
-                for row in board_rows(game, averages=averages):
+                rows = (leg_rows(game, stats.throws(game["run_id"])) if game["mode"] == "match501"
+                        else board_rows(game, averages=averages))
+                for row in rows:
                     ctx.local_lb.add(row, str(int(game.get("ended_ts") or game.get("started_ts") or 0)))
             except Exception as exc:         # a damaged game costs its own score, not everybody's
                 _elog("error", where="highscores_rebuild", err=type(exc).__name__)

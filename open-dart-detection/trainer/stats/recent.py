@@ -51,20 +51,21 @@ def _online(row: dict) -> bool:
 
 
 def _from_play(row: dict) -> bool:
-    """A game started from the Play tab. Play keeps its own last game, so its
-    games never fill Trainer's "Play again" or recent cards. A party mode is always Play's. Every
-    other game carries its tab in `origin` ("play" / "trainer") and the marker decides; only a row
-    from before the marker is guessed from what Play starts: teams, or 3+ players (Trainer's
-    1-4-player drills from before then stay off the cards too). Stats are untouched: this decides
+    """A game that is not Trainer's quick card. A party mode is always Play's. A finished
+    game with two or more players is Play's whatever its origin marker says, so the player
+    count is checked before the marker. A one-player game still follows the marker; a row
+    from before the marker is Play's when it has teams. Stats are untouched: this decides
     the home's quick cards only."""
     raw = row.get("config")
     cfg = raw if isinstance(raw, dict) else {}
     if row.get("mode") in PLAY_ONLY_MODES:
         return True
+    if len(_players(row)) > 1 or cfg.get("teams"):
+        return True
     origin = cfg.get("origin")
     if origin is not None:
         return origin == "play"
-    return bool(cfg.get("teams")) or len(_players(row)) > 2
+    return False
 
 
 def _readable(row: dict) -> bool:

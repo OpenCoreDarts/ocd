@@ -43,7 +43,9 @@ export function question(name: string, sending: Sending | null | undefined, host
       lines: [
         'Your name, your Player ID, every dart and every score go to ' + to + '.',
         sending && sending.photos === false
-          ? 'No dart photos are sent.'
+          // The yes covers them as soon as somebody switches them on, so it is said now.
+          ? 'Dart photos are switched off on this board. If they are switched on later, the camera pictures of '
+            + 'your new darts go too. They show the board and can show a bit of the room.'
           : 'So do the camera pictures of your darts. They show the board and can show a bit of the room.',
         'You can join Groups: their members see your name and scores. The Global board and ranked matches ask you again.',
       ],

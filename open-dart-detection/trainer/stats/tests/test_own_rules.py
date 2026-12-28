@@ -82,10 +82,10 @@ def test_the_average_of_the_last_games_includes_party_501(tmp_path):
     assert recent.x01_average(s.games(), "ann") == (180.0, 1)
 
 
-def test_a_handicap_game_shows_among_the_recent_games(tmp_path):
+def test_a_handicap_game_with_several_players_is_not_a_trainer_quick_card(tmp_path):
     s = _store(tmp_path)
     _game(s, "x01", "r-h", 100.0)
-    assert [r["key"] for r in recent.recent_games(s.games(), "bob")] == ["x01:301_do_di"]
+    assert recent.recent_games(s.games(), "bob") == []
 
 
 def test_the_result_page_sets_party_501_beside_the_players_other_501s(tmp_path):

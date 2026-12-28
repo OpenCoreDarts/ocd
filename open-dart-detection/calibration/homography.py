@@ -94,6 +94,9 @@ def solve_known_correspondence(bull_px, triple_px, double_px,
 #: The solve accepts this many wires missing; with fewer than 16 of the 20 it has no answer.
 MAX_MISSING_WIRES = 4
 
+#: Ways to place the missing wires whose error is this close to the best one get the full search.
+_CLOSE_SHARE, _CLOSE_MM = 1.02, 1e-6
+
 
 def solve_from_detected_wires(bull_px, triple_px, double_px, max_miss: int = MAX_MISSING_WIRES):
     """Solve pixel→board-mm H from N ≤ 20 *measured* wire rays — no invented points.
@@ -104,6 +107,12 @@ def solve_from_detected_wires(bull_px, triple_px, double_px, max_miss: int = MAX
 
     A miss does not invent a filler: every way to place the (20−N) empty model slots is
     tried, together with every cyclic phase, and the lowest-reprojection H wins.
+    Turning the board by a whole sector turns the answer with it and leaves the error as it
+    is, up to rounding. So one phase ranks the ways to place the empty slots, ways that are
+    turns of each other are ranked once, and only the best few get all 20 phases. With 16
+    wires that is about 4,000 fits instead of 96,900. The answer is the same to the last bit
+    wherever the wires fit a board at all; points that fit none (more than 100 mm off) may
+    get another useless answer, far above any limit a calibration has to meet.
     Measured: dropping any one wire from a 20/20 ~8 mm fit stays ~8 mm here; the old
     fill-then-solve path jumps to 15–30 mm on the same input.
     """
@@ -127,21 +136,31 @@ def solve_from_detected_wires(bull_px, triple_px, double_px, max_miss: int = MAX
     md = model_ring_points(DOUBLE_OUTER_MM)
     bull_model = np.zeros((1, 2))
     img = np.vstack([bull_px, triple_px, double_px])
-    best = (None, 1e18)
+
+    def fit(kept, phase):
+        model = np.vstack([
+            bull_model,
+            np.roll(mt, phase, axis=0)[kept],
+            np.roll(md, phase, axis=0)[kept],
+        ])
+        H, _ = cv2.findHomography(img, model, method=0)
+        return (None, 1e18) if H is None else (H, reproj_error_mm(H, img, model))
 
     # n_miss=0 → one empty combination (full 20); else every way to leave n_miss slots empty.
-    for miss in combinations(range(20), n_miss):
-        kept = [i for i in range(20) if i not in miss]
-        for k in range(20):
-            model = np.vstack([
-                bull_model,
-                np.roll(mt, k, axis=0)[kept],
-                np.roll(md, k, axis=0)[kept],
-            ])
-            H, _ = cv2.findHomography(img, model, method=0)
-            if H is None:
-                continue
-            err = reproj_error_mm(H, img, model)
-            if err < best[1]:
+    ways = [[i for i in range(20) if i not in miss] for miss in combinations(range(20), n_miss)]
+    error_of: dict[tuple[int, ...], float] = {}
+    for kept in ways:
+        gaps = tuple(i - kept[0] for i in kept)
+        if gaps not in error_of:
+            error_of[gaps] = fit(kept, 0)[1]
+    limit = min(error_of.values()) * _CLOSE_SHARE + _CLOSE_MM
+
+    best = (None, 1e18)
+    for kept in ways:
+        if error_of[tuple(i - kept[0] for i in kept)] > limit:
+            continue
+        for phase in range(20):
+            H, err = fit(kept, phase)
+            if H is not None and err < best[1]:
                 best = (H, err)
     return best

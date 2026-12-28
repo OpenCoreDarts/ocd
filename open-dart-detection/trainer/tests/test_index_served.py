@@ -94,14 +94,15 @@ def test_changelog_page(tmp_path, mk_app):
         assert needle in html, needle
 
 
-def test_multiplayer_setup_pane_ships(tmp_path, mk_app):
+def test_setup_pane_ships(tmp_path, mk_app):
     html = TestClient(mk_app(_frames)).get("/").text
     assert 'id="setup-pane"' in html and 'id="setup-slots"' in html
-    assert "setup-n" in html and 'id="setup-match"' in html
+    assert "setup-n" not in html and 'id="setup-game"' in html
+    assert "Playing with others?" in html and "Open Play" in html
     # no roster datalist any more: it filtered itself by the name in the box, and the chips
     # (#setup-roster) are the picker that always shows everyone — two pickers for one job
     assert 'id="setup-roster"' in html and 'id="roster-dl"' not in html
-    assert "showSetup" in html and "scanSlot" in html
+    assert "showSetup" in html and "scanLive" in html
 
 
 def test_repeat_game_button_ships(tmp_path, mk_app):

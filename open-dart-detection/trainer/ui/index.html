@@ -139,6 +139,14 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
       <!-- first on a board that has no calibration yet: no dart scores before that-->
       <button id="firstrun-calib" type="button" class="home-step hidden"><i data-icon="target"></i> Calibrate<span class="block text-xs font-normal opacity-90">The cameras learn where your board is. Pull the darts and switch the board light on.</span></button>
       <button id="show-guide" type="button" class="home-step"><i data-icon="book"></i> How to train<span class="block text-xs font-normal opacity-90">2 minutes — what makes your throws count</span></button>
+      <label id="home-photos-row" class="hidden flex items-start gap-3 py-1">
+        <input id="home-photos" type="checkbox" class="w-5 h-5 rounded-theme mt-0.5" checked>
+        <span class="text-sm text-ink">Help improve detection (send dart photos)</span>
+      </label>
+      <p id="home-photos-hint" class="hidden whitespace-pre-line text-xs text-ink-faint">Dart photos train the vision model and attach board photos to 180s.</p>
+      <p id="home-photos-note" class="hidden text-xs text-ink-faint"></p>
+      <p id="home-photos-msg" class="text-xs text-ink-faint"></p>
+      <p id="home-photos-none" class="hidden text-xs text-ink-faint">No dart photos are sent.</p>
     </div>
     <div id="home-recents" class="contents"></div>
   </section>
@@ -1129,6 +1137,17 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     </label>
     <div id="model-note" class="text-xs text-ink-faint min-h-[1em]"></div>
   </div>
+  <div id="photos-section" class="su-card hidden w-full max-w-md text-left">
+    <h3 class="su-h">Detection</h3>
+    <label id="set-photos-row" class="flex items-start gap-3 py-1">
+      <input id="set-photos" type="checkbox" class="w-5 h-5 rounded-theme mt-0.5">
+      <span class="text-sm text-ink">Help improve detection (send dart photos)</span>
+    </label>
+    <p id="set-photos-hint" class="whitespace-pre-line text-xs text-ink-faint">Dart photos train the vision model and attach board photos to 180s.</p>
+    <p id="set-photos-note" class="text-xs text-ink-faint"></p>
+    <p id="set-photos-msg" class="text-xs text-ink-faint"></p>
+  </div>
+  <p id="photos-none" class="hidden text-xs text-ink-faint">No dart photos are sent.</p>
   <!-- The board's owner and admins. Hidden on hosted.-->
   <div id="admins-section" class="su-card w-full max-w-md text-left hidden">
     <h3 class="su-h">Admins</h3>
@@ -1245,7 +1264,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
   </div>
 </div>
 
-<!-- multiplayer / solo setup (1–3 players)-->
+<!-- Trainer setup: one player. A game for two or more starts in Play.-->
 <div id="setup-pane" class="fixed inset-0 z-30 bg-app hidden flex-col">
   <!-- One shell for EVERY game mode: what goes in the cards comes from lib/setup_schema.
        The cogwheel is here too: a new game is when someone checks the correction style.-->
@@ -1256,29 +1275,19 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     </div>
     <div class="su-body" id="setup-body">
       <section class="su-card" id="setup-players">
-        <h3 class="su-h" id="setup-h-players">Players</h3>
-        <div class="su-row" id="setup-count-row">
-          <span class="su-lbl">How many</span>
-          <div class="su-seg" id="setup-count" role="radiogroup" aria-label="How many players">
-            <button type="button" role="radio" aria-checked="false" data-n="1" class="setup-n">1</button>
-            <button type="button" role="radio" aria-checked="false" data-n="2" class="setup-n">2</button>
-            <button type="button" role="radio" aria-checked="false" data-n="3" class="setup-n">3</button>
-            <button type="button" role="radio" aria-checked="false" data-n="4" class="setup-n">4</button>
-          </div>
-        </div>
+        <h3 class="su-h" id="setup-h-players">Player</h3>
         <div id="setup-slots" class="su-slots"></div>
         <!-- Tappable roster: the picker that always shows everyone.-->
         <div id="setup-roster" class="su-roster"></div>
+        <div class="su-row hidden" id="setup-open-play">
+          <span class="su-note">Playing with others?</span>
+          <button type="button" id="setup-to-play" class="su-change">Open Play</button>
+        </div>
       </section>
       <div class="su-col" id="setup-side">
         <section class="su-card hidden" id="setup-game">
           <h3 class="su-h">Game</h3>
           <div id="setup-game-opts" class="su-opts"></div>
-        </section>
-        <section class="su-card hidden" id="setup-match">
-          <h3 class="su-h">Match</h3>
-          <div id="setup-match-opts" class="su-opts"></div>
-          <div id="setup-rank-state" class="su-note hidden" role="status"></div>
         </section>
       </div>
     </div>

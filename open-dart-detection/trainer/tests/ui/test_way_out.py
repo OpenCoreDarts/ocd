@@ -187,9 +187,9 @@ def test_settings_blocks_are_cards(ui):
     }""")
     assert got["heads"] == ["Correction", "Caller", "Groups", "Model", "Backup", "ocdarts.com",
                             "Admins", "Lock on Play"], got["heads"]
-    # eight blocks, the one-time "Back up your players' IDs once" card, and Add-ons
-    # hidden until a plugin offers one
-    assert got["cards"] == 10
+    # eight blocks, the one-time "Back up your players' IDs once" card, Add-ons
+    # hidden until a plugin offers one, and Detection hidden until the server can list a score without pictures
+    assert got["cards"] == 11
     addons = ui.locator("#addons-section")
     assert "su-card" in (addons.get_attribute("class") or "")
     assert "hidden" in (addons.get_attribute("class") or "")

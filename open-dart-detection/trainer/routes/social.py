@@ -1,4 +1,4 @@
-"""Leaderboard, insights, profile and Elo routes - mounted by trainer.server.create_app."""
+"""Leaderboard, profile and Elo routes - mounted by trainer.server.create_app."""
 from typing import Optional
 
 from fastapi import HTTPException, Query
@@ -316,16 +316,6 @@ def mount(app, ctx, pipe):
                 out[n] = k
         return out
 
-    @app.get("/insights")
-    def insights(mode: Optional[str] = None, player: Optional[str] = None):
-        """A player's CV-exclusive stats (heatmap, grouping mm, zone %) for a mode, from central."""
-        # CV-exclusive stats (heatmap + grouping mm + zone%); player from the UI name field,
-        # falling back to the active player. From central.
-        name = (player or st.player or "").strip()
-        if not send_consent.may_send(ctx, name):
-            return {}
-        return submitter.get_insights(name, mode) or {}
-
     @app.get("/profile")
     def profile(player: Optional[str] = None):
         """A player's gamification profile (XP/level, daily streak, badges), from central."""
@@ -336,7 +326,20 @@ def mount(app, ctx, pipe):
         name = (player or st.player or "").strip()
         if not send_consent.may_send(ctx, name):
             return {"offline": True}      # the server knows nothing of a player whose games stay here
-        return submitter.get_profile(name) or {}
+        body = submitter.get_profile(name) or {}
+        if not body:
+            return body
+        ask = getattr(submitter, "get_match_average", None)
+        if not callable(ask):
+            return body
+        try:
+            avg = ask(name)
+        except Exception:  # noqa: BLE001 — a miss leaves the profile as it was
+            return body
+        if type(avg) is dict:
+            body = dict(body)
+            body["match_average"] = avg
+        return body
 
     @app.get("/elo")
     def elo(limit: int = 20):
@@ -350,7 +353,7 @@ def mount(app, ctx, pipe):
     def stats_board():
         """Board-wide aggregates from local stats.db (modes, models, players). Offline-first.
 
-        Distinct from `/insights` + `/profile` (per-player, often central). The stats pane
+        Distinct from `/profile` (per-player, from central). The stats pane
         opens on this view; the player selector switches into personal stats.
         """
         if stats is None:
@@ -384,7 +387,7 @@ def mount(app, ctx, pipe):
                      since: Optional[float] = None, prev_since: Optional[float] = None):
         """One player's windowed stats for one mode, from local stats.db.
 
-        Offline-complete — unlike /insights and /profile, which need central.
+        Offline-complete — unlike /profile, which needs central.
         Unknown player returns an empty-but-valid payload (200), so the pane can
         say "no games yet" rather than render an error.
         """

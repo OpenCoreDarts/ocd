@@ -15,8 +15,8 @@ const recent = (over: Partial<RecentResponse> = {}): RecentResponse => ({
       best: 18, lower_better: true, config: { start: 301, players: ['carla'] } },
     { mode: 'bobs_27', key: 'bobs_27', label: "Bob's 27", ended_ts: day(1), with: [], last: { kind: 'value', value: 412 },
       best: 655, lower_better: false, config: {} },
-    { mode: 'cricket', key: 'cricket', label: 'Cricket', ended_ts: day(3), with: ['Ned'], last: { kind: 'won', value: null },
-      best: null, lower_better: false, config: {} },
+    { mode: 'cricket', key: 'cricket', label: 'Cricket', ended_ts: day(3), with: [], last: { kind: 'value', value: 31 },
+      best: 28, lower_better: true, config: {} },
   ],
   ...over,
 })
@@ -45,8 +45,8 @@ test('Play again reads the past, the other recents take three lines', () => {
   }
   assert.equal(v.recents.length, 2, 'the first recent is the Play again tile')
   assert.deepEqual(v.recents[0], { mode: 'bobs_27', title: "Bob's 27", when: 'yesterday · solo', last: '412', extra: 'best 655', config: {} })
-  assert.equal(v.recents[1].when, 'Saturday · vs Ned')
-  assert.equal(v.recents[1].last, 'won')
+  assert.equal(v.recents[1].when, 'Saturday · solo')
+  assert.equal(v.recents[1].last, '31')
   assert.equal(v.who.line, '501 average 54.2 · last 10 games')
 })
 
@@ -62,7 +62,7 @@ test('a mode no group lists lands in More, aliases never show', () => {
 test('groups of two or fewer are columns, and only modes the board offers appear', () => {
   const v = homeModel({ ...base, games: ['count_up', 'x01', 'cricket', 'bermuda'], recent: null })
   assert.deepEqual(v.groups.map(g => [g.name, g.modes.length, g.column]),
-    [['Scoring drills', 1, true], ['Match & multiplayer', 2, true], ['Specialty', 1, true]])
+    [['Scoring drills', 1, true], ['501 & Cricket', 2, true], ['Specialty', 1, true]])
   assert.equal(GROUPS.length, 5)
 })
 
@@ -92,13 +92,26 @@ test('a stored game of another variant (501 vs the recent 301) is not replayed a
   assert.equal(v.quick.last?.cfg?.start, 301)
 })
 
-test('a multi-player recent with nothing stored opens its setup instead of guessing', () => {
-  const r = recent({ recent: [{ mode: 'cricket', key: 'cricket', label: 'Cricket', ended_ts: day(0), with: ['Ned'],
-    last: { kind: 'won', value: null }, best: null, lower_better: false, config: { players: ['carla', 'ned'], ranked: true } }] })
-  const v = homeModel({ ...base, recent: r })
+test('a game with several players is never a quick card', () => {
+  const several: Partial<RecentResponse['recent'][number]>[] = [
+    { with: ['Ned'], config: {} },                                      // named as played with
+    { with: [], config: { players: ['carla', 'ned'], ranked: true } },  // listed in the config only
+    { with: [], config: { teams: [['carla', 'ned'], ['dee', 'eve']] } },
+    { with: ['Ned'], config: { players: ['carla', 'ned'], origin: 'trainer' } },
+  ]
+  for (const over of several) {
+    const r = recent({ recent: [{ ...recent().recent[0], ...over }] })
+    const v = homeModel({ ...base, recent: r })
+    assert.equal(v.quick.kind, 'first-run', JSON.stringify(over))
+    assert.deepEqual(v.recents, [], JSON.stringify(over))
+  }
+})
+
+test('a stored game of two players never stands behind a one-player card', () => {
+  // same mode, same first player, same start and finish: only the second player tells them apart
+  const v = homeModel({ ...base, recent: recent(), lastGame: { mode: 'x01', players: ['carla', 'ned'], cfg: { start: 301, players: ['carla', 'ned'] } } })
   if (v.quick.kind !== 'again') throw new Error('expected again')
-  assert.equal(v.quick.last, null)
-  assert.equal(v.quick.mode, 'cricket')
+  assert.deepEqual(v.quick.last, { mode: 'x01', players: ['carla'], cfg: { start: 301, players: ['carla'] } })
 })
 
 test('no player picked: nobody else’s games, no average', () => {
@@ -119,18 +132,6 @@ test('a recent card keeps the settings its game was played with', () => {
   ] })
   const v = homeModel({ ...base, recent: r })
   assert.deepEqual(v.recents.map(x => x.config.variant), ['doubles', 'any'])
-})
-
-test('Play again for a multi-player game with nothing stored carries its config (review I2)', () => {
-  const cfg = { players: ['carla', 'ned', 'dee'], legs: 2, ranked: false, starter_mode: 'off' }
-  const r = recent({ recent: [{ mode: 'match501', key: 'match501', label: '501 · first to 2', ended_ts: day(0),
-    with: ['Ned', 'Dee'], last: { kind: 'won', value: null }, best: null, lower_better: false, config: cfg }] })
-  const v = homeModel({ ...base, recent: r })
-  assert.equal(v.quick.kind, 'again')
-  if (v.quick.kind === 'again') {
-    assert.equal(v.quick.last, null)
-    assert.deepEqual(v.quick.config, cfg)
-  }
 })
 
 const PRACTICE = {
@@ -169,14 +170,14 @@ test('the board\'s three session blocks reach the tile; anything but three is no
   assert.equal(two.practice!.plan, null)
 })
 
-test('a Play game never fills Trainer\'s quick cards, even from an older board; Trainer H2H stays', () => {
-  const e = (mode: string, config: Record<string, unknown>, d: number) => ({ mode, key: mode, label: mode,
-    ended_ts: day(d), with: ['Ned'], last: { kind: 'won' as const, value: null }, best: null, lower_better: false, config })
+test('a Play game never fills Trainer\'s quick cards, even from an older board; a one-player Trainer game stays', () => {
+  const e = (mode: string, config: Record<string, unknown>, d: number, played: string[] = []) => ({ mode, key: mode, label: mode,
+    ended_ts: day(d), with: played, last: { kind: 'value' as const, value: 1 }, best: null, lower_better: false, config })
   const v = homeModel({ ...base, recent: recent({ recent: [
-    e('killer', {}, 0), e('x01', { origin: 'play', start: 501 }, 0), e('golf', {}, 1),
-    e('match501', { start: 501 }, 2), e('cricket', {}, 3), e('scram', {}, 3),
+    e('killer', {}, 0), e('x01', { origin: 'play', start: 501 }, 0), e('golf', {}, 1), e('scram', {}, 3),
+    e('match501', { start: 501 }, 2, ['Ned']), e('cricket', { origin: 'trainer' }, 3, ['Ned']),
+    e('x01', { origin: 'trainer', start: 501 }, 3), e('cricket', {}, 4),
   ] }) })
-  assert.equal(v.quick.kind, 'again')
-  assert.equal(v.quick.kind === 'again' && v.quick.mode, 'match501')
+  assert.equal(v.quick.kind === 'again' && v.quick.mode, 'x01')
   assert.deepEqual(v.recents.map(r => r.mode), ['cricket'])
 })

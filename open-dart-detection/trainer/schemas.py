@@ -276,6 +276,10 @@ class ClientShown(BaseModel):
     relayed: bool | None = None         # the opponent's dart, from the hub (online), not this board's
 
 
+class PhotoPrefReq(BaseModel):
+    send_dart_photos: bool
+
+
 class ModelSelect(BaseModel):        # follow the promoted stable head, or pin one version
     mode: Optional[str] = "stable"   # trainer.model_pref.STABLE | MANUAL
     version: Optional[str] = ""      # the UI sends null while following stable

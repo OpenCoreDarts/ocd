@@ -89,6 +89,10 @@ FROZEN = {
     "cricket-score-closes-level-not-zero": "288fe02e3511088d0deba489d1fb591401c96bf49b45573adce41822ef399690",
     "x01-2p-catch-up-answer-wins-on-fewer-darts": "32637cd3dd2814875770505a4664311d7e48b26b51dfcecd1384306917d1c5bc",
     "x01-2p-catch-up-seat-1-starts-answer-wins-on-fewer-darts": "6a3018a786d7562dd325d89543ce94ef3f85981d113bd181f2a3658871f6d6ea",
+    "x01-solo-101-double-in": "c3c82c44555199d5008a111e664b11540d29c4106af41da943939af28804311b",
+    "x01-solo-501-double-in-double-out": "81b6fcb206dec9028533a14178a2d691f6db5d491f9ee85ff537d346ef83e59f",
+    "x01-2p-double-in-catch-up-false": "e416031ed4ce9b1f60177cce93c60eb8a5094766ce61846c4bf470de22c81cfc",
+    "match501-double-in-first-to-1": "53730fb34848b239cefc16b9edf8e7186f8877114fbcee16fa736a63651c3122",
 }
 
 

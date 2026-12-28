@@ -79,8 +79,8 @@ consume **`GET /status`** (snapshot) and **`GET /events`** (stream). Never
 ### Internal
 
 Everything else: `/calibrate/*`, `/camera/*`, `/identity/*`, `/roster`,
-`/settings/groups`, `/models`, `/tournament/*`, `/tournaments`, `/leaderboard`,
-`/insights`, `/stats/*`, `/perf`, `/debug`, `/feedback`, `/undo`, `/client/resume`,
+`/settings/groups`, `/settings/photos`, `/models`, `/tournament/*`, `/tournaments`, `/leaderboard`,
+`/stats/*`, `/perf`, `/debug`, `/feedback`, `/undo`, `/client/resume`,
 the static pages (`/`, `/modes`, `/changelog`). Plugin-mounted routes
 (e.g. `/online/*` from an online-play plugin) are that plugin's contract, not the
 core's.
@@ -94,6 +94,27 @@ A caller that does not say it starts as before, and no answer counts as no.
 on the Global board. It is off until the player says yes, and a ranked match needs both players' yes.
 `GET /roster` and `GET /identity/status` carry both answers as `sharing` and `global`: `yes`, `no`,
 `ask`, or `pass` in `global` when the player's phone pass can not reach the Global board.
+
+`GET /settings/photos` tells whether this board sends dart photos:
+
+- `send_dart_photos`: the choice in effect
+- `fixed`: `DT_SEND_PHOTOS` in the config decides it
+- `offered`: the page shows the switch
+- `stats_server`: a stats server is set
+- `global_without_photos`: scores of this board count on Global without photos. `false` until the server says so
+- `note`: a short line for the page, or empty
+
+`POST /settings/photos` with `{"send_dart_photos": true|false}` stores the choice. Both routes answer only on
+the board's own screen; the hosted page is refused.
+
+The switch is offered when the stats server can list a score without the pictures, and also when the owner
+has already turned sending off while that answer is unknown. Without a stats server it is not offered.
+
+`DT_SEND_PHOTOS` uses the same spellings as the other `DT_*` flags: `1`/`true`/`yes`/`on` and
+`0`/`false`/`no`/`off`. A set value that cannot be read stops sending, and a POST is then refused.
+
+A dart picture leaves only when sending was on for the whole visit, up to the pull. Pictures already queued
+when it is turned off are still sent.
 
 `/events` and `/events/recent` are stable; they live in section 2.
 

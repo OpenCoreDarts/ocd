@@ -71,7 +71,7 @@ _MAX_MEMBERS = 10000
 # small file in the data dir; a missing one in the archive leaves the board's copy alone.
 # bindings.json: name <-> npub (trainer.bindings) — public, no key; a restore
 # MERGES it (the board's own bindings win), so an older archive never frees a name.
-_JSON_MEMBERS = ("players.json", "highscores.json", "groups.json", "bindings.json")
+_JSON_MEMBERS = ("players.json", "highscores.json", "groups.json", "bindings.json", "settings.json")
 _FILE_MEMBERS = frozenset({"stats.db", "manifest.json", *_JSON_MEMBERS})
 
 # Keys (opt-in archives only). Archive path → data-dir path; identities are one file each.
@@ -1251,6 +1251,9 @@ _CHECKS = {
 
 
 def _check_member(path: str, name: str) -> None:
+    if name == "settings.json":
+        # A damaged choice is restored as written; the board then reads sending as off.
+        return
     ok, why = _CHECKS[name]
     if not ok(_load_json(path, name)):
         raise BackupError(why)
@@ -1965,9 +1968,14 @@ def import_archive(out_dir: str, dest: str, name: str, stats, *,
                     _retire_sidecars(db_path, aside, undo)
                     _replace_file(os.path.join(tmp, "stats.db"), db_path,
                                   os.path.join(aside, "stats.db"), undo)
+                    from trainer.photo_pref import keep_off_settings, stored_is_off
+                    was_off = stored_is_off(os.path.join(out_dir, "settings.json"))
                     for member in flags["files"]:
                         _replace_file(os.path.join(tmp, member), os.path.join(out_dir, member),
                                       os.path.join(aside, member), undo)
+                    dest_settings = os.path.join(out_dir, "settings.json")
+                    if was_off and "settings.json" in flags["files"] and not stored_is_off(dest_settings):
+                        keep_off_settings(dest_settings)
                     if flags["has_cal"]:
                         _replace_tree(os.path.join(tmp, "calibration"), cal_root,
                                       os.path.join(aside, "calibration"), undo)
@@ -2023,7 +2031,7 @@ def import_archive(out_dir: str, dest: str, name: str, stats, *,
 
     aside = holder.get("aside", "")
     reload = {"players.json": roster, "highscores.json": leaderboard, "groups.json": groups,
-              "bindings.json": bindings}
+              "bindings.json": bindings, "settings.json": None}
     for member in flags["files"]:
         holder_of = reload[member]
         if holder_of is not None:

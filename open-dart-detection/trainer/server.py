@@ -35,8 +35,8 @@ from trainer.routes import identity as identity_routes
 from trainer.routes import (backup as backup_routes, calibrate,
                             caller as caller_routes, callouts as callouts_routes,
                             control as control_routes, detect,
-                            events as events_routes, game, models, review, social,
-                            status, throws, tournament)
+                            events as events_routes, game, models, photos as photos_routes,
+                            review, social, status, throws, tournament)
 from trainer.leaderboard import LocalLeaderboard
 from trainer.session import SessionState
 
@@ -166,6 +166,12 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
     # poller so /models/select can wake it instead of waiting out a 15-minute interval.
     from trainer.model_pref import ModelPref
     ctx.model_pref = ModelPref(out_dir)
+    from trainer.photo_pref import PhotoPref, board_outbox, clean_stage_pictures, log_unreadable_env
+    ctx.photo_pref = PhotoPref(out_dir)
+    if ctx.photo_pref.damaged:
+        ctx.elog("send_dart_photos", send_dart_photos=False, damaged=True)
+    log_unreadable_env(ctx.elog)
+    clean_stage_pictures(stage, board_outbox(ctx), sending=ctx.photo_pref.sending())
     # The board's control link (control API): set before plugins load, so a
     # controller plugin can follow it.
     ctx.control_link = control_link
@@ -346,7 +352,7 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
             return True
     route_modules = [review, calibrate, game, status, detect, throws, social, models,
                      identity_routes, guest_routes, tournament, events_routes, backup_routes,
-                     caller_routes, callouts_routes, control_routes, big_photos, admin_routes]
+                     caller_routes, callouts_routes, control_routes, photos_routes, big_photos, admin_routes]
     # plugin register() mounts its own routes before core modules.
     for m in route_modules:
         m.mount(app, ctx, pipe)

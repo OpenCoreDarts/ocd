@@ -125,9 +125,17 @@ def retake_reference(round_dir: Path, frames: dict) -> Path:
     frames.json included, before it takes the name."""
     rd = Path(round_dir)
     new, ref, first = rd / "reference.retake", rd / "reference", rd / "reference.first"
+    from trainer.photo_pref import kept_here, pictures_left
+    # A marked round keeps a reference a queued job still names, and writes no new pictures.
+    if kept_here(rd) and pictures_left(ref):
+        return ref
     if new.exists():
         shutil.rmtree(new)
-    entries = _write_cams(new, frames)
+    if kept_here(rd):
+        new.mkdir(parents=True, exist_ok=True)
+        entries = {}
+    else:
+        entries = _write_cams(new, frames)
     if entries:
         (new / "frames.json").write_text(json.dumps({"frames": entries}, indent=1))
     if ref.exists():
@@ -168,9 +176,17 @@ def open_round(session_dir: Path, round_idx: int, frames: dict, relieve=None) ->
 
 def save_throw(round_dir: Path, throw_idx: int, frames: dict, contact_mm: dict | None,
                dart_index: int, prev_frame: str, ts: str,
-               overflow: bool = False, extra: dict | None = None) -> tuple[Path, dict]:
+               overflow: bool = False, extra: dict | None = None,
+               pictures: bool = True) -> tuple[Path, dict]:
     td = round_dir / f"throw-{throw_idx:02d}"
-    entries = _write_cams(td, frames)
+    td.mkdir(parents=True, exist_ok=True)
+    if pictures:
+        entries = _write_cams(td, frames)
+    else:
+        # A queued job may still own the bursts of an earlier save here. Without their entry in the
+        # label the uploader does not see them as pictures.
+        kept = {c: frames_io.entry(td, c) for c in sorted(frames) if frames_io.cam_files(td, c)}
+        entries = {f"cam{c}": e for c, e in kept.items() if e}
     if contact_mm is None:      # bounce: a real dart with NO resting position (extra carries bounce)
         score, sector, ring = "MISS", None, "miss"
     else:
@@ -209,4 +225,4 @@ def save_flight(throw_dir: Path, frames: dict) -> None:
     for cam, img in frames.items():
         if img is None:
             continue
-        _imwrite(throw_dir / f"flight_cam{cam}{_IMG_EXT}", img)
+        _imwrite(throw_dir / frames_io.flight_name(cam), img)

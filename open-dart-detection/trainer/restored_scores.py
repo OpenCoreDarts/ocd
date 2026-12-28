@@ -21,6 +21,7 @@ from trainer.pipeline.score import (
     pressure_changes_rules,
     stats_off_list,
 )
+from trainer.stats import x01_metrics
 
 _SEAT = re.compile(r"-p(\d+)$")
 
@@ -28,8 +29,8 @@ _SEAT = re.compile(r"-p(\d+)$")
 def board_rows(game: dict[str, Any], averages: "dict[str, float] | None" = None) -> list[dict[str, Any]]:
     """The leaderboard rows of one stored game (`StatsStore.games`), each with its `tags`.
 
-    `averages` go with an x01's row, as in the live game. A match brings none: its legs were filed
-    one by one while it ran, and its row holds only the whole match."""
+    `averages` go with an x01's row, as in the live game. A match brings none: its row holds
+    only the whole match, and its legs come from its darts (`leg_rows`)."""
     mode = game.get("mode") or ""
     config, summary = game.get("config") or {}, game.get("summary")
     if (game.get("status") != "finished" or game.get("metric") is None or not game.get("player")
@@ -72,6 +73,55 @@ def board_rows(game: dict[str, Any], averages: "dict[str, float] | None" = None)
              "tags": ["variant:%s" % variant] if variant else []}]
 
 
+def leg_rows(game: dict[str, Any], throws: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows of the legs won in one stored match, read from its darts (`StatsStore.throws`).
+
+    The live match files each leg as it is won."""
+    config = game.get("config") or {}
+    if (game.get("mode") != "match501" or game.get("status") != "finished" or is_teams_game(config)):
+        return []
+    seats = {_name(player): i for i, player in enumerate(config.get("players") or [])}
+    legs: dict[int, dict[str, list[dict[str, Any]]]] = {}
+    for dart in x01_metrics.live(throws):
+        context = dart.get("context") or {}
+        if context.get("leg") is not None:
+            legs.setdefault(int(context["leg"]), {}).setdefault(_name(context.get("thrower")), []).append(dart)
+    rows: list[dict[str, Any]] = []
+    for leg, by_player in sorted(legs.items()):
+        won = [name for name, darts in by_player.items() if x01_metrics.checked_out(darts[-1]["context"])]
+        if len(won) != 1 or won[0] not in seats or not _known_here(game, won[0]):
+            continue
+        player, darts = won[0], by_player[won[0]]
+        own = player_config(config, seats[player])
+        start = int(own.get("start") or 501)
+        if _off(config, seats[player]) or not _whole_leg(darts, start):
+            continue
+        post_x01_finish(SimpleNamespace(config=own, game=None), None, rows.append, player, len(darts),
+                        darts[-1]["context"].get("visit_start"),
+                        "double" if own.get("double_out", True) else "straight",
+                        "%s-l%d" % (game["run_id"], leg),
+                        averages=x01_metrics.leg_averages(darts, start), start=start)
+    return [{**row, "tags": []} for row in rows]
+
+
+def _whole_leg(darts: list[dict[str, Any]], start: int) -> bool:
+    """Do these darts tell the whole won leg? One missing would make it a better one than was played."""
+    left = [dart["context"].get("darts_left") for dart in darts]
+    follow = all(now == 3 or before is None or now is None or now == before - 1
+                 for before, now in zip([None, *left], left))
+    return follow and left[0] in (3, None) and x01_metrics.visit_points(darts) == start
+
+
+def _known_here(game: dict[str, Any], player: Any) -> bool:
+    """A signed game says who every player is. Any other carries the names of the board it was played
+    on, and here such a name may be somebody else: only the player it belongs to is known."""
+    return bool(game.get("source_event_id")) or _name(player) == _name(game.get("player"))
+
+
+def _name(player: Any) -> str:
+    return str(player or "").strip().lower()
+
+
 def _off(config: dict[str, Any], seat: int) -> bool:
     off = stats_off_list(config)
     return seat < len(off) and bool(off[seat])
@@ -85,12 +135,13 @@ def _cricket(game: dict[str, Any], config: dict[str, Any], summary: dict[str, An
         return []
     rows = []
     for i, one in enumerate(seats):
-        if _off(config, i) or (variant == "noscore" and not all(one["closed"])):
+        if (_off(config, i) or not _known_here(game, one["player"])
+                or (variant == "noscore" and not all(one["closed"]))):
             continue
         # Fewest points lead a cut-throat list, so only the winner of a game against somebody is on it.
         if variant == "cutthroat" and (len(seats) < 2 or summary.get("winner") != one["player"]):
             continue
-        rows.append({"player": str(one["player"]).strip().lower(), "run_id": "%s-p%d" % (game["run_id"], i),
+        rows.append({"player": _name(one["player"]), "run_id": "%s-p%d" % (game["run_id"], i),
                      "game_mode": "cricket", "metric": float(one["darts" if variant == "noscore" else "points"]),
                      "metric_kind": game.get("metric_kind") or "higher_better", "details": one,
                      "tags": ["variant:%s" % variant]})

@@ -37,7 +37,6 @@ class RecordingSubmitter(NullCentral):
     def post_elo(self, *a, **k): return None
     def post_events(self, *a, **k): return None
     def get_leaderboard(self, *a, **k): return []
-    def get_insights(self, *a, **k): return {}
     def get_profile(self, *a, **k): return {}
     def get_elo(self, *a, **k): return []
     def read_orientation(self, *a, **k): return {}

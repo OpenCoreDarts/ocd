@@ -6,6 +6,7 @@ copied verbatim. Rig ids are read from the fixture.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,8 +19,11 @@ from trainer.boards import board_key
 from trainer.games.base import Game, Throw
 from trainer.ocd_verify import (
     DELEGATION_GRACE_S,
+    Replayed,
     ResultView,
     RulesError,
+    SeatView,
+    _posted_key,
     base_run,
     canonical_json,
     check_event,
@@ -29,6 +33,7 @@ from trainer.ocd_verify import (
     is_uint_str,
     parse_legs,
     replay_1701,
+    replay_legs,
     replayed_metric,
     set_schnorr_verifier,
     token_throw,
@@ -43,6 +48,7 @@ from trainer.pipeline.game_shapes import (
     is_x01_finish,
     won_x01,
 )
+from trainer.tests._index_games import NINE, game, leg
 from trainer.tests._vector_keys import identity_for_pubkey
 
 @pytest.fixture(autouse=True)
@@ -379,6 +385,29 @@ def test_base_run_strips_stacked_suffixes_and_not_a_trailing_newline() -> None:
     assert ei.value.code == "bad_event"
 
 
+def test_a_long_id_costs_no_more_than_its_length() -> None:
+    begin = time.perf_counter()
+    assert base_run("-p1" * 100_000 + "x") == "-p1" * 100_000 + "x"
+    assert base_run("x" + "-p1-l2-fin" * 30_000) == "x"
+    assert base_run("x-p" + "1" * 300_000) == "x"
+    assert time.perf_counter() - begin < 2
+
+
+@pytest.mark.parametrize("gid, ok", [
+    ("r-1", True), ("a" * 128, True), ("pub-pi-session-10", True), ("r-final", True), ("cy-p", True),
+    ("", False), ("a" * 129, False), ("r-1-p0", False), ("r-1-l2", False), ("r-1-fin", False), ("-p1", False),
+])
+def test_the_id_of_a_game_is_short_and_is_no_id_of_one_of_its_rows(gid: str, ok: bool) -> None:
+    """`r-1-p0` names the row of seat 0 of the game `r-1`, so a game cannot have that id."""
+    evt = game("board-a", gid, ["ann"], [leg(NINE)])
+    if ok:
+        assert verify_result(evt).gid == gid
+        return
+    with pytest.raises(RulesError) as ei:
+        verify_result(evt)
+    assert (ei.value.code, str(ei.value)) == ("bad_event", "gid")
+
+
 @pytest.mark.parametrize("row", _METRICS, ids=[_str(r, "name") for r in _METRICS])
 def test_metric_row(row: dict[str, object]) -> None:
     check_vector("metrics", row, document=DOC)
@@ -476,8 +505,8 @@ def _board_posts(row: dict[str, object], bucket: list[object]) -> dict[tuple[str
     throws: list[dict[str, object]] = []
     round_idx = 0
     first = True
-    for leg in parsed:
-        for visit in leg.visits:
+    for one_leg in parsed:
+        for visit in one_leg.visits:
             if not first:
                 round_idx += 1
             first = False
@@ -506,7 +535,8 @@ def _board_posts(row: dict[str, object], bucket: list[object]) -> dict[tuple[str
                     start = getattr(sub, "start", None)
                     if type(start) is not int:
                         raise AssertionError("start")
-                    _note_x01(posts, start, sub.out, sub.darts, sub.finish, "%s-p%d" % (gid, i))
+                    _note_x01(posts, start, sub.out, sub.darts, sub.finish, "%s-p%d" % (gid, i),
+                              getattr(sub, "double_in", False) is True)
         return posts
     if is_seated_cricket(game):
         _cricket_posts(game, gid, posts)
@@ -519,16 +549,18 @@ def _board_posts(row: dict[str, object], bucket: list[object]) -> dict[tuple[str
         darts = getattr(game, "darts", None)
         if type(start) is not int or type(out_rule) is not str or type(darts) is not int:
             raise AssertionError("solo")
-        _note_x01(posts, start, out_rule, darts, getattr(game, "finish", None), gid)
+        _note_x01(posts, start, out_rule, darts, getattr(game, "finish", None), gid,
+                  getattr(game, "double_in", False) is True)
     return posts
 
 
 def _note_x01(posts: dict[tuple[str, str], float], start: int, out_rule: str, darts: int,
-              finish: object, run: str) -> None:
+              finish: object, run: str, double_in: bool = False) -> None:
     # trainer/pipeline/score.py post_x01_finish: darts on the combo board, and the
-    # checkout on x01_finish only when the out is double and the finish is non-zero.
-    posts[(board_key(start, out_rule), run)] = float(darts)
-    if out_rule == "double" and type(finish) is int and finish != 0:
+    # checkout on x01_finish only when the out is double, the finish is non-zero,
+    # and the game is not double-in.
+    posts[(board_key(start, out_rule, double_in), run)] = float(darts)
+    if out_rule == "double" and type(finish) is int and finish != 0 and not double_in:
         posts[("x01_finish", run + "-fin")] = float(finish)
 
 
@@ -568,7 +600,9 @@ def _leg_posts(game: Game, events: list[object], gid: str,
         start = getattr(games[wi], "start", None)
         if type(start) is not int:
             raise AssertionError("leg start")
-        _note_x01(posts, start, out_rule, raw_darts, payload.get("finish"), "%s-l%d" % (gid, leg))
+        double_in = getattr(games[wi], "double_in", False) is True
+        _note_x01(posts, start, out_rule, raw_darts, payload.get("finish"), "%s-l%d" % (gid, leg),
+                  double_in)
 
 
 def _has_pair(tags: object, name: str, value: str) -> bool:
@@ -861,3 +895,89 @@ def test_abandoned_with_a_correction_and_no_darts_is_bad_legs() -> None:
     assert _loose(
         verify_result, signed, rig_id=_str(row, "rig_id"), receive_ts=_int(row, "receive_ts"),
     ) == "bad_legs"
+
+
+# Starts the setup UI offers, both outs, with and without double-in.
+_UI_STARTS = (170, 301, 501, 701)
+_UI_OUTS = ("double", "straight")
+
+
+def _seat(n: int) -> SeatView:
+    return SeatView(seat=n, pk=None, pass_id=None, name=None, anon=True)
+
+
+def _view(mode: str, gid: str, seats: int, replayed: Replayed) -> ResultView:
+    return ResultView(
+        event_id="a" * 64, pubkey="b" * 64, gid=gid, mode=mode, rules="ocd-rules-1",
+        outcome="finished", played_ts=1, ended_ts=2, time_unknown=False, ranked=False,
+        seats=tuple(_seat(i) for i in range(seats)), replayed=replayed,
+    )
+
+
+def test_posted_key_agrees_with_board_key() -> None:
+    """The verifier's key and the board's key are the same string for every UI start."""
+    for start in _UI_STARTS:
+        for out in _UI_OUTS:
+            for double_in in (False, True):
+                assert _posted_key(start, out, double_in) == board_key(start, out, double_in)
+
+
+def test_double_in_metric_is_the_double_in_board() -> None:
+    """A double-in checkout posts on the double-in board, and not on x01_finish."""
+    solo = replay_legs(
+        "x01", {"start": 101, "double_out": True, "double_in": True}, 1,
+        [{"s": 0, "t": "0:D20,S1,S20|0:D20"}],
+    )
+    assert solo.darts == [4] and solo.finish == [40]
+    view = _view("x01", "r-di101", 1, solo)
+    assert replayed_metric(view, "x01_101_di", "r-di101") == 4.0
+    assert replayed_metric(view, "x01_101", "r-di101") is None
+    assert replayed_metric(view, "x01", "r-di101") is None
+    assert replayed_metric(view, "x01_finish", "r-di101-fin") is None
+
+    dido = replay_legs(
+        "x01", {"start": 501, "double_out": True, "double_in": True}, 1,
+        [{"s": 0, "t": "0:D20,T20,T20|0:T20,T20,T20|0:T20,S1,T20|0:D20"}],
+    )
+    # The opening double scores, then the checkout is D20.
+    assert dido.win == 0
+    view501 = _view("x01", "r-dido", 1, dido)
+    assert replayed_metric(view501, "x01_di", "r-dido") == float(dido.darts[0])
+    assert replayed_metric(view501, "x01", "r-dido") is None
+    assert replayed_metric(view501, "x01_finish", "r-dido-fin") is None
+
+    race = replay_legs(
+        "x01",
+        {"start": 101, "double_out": True, "double_in": True, "catch_up": False},
+        2,
+        [{"s": 0, "t": "0:D20,S1,S20|1:D20,S1,S20|0:D20|1:0,0,0"}],
+    )
+    assert race.win == 0 and race.darts[0] == 4
+    multi = _view("x01", "r-di2", 2, race)
+    assert replayed_metric(multi, "x01_101_di", "r-di2-p0") == 4.0
+    assert replayed_metric(multi, "x01_101", "r-di2-p0") is None
+    assert replayed_metric(multi, "x01_finish", "r-di2-p0-fin") is None
+
+    match = replay_legs(
+        "match501",
+        {"start": 101, "double_out": True, "double_in": True, "legs_to_win": 1},
+        2,
+        [{"s": 0, "t": "0:D20,S1,S20|1:D20,S1,S20|0:D20"}],
+    )
+    assert match.leg_rows is not None and match.leg_rows[0][0] == 0
+    ranked = _view("match501", "r-dim", 2, match)
+    assert replayed_metric(ranked, "x01_101_di", "r-dim-l1") == float(match.leg_rows[0][1])
+    assert replayed_metric(ranked, "x01_101", "r-dim-l1") is None
+    assert replayed_metric(ranked, "x01_finish", "r-dim-l1-fin") is None
+
+
+def test_straight_in_still_posts_the_plain_board() -> None:
+    """Without double-in the 501 double-out board stays x01, and a checkout stays on x01_finish."""
+    solo = replay_legs(
+        "x01", {"start": 501, "double_out": True}, 1,
+        [{"s": 0, "t": "0:T20,T20,T20|0:T20,T20,T20|0:T20,T19,D12"}],
+    )
+    view = _view("x01", "r-plain", 1, solo)
+    assert replayed_metric(view, "x01", "r-plain") == 9.0
+    assert replayed_metric(view, "x01_di", "r-plain") is None
+    assert replayed_metric(view, "x01_finish", "r-plain-fin") == 141.0

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  SETUPS, setupFor, allOpts, OWN_TURN_ORDER, initialValues, shown, playerRows, coerce, parseRoutes, presetValues, presetSeats, openAs,
-  seatOpts, seatAnswers, seatChoices, shownChoices, recallSeats, rememberSeats,
+  SETUPS, setupFor, allOpts, OWN_TURN_ORDER, initialValues, shown, playerRows, coerce, parseRoutes, presetValues, presetSeats,
+  seatOpts, seatAnswers, seatChoices, shownChoices, recallSeats, rememberSeats, rankedFits, rankedLegsFrom,
 } from './setup_schema.ts'
 import type { Ctx, SeatValues } from './setup_schema.ts'
 
@@ -25,7 +25,7 @@ test('Double-In is stamped only when switched on, and never on a ranked match', 
     { mode: 'x01', cfg: { players: ['ann', 'bob'], start: 501, catch_up: false, double_in: true } })
   assert.deepEqual(build('x01', ['ann', 'bob'], { ranked: false, match_legs: 3, double_in: true }),
     { mode: 'match501', cfg: { players: ['ann', 'bob'], legs: 3, ranked: false, starter_mode: 'off', double_in: true } })
-  const ranked = build('x01', ['ann', 'bob'], { legs: 5, starter: 'random', double_in: true }) as any
+  const ranked = build('x01', ['ann', 'bob'], { ranked: true, legs: 5, starter: 'random', double_in: true }) as any
   assert.equal(ranked.cfg.double_in, undefined, 'ranked stays straight-in')
   assert.equal(presetValues(setupFor('x01'), { start: 501, double_in: true }).double_in, true)
   assert.equal(presetValues(setupFor('x01'), { start: 501 }).double_in, undefined)
@@ -38,15 +38,13 @@ test('x01 with several players sends double_out per player only when someone dif
 })
 
 test('two-player x01 with Ranked on becomes a 501 match', () => {
-  assert.deepEqual(build('x01', ['ann', 'bob'], { legs: 5, starter: 'bulloff_official' }),
+  assert.deepEqual(build('x01', ['ann', 'bob'], { ranked: true, legs: 5, starter: 'bulloff_official' }),
     { mode: 'match501', cfg: { players: ['ann', 'bob'], legs: 5, ranked: true, starter_mode: 'bulloff_official' } })
   // Ranked is only a two-player thing: three players stay a plain x01 whatever the toggle says
   assert.equal((build('x01', ['a', 'b', 'c'], { ranked: true }) as any).mode, 'x01')
 })
 
-test('match501, cricket, clock, treble-until send what they always sent', () => {
-  assert.deepEqual(build('match501', ['ann', 'bob']),
-    { mode: 'match501', cfg: { players: ['ann', 'bob'], legs: 3, ranked: true, starter_mode: 'bulloff_nearest' } })
+test('cricket, clock, treble-until send what they always sent', () => {
   assert.deepEqual(build('cricket', ['ann', 'bob'], { variant: 'cutthroat' }),
     { mode: 'cricket', cfg: { players: ['ann', 'bob'], variant: 'cutthroat' } })
   assert.deepEqual(build('cricket', ['ann', 'bob'], { variant: 'score', targets_mode: 'random' }),
@@ -89,30 +87,30 @@ test('x01: start and finish give way to legs and starter when a two-player match
   const s = setupFor('x01')
   const ids = (n: number, over = {}, signedIn = true) => shown(allOpts(s), { n, values: vals('x01', over), signedIn }).map((o) => o.id)
   assert.deepEqual(ids(1), ['start', 'double_in'])
-  assert.deepEqual(ids(2), ['ranked', 'legs', 'starter'])
-  // One Finish for everyone, and Handicap
-  assert.deepEqual(ids(2, { ranked: false }), ['start', 'finish', 'handicap', 'double_in', 'ranked', 'match_legs', 'catch_up', 'match_starter'])
+  assert.deepEqual(ids(2, { ranked: true }), ['ranked', 'legs', 'starter'])
+  // Ranked is the first row, and it opens off: one Finish for everyone, and Handicap
+  assert.deepEqual(ids(2), ['ranked', 'start', 'finish', 'handicap', 'double_in', 'match_legs', 'catch_up', 'match_starter'])
   assert.deepEqual(ids(3), ['start', 'finish', 'handicap', 'double_in', 'match_legs', 'catch_up', 'match_starter'])
   assert.deepEqual(ids(3, { match_legs: 3 }), ['handicap', 'double_in', 'match_legs', 'match_starter'])   // 501 double-out: no start
   assert.deepEqual(playerRows(s, { n: 3, values: vals('x01', { match_legs: 3 }) }), ['checkout'])
   assert.deepEqual(playerRows(s, { n: 2, values: vals('x01'), signedIn: true }), ['checkout'])
   assert.deepEqual(playerRows(s, { n: 1, values: vals('x01') }), ['finish', 'checkout'])
-  assert.equal(s.ranked({ n: 2, values: vals('x01'), signedIn: true }), true)
-  assert.equal(s.ranked({ n: 1, values: vals('x01') }), false)
+  const starts = (players: string[], over = {}) => (build('x01', players, over) as any).mode
+  assert.equal(starts(['ann', 'bob']), 'x01', 'two signed-in players: Ranked is off until it is chosen')
+  assert.equal(starts(['ann', 'bob'], { ranked: true }), 'match501')
+  assert.equal(starts(['ann'], { ranked: true }), 'x01')
 })
 
 test('notes and titles follow the answers', () => {
-  const st = allOpts(setupFor('match501')).find((o) => o.id === 'starter')! as any
+  const st = allOpts(setupFor('x01')).find((o) => o.id === 'starter')! as any
   assert.deepEqual(st.choices.map((c: any) => c.v), ['random', 'bulloff_nearest', 'bulloff_official'],
     'no "Player 1": a ranked start never honours it')
   const r = allOpts(setupFor('checkout_routes')).find((o) => o.id === 'rounds')!
   assert.equal(r.note!({ n: 1, values: { rounds: 3 } }), '')
   assert.match(r.note!({ n: 1, values: { rounds: 4 } }), /not ranked there/)
   const t = setupFor('x01').title!
-  assert.equal(t({ n: 1, values: vals('x01') }, []), '501 · double-out')
-  assert.equal(t({ n: 1, values: vals('x01', { start: 301 }) }, [false]), '301 · straight-out')
-  assert.equal(t({ n: 2, values: vals('x01'), signedIn: false }, [true, false]), '501 · mixed finish')
-  assert.equal(t({ n: 2, values: vals('x01'), signedIn: true }, []), '501 · double-out · ranked match')
+  assert.equal(t({ n: 1, values: vals('x01') }), '501 · double-out')
+  assert.equal(t({ n: 1, values: vals('x01', { start: 301 }), seats: { finish: ['straight'] } }), '301 · straight-out')
   assert.equal(setupFor('cricket').title, undefined)
 })
 
@@ -140,12 +138,7 @@ test('answers are coerced: remembered values, clamps, and unknown choices fall b
   assert.equal(coerce(seg, '301'), 301, 'a DOM string maps back to the typed choice')
 })
 
-test('Play FFA ceiling is 4; ranked match501 stays at 2; Party 501 has no limit', () => {
-  assert.equal(setupFor('x01').players.max, 4)
-  assert.equal(setupFor('cricket').players.max, 4)
-  assert.equal(setupFor('match501').players.max, 2)
-  assert.equal(setupFor('party501').players.max, Infinity)
-  assert.equal(setupFor('party501').players.min, 2)
+test('Party 501 still starts with five players', () => {
   assert.deepEqual(build('party501', ['ann', 'bob', 'cat', 'dan', 'eve']),
     { mode: 'party501', cfg: { players: ['ann', 'bob', 'cat', 'dan', 'eve'], start: 501, places: false, catch_up: true, skip: true } })
 })
@@ -227,8 +220,6 @@ test("each player's answers are remembered under their name, wherever they sit n
 // ── conformance: every entry is well-formed ──
 test('every setup entry is well-formed', () => {
   for (const [mode, s] of Object.entries(SETUPS)) {
-    assert.ok(s.players.min >= 1 && s.players.min <= s.players.def && s.players.def <= s.players.max, mode)
-    assert.ok(mode === 'party501' ? s.players.max > 4 : s.players.max <= 4, mode)
     const seen = new Set<string>()
     for (const o of allOpts(s)) {
       assert.ok(!seen.has(o.id), `${mode}: option id ${o.id} twice`); seen.add(o.id)
@@ -236,16 +227,17 @@ test('every setup entry is well-formed', () => {
       assert.equal(coerce(o, o.def), o.def, `${mode}.${o.id}: default is not a valid answer`)
       if (o.kind === 'seg') assert.ok(o.choices.length >= 2 && o.choices.length <= 4, `${mode}.${o.id}: 2–4 choices fit a row`)
     }
-    const players = Array.from({ length: s.players.def }, (_x, i) => 'p' + i)
-    const b = s.build(mode, players, { n: players.length, values: initialValues(s, none) }, [])
-    assert.ok('cfg' in b && Array.isArray((b.cfg as any).players), `${mode}: defaults must build a start`)
+    for (const n of [1, 3]) {
+      const players = Array.from({ length: n }, (_x, i) => 'p' + i)
+      const b = s.build(mode, players, { n, values: initialValues(s, none) }, [])
+      assert.deepEqual('cfg' in b && (b.cfg as any).players, players, `${mode}: defaults must build a start for ${n}`)
+    }
   }
 })
 
 test('ranked only exists between signed-in players', () => {
   const s = setupFor('x01')
-  const c = { n: 2, values: vals('x01'), signedIn: false }          // the wish is on, nobody signed in
-  assert.equal(s.ranked(c), false)
+  const c = { n: 2, values: vals('x01', { ranked: true }), signedIn: false }          // the wish is on, nobody signed in
   const sw = allOpts(s).find((o) => o.id === 'ranked')!
   assert.equal(sw.enabled!(c), false)
   assert.match(sw.note!(c), /needs a Player ID for both players/)
@@ -253,11 +245,11 @@ test('ranked only exists between signed-in players', () => {
   // the screen is a plain two-player game: start + finish, no legs, the unranked "Who throws
   // first", not the ranked starter. The finish is one answer for both,
   // per player only under Handicap.
-  assert.deepEqual(shown(allOpts(s), c).map((o) => o.id), ['start', 'finish', 'handicap', 'double_in', 'ranked', 'match_legs', 'catch_up', 'match_starter'])
+  assert.deepEqual(shown(allOpts(s), c).map((o) => o.id), ['ranked', 'start', 'finish', 'handicap', 'double_in', 'match_legs', 'catch_up', 'match_starter'])
   assert.deepEqual(playerRows(s, c), ['checkout'])
   assert.deepEqual(s.build('x01', ['ann', 'bob'], c, []), { mode: 'x01', cfg: { players: ['ann', 'bob'], start: 501, catch_up: false } })
-  // a direct 501 match has no switch: it stays a ranked start and is blocked at Start instead
-  assert.equal(setupFor('match501').ranked({ n: 2, values: vals('match501'), signedIn: false }), true)
+  // the same answers with both signed in: the ranked match
+  assert.equal((s.build('x01', ['ann', 'bob'], { ...c, signedIn: true }, []) as any).cfg.ranked, true)
 })
 
 test('a recent game\'s settings preselect only the options the mode has', () => {
@@ -270,10 +262,10 @@ test('a recent game\'s settings preselect only the options the mode has', () => 
 
 // ── legs and catch-up for 2–4 players ──────────────────────
 const ctxOf = (n: number, over = {}, signedIn = false) => ({ n, values: vals('x01', over), signedIn })
-const ids = (n: number, over = {}, signedIn = false) => shown(setupFor('x01').match, ctxOf(n, over, signedIn)).map((o) => o.id)
+const ids = (n: number, over = {}, signedIn = false) => shown(allOpts(setupFor('x01')), ctxOf(n, over, signedIn)).map((o) => o.id)
 
 test('x01 offers legs and catch-up to 2, 3 and 4 players, never to 1', () => {
-  assert.deepEqual(ids(1), [])
+  assert.deepEqual(ids(1), ['start', 'double_in'])
   assert.ok(ids(2).includes('match_legs') && ids(3).includes('match_legs') && ids(4).includes('match_legs'))
   assert.ok(ids(4).includes('catch_up') && ids(4, { match_legs: 3 }).includes('match_starter'))
   assert.ok(ids(3).includes('catch_up'))                      // one game: the catch-up round is a choice
@@ -294,7 +286,7 @@ test('"Who throws first" is offered to 2–4 unranked players in one game, in le
     assert.ok(starterShown('x01', xc(n, { handicap: true })), `handicap, ${n} players`)
   }
   assert.ok(!starterShown('x01', xc(1)))
-  assert.ok(!starterShown('x01', { n: 2, values: vals('x01'), signedIn: true }), 'a ranked match has its own row')
+  assert.ok(!starterShown('x01', { n: 2, values: vals('x01', { ranked: true }), signedIn: true }), 'a ranked match has its own row')
   // 2v2 shares a score per team: the one-game seat order is not offered (the legged match keeps its row)
   assert.ok(!starterShown('x01', xc(4, {}, { teams: true })))
   assert.ok(starterShown('x01', xc(4, { match_legs: 3 }, { teams: true })))
@@ -306,13 +298,11 @@ test('"Who throws first" is offered to 2–4 unranked players in one game, in le
 })
 
 test('"Who throws first" is offered for every mode but the ones with their own turn order', () => {
-  const offered = (m: string) => [2, 3, 4].some((n) =>
-    n >= setupFor(m).players.min && n <= setupFor(m).players.max
-    && starterShown(m, { n, values: { ...vals(m), ranked: false }, signedIn: false }))
+  const offered = (m: string) => [2, 3, 4].some((n) => starterShown(m, { n, values: vals(m), signedIn: false }))
   // the server's side: games/registry.py honours_start_seat — pinned to OWN_TURN_ORDER by
   // trainer/tests/test_starter_unranked_games.py::test_the_setup_screen_and_the_board_agree_on_which_modes
   const notOffered = Object.keys(SETUPS).filter((m) => !offered(m)).sort()
-  assert.deepEqual(notOffered, [...OWN_TURN_ORDER, 'match501'].sort())
+  assert.deepEqual(notOffered, [...OWN_TURN_ORDER].sort())
   for (const m of ['x01', 'cricket', 'golf', 'around_the_clock', 'shanghai', 'bermuda']) assert.ok(offered(m), m)
   assert.ok(!starterShown('cricket', { n: 1, values: vals('cricket') }))
   assert.ok(starterShown('cricket', { n: 2, values: vals('cricket') }))
@@ -338,12 +328,6 @@ test('the chosen starter goes into the one game\'s config; Player 1 sends what i
   assert.equal((build('killer', ['ann', 'bob', 'cy'], { match_starter: 'random' }) as { cfg: Record<string, unknown> }).cfg.starter_mode, undefined)
 })
 
-test('a recent game reopens with the starter it was played with', () => {
-  const o = openAs('x01', { players: ['a', 'b'], start: 501, catch_up: false, starter_mode: 'bulloff_nearest', leg_starter: 1 })
-  assert.equal(presetValues(setupFor(o.mode), o.preset).match_starter, 'bulloff_nearest')
-  assert.equal(presetValues(setupFor('cricket'), { variant: 'score', starter_mode: 'random' }).match_starter, 'random')
-})
-
 test('legs 1 builds the race, with catch-up defaulting to off and opt-in on', () => {
   const b = (over: object) => setupFor('x01').build('x01', ['a', 'b', 'c'], ctxOf(3, over), [])
   assert.equal(initialValues(setupFor('x01'), none).catch_up, false)
@@ -366,23 +350,60 @@ test('three players are never offered Ranked', () => {
   assert.ok(!ids(2, { ranked: true }, true).includes('catch_up'))
 })
 
-test('a recent unranked legged game reopens on the x01 tile as it was played', () => {
-  assert.deepEqual(openAs('match501', { players: ['a', 'b', 'c'], legs: 3, ranked: false, starter_mode: 'bulloff_nearest' }),
-    { mode: 'x01', preset: { ranked: false, match_legs: 3, match_starter: 'bulloff_nearest' } })
-  assert.deepEqual(openAs('match501', { legs: 5, ranked: true }), { mode: 'match501', preset: { legs: 5, ranked: true } })
-  assert.deepEqual(openAs('x01', { catch_up: true, start: 301 }), { mode: 'x01', preset: { catch_up: true, start: 301, ranked: false } })
-  assert.deepEqual(presetValues(setupFor('x01'), { catch_up: true }), { catch_up: true })
+// ── Ranked: off until chosen, recommended when the game set up is the ranked game ──
+const rk = (over = {}, extra: Partial<Ctx> = {}): Ctx => ({ n: 2, values: vals('x01', over), signedIn: true, ...extra })
+const rankedRow = allOpts(setupFor('x01')).find((o) => o.id === 'ranked')!
+const PROMOTED = 'This 501 can be ranked. Switch it on and it counts for the Elo ranking.'
+
+test('Ranked is recommended when two players could play the game set up as a ranked match', () => {
+  assert.ok(rankedRow.kind === 'toggle')
+  const line = (c: Ctx) => rankedRow.kind === 'toggle' ? rankedRow.promote!(c) : null
+  assert.equal(rankedFits(rk()), true, 'Play opens on 501, double out: that is the ranked game')
+  assert.equal(line(rk()), PROMOTED)
+  // on: nothing left to recommend
+  assert.equal(rankedFits(rk({ ranked: true })), false)
+  assert.equal(line(rk({ ranked: true })), '')
+  // another game: a plain switch
+  for (const over of [{ start: 301 }, { finish: 'straight' }, { double_in: true }, { catch_up: true }, { match_legs: 3, double_in: true }]) {
+    assert.equal(rankedFits(rk(over)), false, JSON.stringify(over))
+    assert.equal(rankedRow.enabled!(rk(over)), true, 'it may still be switched on')
+  }
+  // cannot be ranked: locked, never recommended
+  for (const c of [rk({ handicap: true }), rk({}, { signedIn: false }), rk({}, { statsOff: 'Bob' }), rk({}, { offGlobal: 'Bob' })]) {
+    assert.equal(rankedFits(c), false)
+    assert.equal(rankedRow.enabled!(c), false)
+  }
+  for (const c of [rk({}, { n: 1 }), rk({}, { n: 3 }), rk({}, { n: 4, teams: true })]) assert.equal(rankedFits(c), false)
 })
 
-test('a recent two-player friendly in legs reopens as a friendly, not ranked (review I1)', () => {
-  for (const [mode, cfg] of [['match501', { players: ['a', 'b'], legs: 3, ranked: false, starter_mode: 'off' }],
-    ['x01', { players: ['a', 'b'], start: 501, catch_up: false }]] as const) {
-    const o = openAs(mode, cfg as any)
-    const v = initialValues(setupFor(o.mode), none, presetValues(setupFor(o.mode), o.preset as any))
-    const c = { n: 2, values: v, signedIn: true }                 // both players have a Player ID
-    assert.equal(setupFor(o.mode).ranked(c), false, mode)
-    assert.ok(shown(allOpts(setupFor(o.mode)), c).some((x) => x.id === 'match_legs'), mode)
-  }
+test('a match in legs is 501 double-out: the answers behind its hidden rows do not count', () => {
+  for (const legs of [2, 3, 5]) assert.equal(rankedFits(rk({ match_legs: legs, start: 301, finish: 'straight', catch_up: true })), true, String(legs))
+  // Handicap makes it one game again, and that is never ranked
+  assert.equal(rankedFits(rk({ match_legs: 3, handicap: true })), false)
+})
+
+test('switching Ranked on keeps the leg count of the friendly; one game opens on three legs', () => {
+  assert.deepEqual([1, 2, 3, 5].map((n) => rankedLegsFrom(vals('x01', { match_legs: n }))), [3, 2, 3, 5])
+  assert.equal(rankedLegsFrom({}), 3)
+  assert.deepEqual(rankedRow.kind === 'toggle' && rankedRow.turnOn!(vals('x01', { match_legs: 5 })), { legs: 5 })
+})
+
+// ── what the Trainer's one card takes over from a played game ──
+test('a recent one-player 501 reopens with its start, Double-In and the player\'s own finish', () => {
+  const cfg = { players: ['a'], start: 301, double_out: false, double_in: true, origin: 'trainer' }
+  const values = initialValues(x, none, presetValues(x, cfg)), seats = presetSeats(x, cfg)
+  assert.deepEqual(seats, { finish: ['straight'] })
+  assert.deepEqual(x.build('x01', ['a'], { n: 1, values, seats }),
+    { mode: 'x01', cfg: { players: ['a'], start: 301, double_out: false, double_in: true } })
+  assert.deepEqual(presetSeats(x, { start: 501 }), {})
+  assert.deepEqual(presetSeats(x, undefined), {})
+})
+
+test('the answers of a game for several build a plain game for one', () => {
+  // an older caller may hand over such a config without its players
+  const cfg = { start: [501, 301], double_out: [true, false], ranked: true, legs: 5, match_legs: 3, handicap: true, starter_mode: 'random' }
+  const c = { n: 1, values: initialValues(x, none, presetValues(x, cfg)), seats: presetSeats(x, cfg) }
+  assert.deepEqual(x.build('x01', ['a'], c), { mode: 'x01', cfg: { players: ['a'], start: 501 } })
 })
 
 // ── party: Killer Numbers = Random | Weak-hand throw ─────────────────────────────
@@ -403,7 +424,6 @@ test('Killer opts offer Lives + Numbers (Random | Weak-hand throw | Pick by hand
 // ── Closest to the Pin: Rounds 5 | 9 ───────────────────────────────────────────────
 test('pin_sniper opts offer Rounds 5 | 9', () => {
   const s = setupFor('pin_sniper')
-  assert.deepEqual(s.players, { min: 2, max: 4, def: 2 })
   const opts = allOpts(s)
   assert.deepEqual(opts.map((o) => o.id), ['rounds'])
   const rounds = opts.find((o) => o.id === 'rounds')!
@@ -418,7 +438,6 @@ test('pin_sniper opts offer Rounds 5 | 9', () => {
 // ── Beat the Score (Lives 3 | 5) and Scram (15–20 + Bull | 1–20) ──────────────
 test('beat_score opts offer Lives 3 | 5', () => {
   const s = setupFor('beat_score')
-  assert.deepEqual(s.players, { min: 2, max: 4, def: 2 })
   const opts = allOpts(s)
   assert.deepEqual(opts.map((o) => o.id), ['lives'])
   const lives = opts[0]
@@ -462,17 +481,15 @@ test('handicap: each of 2–4 players sends their own start and finish; solo is 
   }
   assert.deepEqual(x.build('x01', four, hc(4, { start: [701, 501, 301, 170], finish: ['double', 'straight', 'double', 'straight'] }, { catch_up: true })),
     { mode: 'x01', cfg: { players: four, start: [701, 501, 301, 170], double_out: [true, false, true, false], catch_up: true } })
-  assert.equal(x.title!(hc(3, { finish: ['double', 'straight', 'double'] })), 'handicap · mixed finish')
 })
 
 test('handicap locks Ranked with its why and is one game: no legs, no shared start or finish', () => {
   const c = hc(2, {}, { ranked: true, match_legs: 3 })
-  assert.equal(x.ranked(c), false)
   assert.equal(allOpts(x).find((o) => o.id === 'ranked')!.note!(c), 'Ranked is played without handicap.')
-  assert.deepEqual(shown(allOpts(x), c).map((o) => o.id), ['handicap', 'double_in', 'ranked', 'catch_up', 'match_starter'])
+  assert.deepEqual(shown(allOpts(x), c).map((o) => o.id), ['ranked', 'handicap', 'double_in', 'catch_up', 'match_starter'])
   assert.equal((x.build('x01', ['a', 'b'], c) as any).mode, 'x01')
   // a ranked pair is not offered Handicap at all: Ranked off first
-  assert.ok(!shown(allOpts(x), { n: 2, values: vals('x01'), signedIn: true }).some((o) => o.id === 'handicap'))
+  assert.ok(!shown(allOpts(x), { n: 2, values: vals('x01', { ranked: true }), signedIn: true }).some((o) => o.id === 'handicap'))
 })
 
 test('2v2 teams: no handicap, no per-player rows, the one Finish stays', () => {
@@ -498,32 +515,11 @@ test('the one Finish: uniform double or straight, solo on the player card', () =
   assert.equal(x.title!({ ...plain(1, 'double'), seats: { finish: ['straight'] } }), '501 · straight-out')
 })
 
-test('a recent handicap game reopens with every seat as it was played', () => {
-  const played = [
-    { players: ['a', 'b', 'c'], start: [501, 301, 701], double_out: [true, false, true], catch_up: true },
-    { players: ['a', 'b'], start: [301, 301], catch_up: false },
-    { players: ['a', 'b'], start: 501, double_out: [true, false], catch_up: false },   // a mixed finish from before Handicap
-  ]
-  for (const cfg of played) {
-    const o = openAs('x01', cfg)
-    const s = setupFor(o.mode)
-    const c: Ctx = { n: cfg.players.length, values: initialValues(s, () => null, presetValues(s, o.preset)),
-      signedIn: true, seats: presetSeats(s, o.preset) }
-    const again = s.build(o.mode, cfg.players, c) as any
-    const want: any = { ...cfg, start: Array.isArray(cfg.start) ? cfg.start : cfg.players.map(() => cfg.start) }
-    assert.deepEqual(again, { mode: 'x01', cfg: want }, JSON.stringify(cfg))
-  }
-  // one out for everyone reopens as the shared Finish, not as a handicap
-  const solo = openAs('x01', { players: ['a'], start: 301, double_out: false })
-  assert.deepEqual(presetValues(x, solo.preset), { start: 301, finish: 'straight', ranked: false })
-  assert.deepEqual(presetSeats(x, solo.preset), { finish: ['straight'] })
-})
-
 test('per-player options are well-formed, and a unique one never repeats', () => {
   for (const [mode, s] of Object.entries(SETUPS)) {
     for (const o of s.seat) {
       assert.ok(o.label && o.choices.length >= 2, `${mode}.${o.id}`)
-      const c: Ctx = { n: s.players.max, values: initialValues(s, () => null) }
+      const c: Ctx = { n: 4, values: initialValues(s, () => null) }
       assert.ok(o.choices.some((ch) => String(ch.v) === String(o.def(c))), `${mode}.${o.id}: default is not a choice`)
     }
   }

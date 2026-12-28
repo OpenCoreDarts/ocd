@@ -40,9 +40,9 @@ import { isOnlineBound } from '../lib/online/online'
 import { themeColor } from '../lib/theme'
 import { accentIn, inkFor } from '../lib/colors'
 import { getLaunchedFromView } from '../app/views'
-import { rematchFromPlay, returnToPlayHome } from './play'
-import { shownGame } from '../lib/rematch'
-import { canRepeatLastGame, canStartFromHere, confirmAbandonIfPlaying, repeatLastGame, showStartPicker } from './start'
+import { type Repeat, isOnlineRun } from '../lib/rematch'
+import { returnToPlayHome } from './play'
+import { canStartFromHere, confirmAbandonIfPlaying, gameOwner, repeatOf, showStartPicker, startAgain } from './start'
 import { setIconLabel } from '../lib/icons'
 import { openPlayerIdFor } from './users'
 import { askOpen } from './sharing'
@@ -161,7 +161,7 @@ function pickDefaultPlayer(body, s){
   // card and "your usual". The board's player is its seat name; hosted, the signed-in
   // ocdarts.com name says the same.
   const v=st.LAST_VIEW;
-  const online=/^online-/.test(String((v && v.run_id) || (s && s.run_id) || ''));
+  const online=isOnlineRun((v && v.run_id) || (s && s.run_id));
   if(online){
     const me=String((isHostedSession() && hostedPlayer()) || (v && v.player) || '').trim().toLowerCase();
     if(me && keys.indexOf(me)>=0) return me;
@@ -410,6 +410,7 @@ function renderLegFilter(coords){
   const mk=(label, leg)=>{
     const b=document.createElement('button');
     const on=(RECAP_LEG===leg);
+    b.setAttribute('aria-pressed', String(on));
     b.className='px-2.5 py-1 rounded-theme text-xs font-semibold '+(on?'bg-accent text-accent-contrast':'bg-surface-2 text-ink-muted');
     b.textContent=label;
     b.onclick=()=>{ RECAP_LEG=leg; renderLegFilter(coords); };
@@ -431,6 +432,7 @@ function renderRecap(){
       const b=document.createElement('button');
       const blk=body.by_player[p.name]||{};
       const on=p.name===RECAP_PLAYER;
+      b.setAttribute('aria-pressed', String(on));
       b.className='px-3 py-1.5 rounded-theme text-sm font-semibold '+(on?'bg-accent text-accent-contrast':'bg-surface-2 text-ink-muted');
       const label=(p.display||p.name)+(blk.hero&&blk.hero.value!=null?(' · '+blk.hero.value):'');
       b.textContent=label;
@@ -467,22 +469,25 @@ function paintNotSavedOnHero(body: any): void {
   first.appendChild(pill);
 }
 
-/** Play-launched summary: rematch actions. Its Save ID line is paintIdNudges' (one card at most).*/
+/** The game on this result is Play's. Where no game may start from this page (an online match, the
+ *  hosted page) nobody owns it: the view it was started from decides, as it always did.*/
+function resultIsPlays(): boolean {
+  return (gameOwner(st.LAST_VIEW) || getLaunchedFromView())==='play';
+}
+/** The stored game that is the one on this result.*/
+const resultAgain=(): Repeat | null => repeatOf(st.LAST_VIEW);
+
+/** The result's keys for the next game. The Save ID line is paintIdNudges' (one card at most).*/
 function paintPlayLoop(): void {
-  const fromPlay=getLaunchedFromView()==='play';
-  // Pick another game is the way back to where the game was started: Play's home after a Play
-  // game, the start screen after any other, wherever a game may start from here. Swap order is
-  // Play's own.
-  const mayPick=fromPlay || canStartFromHere();
+  // Pick another game is the way back to the game's start screen, wherever a game may start here.
   const actions=$('summary-play-actions');
-  if(actions) actions.classList.toggle('hidden', !mayPick);
+  if(actions) actions.classList.toggle('hidden', !(resultIsPlays() || canStartFromHere()));
+  // ▶ Play again, the results screen's one filled key, and Swap order start the game on this result
+  // or are not offered. A single player has no order to swap.
+  const again=resultAgain();
+  $('summary-play-again').classList.toggle('hidden', !again);
   const swapKey=$('summary-play-swap');
-  if(swapKey) swapKey.classList.toggle('hidden', !fromPlay);
-  // ▶ Play again, the results screen's one filled key: after a Play game its
-  // rematch; after a Trainer game the last game again, where a game may start from here.
-  const fromTrainer=getLaunchedFromView()==='trainer';
-  const shown=shownGame(st.LAST_VIEW);
-  $('summary-play-again').classList.toggle('hidden', !(fromPlay || (fromTrainer && canRepeatLastGame(shown))));
+  if(swapKey) swapKey.classList.toggle('hidden', !(again && again.game.players.length>1));
 }
 
 /** Players of this board who never answered one of the two questions, named by the board. An online
@@ -528,7 +533,7 @@ async function paintIdNudges(body: any): Promise<void> {
     strong: (body.by_player[p.name] || {}).strong,
     statsOff: seatNotSaved(i, body.tracked, statsOff),
   }));
-  const fromPlay=getLaunchedFromView()==='play';
+  const fromPlay=resultIsPlays();
   if(!fromPlay && !seats.some(s => s.strong && !s.statsOff)) return;   // nothing to ask: no request
   // Ask the board who has a Player ID, a pass, or said "Not now" (the recap carries no claim flag).
   const status: Record<string, IdStatus | null> = {};
@@ -931,30 +936,26 @@ export function init(): void {
   const s1=$('summary-share'); if(s1) s1.onclick=onShare;
   const s2=$('share'); if(s2) s2.onclick=onShare;
 
-  // Play post-game loop.
+  // The next game from this result. Read before the ask: ending the game forgets it.
+  const startFromResult=(rotate: boolean)=>{
+    const again=resultAgain();
+    if(!again) return;
+    confirmAbandonIfPlaying(async()=>{
+      hideScreen('summary-pane');
+      await startAgain(again, rotate);
+    });
+  };
   const again=$('summary-play-again');
-  if(again) again.onclick=()=>{
-    const fromPlay=getLaunchedFromView()==='play';
-    confirmAbandonIfPlaying(async()=>{
-      hideScreen('summary-pane');
-      if(fromPlay) await rematchFromPlay(false);
-      else await repeatLastGame();
-    });
-  };
+  if(again) again.onclick=()=>startFromResult(false);
   const swap=$('summary-play-swap');
-  if(swap) swap.onclick=()=>{
-    confirmAbandonIfPlaying(async()=>{
-      hideScreen('summary-pane');
-      await rematchFromPlay(true);
-    });
-  };
+  if(swap) swap.onclick=()=>startFromResult(true);
   const pick=$('summary-play-pick');
   if(pick) pick.onclick=()=>{
-    const fromPlay=getLaunchedFromView()==='play';
+    const left=st.LAST_VIEW, toPlay=resultIsPlays();
     confirmAbandonIfPlaying(()=>{
-      if(fromPlay){ returnToPlayHome(); return; }
+      if(toPlay){ returnToPlayHome(); return; }
       hideScreen('summary-pane');
-      showStartPicker('');
+      showStartPicker('', left);
     });
   };
 }

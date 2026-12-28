@@ -37,7 +37,6 @@ class _RecordingSub(NullCentral):
     def post_identity_claim(self, *a, **k): pass
     def pending(self): return 0
     def get_leaderboard(self, *a, **k): return None
-    def get_insights(self, *a, **k): return None
     def get_profile(self, *a, **k): return None
 
 

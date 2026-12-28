@@ -7,7 +7,8 @@
  * a second setViewNav would clobber the other).
  *
  * `showHome()` is the only path that reveals a home after a game ends/abandons;
- * it follows `launchedFromView` (set at game launch / when the bar switches).
+ * it goes to the game's owner, else to `launchedFromView` (set at game launch / when the bar
+ * switches).
  *
  * pane_nav is injected via initViews(..) so unit tests never import pane_nav's
  * extensionless graph (node --test).
@@ -219,12 +220,11 @@ function applySetView(view: OcdView): void {
 }
 
 /**
- * Reveal the home for `launchedFromView` after a game ends / is abandoned.
- * Call sites must not paint `#start` directly.
+ * Reveal the home after a game ends / is abandoned: `owner`, the view the game belongs to
+ * (lib/rematch), else the one it was launched from. Call sites must not paint `#start` directly.
 */
-export function showHome(msg?: string): void {
-  const target = launchedFromView
-  setView(target)
+export function showHome(msg?: string, owner?: OcdView | null): void {
+  setView(owner || launchedFromView)
   // The home's status line is the bottom bar's, on every view: say this return's word, or
   // nothing — never a line left over from before the game.
   const m = $('msg-start')

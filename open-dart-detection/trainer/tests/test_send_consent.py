@@ -62,10 +62,6 @@ class Central:
     def get_identity_challenge(self):
         return "c" * 32
 
-    def get_insights(self, player, *a, **k):
-        self.posts.append(("get_insights", {"player": player, **k}))
-        return {"darts": 1}
-
     def get_profile(self, player, *a, **k):
         self.posts.append(("get_profile", {"player": player, **k}))
         return {"xp": 1}
@@ -301,7 +297,6 @@ def test_a_report_goes_without_the_name(board):
 def test_the_server_is_not_asked_about_a_player_whose_games_stay_here(board):
     board.add("Annika", "Bob")
     board.says("Bob", True)
-    assert board.http.get("/insights", params={"player": "Annika"}).json() == {}
     assert board.http.get("/profile", params={"player": "Annika"}).json() == {"offline": True}
     assert not board.central.posts
     assert board.http.get("/profile", params={"player": "Bob"}).json()["xp"] == 1
@@ -478,6 +473,13 @@ def test_the_question_says_where_the_games_go_and_that_photos_go_with_them(board
     want = {"host": "central.example", "photos": True}
     assert board.http.get("/roster").json()["sending"] == want
     assert board.post("/roster", player="Annika")["sending"] == want
+
+
+def test_the_question_knows_that_dart_photos_are_switched_off(board):
+    board.post("/settings/photos", send_dart_photos=False)
+    assert board.http.get("/roster").json()["sending"] == {"host": "central.example", "photos": False}
+    board.post("/settings/photos", send_dart_photos=True)
+    assert board.http.get("/roster").json()["sending"] == {"host": "central.example", "photos": True}
 
 
 def test_a_board_without_a_server_has_nothing_to_say_about_sending(tmp_path):

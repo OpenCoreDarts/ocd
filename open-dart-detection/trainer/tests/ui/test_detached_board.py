@@ -29,7 +29,7 @@ from trainer import identity
 from trainer.games.registry import pickable_modes
 from trainer.server import create_app
 from trainer.tests.conftest import StubMonitor, _blank_frames, _serve
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import fill_name, game_is_on, play_choose, play_options, play_set_ranked
 from trainer.tests.ui.test_modes import PARTY_MODES, TILE_LABEL
 
 SENTENCE = "This board has no stats server."
@@ -250,6 +250,8 @@ def _home(page):
     progress (import refuses then). New game releases that, with the abandon question
     only while a game is still being played."""
     _close_panes(page)
+    game_is_on(page)
+    leaving = True
     if page.locator("#abandon-yes").is_visible():
         page.locator("#abandon-yes").evaluate("el => el.click()")
     elif _status(page).get("mode"):
@@ -259,6 +261,11 @@ def _home(page):
             page.locator("#abandon-yes").evaluate("el => el.click()")
         except Exception:
             pass
+    else:
+        leaving = False
+    if leaving:      # the game's own start screen comes up once the board answered: Play's or the Trainer's
+        page.wait_for_function("() => ['start', 'play-root', 'tournaments-root'].some(id => {"
+                               " const e = document.getElementById(id); return e && e.checkVisibility() })")
     page.locator("#view-trainer").evaluate("el => el.click()")
     page.locator("#start").wait_for(state="visible")
 
@@ -289,33 +296,18 @@ def _start_gone(page):
 def _home_mode(page, mode):
     page.locator("#modes button").filter(has_text=TILE_LABEL[mode]).first.click()
     page.wait_for_selector("#setup-pane", state="visible")
-    if mode == "cricket":
-        fill_slot(page, 0, PLAYERS[0])
-        fill_slot(page, 1, PLAYERS[1])
-    else:
-        one = page.locator(".setup-n[data-n='1']")
-        if one.count() and one.is_visible():
-            one.click()
-        slot0 = page.locator("#slot-0")
-        if slot0.count() and not (slot0.input_value() or "").strip():
-            fill_slot(page, 0, PLAYERS[0])
+    if not (page.locator("#slot-0").input_value() or "").strip():
+        fill_name(page, PLAYERS[0])
     page.click("#setup-start")
     _start_gone(page)
 
 
 def _match501(page):
-    page.locator("#modes button").filter(has_text=TILE_LABEL["x01"]).first.click()
-    page.wait_for_selector("#setup-pane", state="visible")
-    page.locator(".setup-n[data-n='2']").click()
-    fill_slot(page, 0, PLAYERS[0])
-    fill_slot(page, 1, PLAYERS[1])
-    ranked = page.locator("#setup-ranked")
-    expect(ranked).to_be_enabled()
-    if not ranked.is_checked():
-        ranked.check()
+    play_options(page, "x01", PLAYERS[:2])
+    play_set_ranked(page, True)
     # Ranked defaults to bulloff_nearest; pick Random so _match501 tests leg 1 (_bulloff tests bull-off).
-    page.locator("[data-opt='starter'] button[data-v='random']").click()
-    page.click("#setup-start")
+    play_choose(page, "starter", "Random")
+    page.click("#play-opts-start")
     _start_gone(page)
 
 
@@ -341,24 +333,11 @@ def _party(page, mode, claim=False):
 
 
 def _bulloff(page):
-    """One unranked 501, the way the who-throws-first screen opens a bull-off.
-
-    Ranked stays locked until both Player IDs are known. Clicking the bull-off
-    before that lands on the friendly row, and the switch then coming on starts
-    a ranked match on Random instead."""
-    page.locator("#modes button").filter(has_text=TILE_LABEL["x01"]).first.click()
-    page.wait_for_selector("#setup-pane", state="visible")
-    page.locator(".setup-n[data-n='2']").click()
-    fill_slot(page, 0, PLAYERS[0])
-    fill_slot(page, 1, PLAYERS[1])
-    ranked = page.locator("#setup-ranked")
-    expect(ranked).to_be_enabled()
-    if ranked.is_checked():
-        ranked.uncheck()
-    row = page.locator("[data-opt='match_starter']")
-    expect(row).to_be_visible()
-    row.locator("button[data-v='bulloff_nearest']").click()
-    page.click("#setup-start")
+    """One unranked 501, the way the who-throws-first screen opens a bull-off."""
+    play_options(page, "x01", PLAYERS[:2])
+    play_set_ranked(page, False)
+    play_choose(page, "match_starter", "Bull-off · nearest dart")
+    page.click("#play-opts-start")
     _start_gone(page)
 
 

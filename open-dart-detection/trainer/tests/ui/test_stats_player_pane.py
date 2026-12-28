@@ -310,3 +310,33 @@ def test_a_name_without_a_finished_game_opens_the_whole_board(ui):
     ui.evaluate("document.getElementById('name').value = 'dana'")
     ui.click("#show-stats")
     expect(ui.locator("#stats-title")).to_have_text("Board stats")
+
+
+def test_the_player_stats_strip_shows_the_match_average(ui):
+    _seed_count_up_game(ui)
+
+    def handle(route):
+        route.fulfill(json={
+            "xp": 10, "level": 2, "streak": 1,
+            "match_average": {"avg_x100": 5235, "legs": 30, "min_legs": 10, "ranked": True},
+        })
+
+    ui.route("**/profile?**", handle)
+    ui.click("#show-stats")
+    ui.select_option("#stats-player-sel", "ann")
+    expect(ui.locator("#stats-body")).to_contain_text("501 match average 52.4 · last 30 legs")
+    expect(ui.locator("#stats-body")).to_contain_text("Level 2")
+
+
+def test_the_player_stats_strip_has_no_match_average_line_without_one(ui):
+    _seed_count_up_game(ui)
+
+    def handle(route):
+        route.fulfill(json={"xp": 10, "level": 2, "streak": 1})
+
+    ui.route("**/profile?**", handle)
+    ui.click("#show-stats")
+    ui.select_option("#stats-player-sel", "ann")
+    expect(ui.locator("#stats-body")).to_contain_text("Level 2")
+    expect(ui.locator("#stats-body")).not_to_contain_text("501 match average")
+    expect(ui.locator("#stats-body")).not_to_contain_text("match average")

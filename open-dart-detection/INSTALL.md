@@ -63,6 +63,9 @@ sudo apt install ocd-sfx      # tablet sounds
 sudo apt install ocd-wled     # an LED ring, driven by the board's events
 ```
 
+To install and update from your own copy of the packages, or from a USB stick:
+[`docs/WITHOUT_OCDARTS.md`](docs/WITHOUT_OCDARTS.md).
+
 ## Developers — run from source
 
 Requirements: **Python 3.11+** and the Python deps in `requirements.txt` (that file installs OpenCV as `opencv-contrib-python-headless`). The tablet UI needs **Node.js `>=22.12.0`** (CI uses 22).
@@ -178,6 +181,7 @@ The `ocdarts.com/ocd/install.sh` installer asks whether you want to connect. You
 ```bash
 # /etc/ocd-core/config.env
 DT_CENTRAL_URL=https://ocdarts.com/dataset   # comment out or leave empty: no throws or pictures are uploaded
+#DT_SEND_PHOTOS=1   # 0/false/no/off stops dart photos; unset keeps the board's own choice, on by default
 ```
 
 When enabled, the board enrolls itself on first start and keeps its own board token in its data folder. It
@@ -203,6 +207,20 @@ For the board itself it sends:
 
 `DT_TELEMETRY=0` turns the heartbeat and the decision-log upload off. The calibration and the games of players
 who said yes still go out.
+
+### Dart pictures
+
+The switch **Help improve detection (send dart photos)** in Settings is on by default. With it off:
+
+- no dart pictures leave the board, and no throw records, which carry them. Scores and signed results still go
+- games count for the player's stats and for the Board and Group lists
+- on Global they count without pictures once the board is approved. Until then Global needs the pictures
+
+A picture leaves only when the switch was on for the whole visit, up to the pull. Pictures already on their
+way when you switch it off are still sent.
+
+The switch appears as soon as the stats server can list a score without pictures. `DT_SEND_PHOTOS=0` or
+`DT_SEND_PHOTOS=1` in the settings file fixes it.
 
 ### What the Feedback button sends
 

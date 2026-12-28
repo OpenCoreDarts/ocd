@@ -46,9 +46,6 @@ class FakeSub(NullCentral):
     def get_leaderboard(self, mode, limit=20, tag=None, scope=None, since=None):
         return [{"player": "ace", "metric": 180}]
 
-    def get_insights(self, player, mode=None):
-        return {}
-
     def get_profile(self, player):
         return {}
 
@@ -327,9 +324,8 @@ def test_match501_full_match_posts_elo(tmp_path):
     assert sub.elos[-1]["legs"] == expected_legs
 
 
-def test_insights_profile_elo_endpoints(tmp_path):
+def test_profile_and_elo_endpoints(tmp_path):
     cl, _ = _client(tmp_path)
-    assert cl.get("/insights", params={"player": "z"}).status_code == 200
     assert cl.get("/profile", params={"player": "z"}).status_code == 200
     assert cl.get("/elo").status_code == 200
 

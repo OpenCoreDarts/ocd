@@ -9,7 +9,7 @@ export const MODE_DESC: Record<string, string> = {
   around_the_clock: "1→20 · advance on hit · any or doubles",
   bobs_27: "doubles trainer",
   shanghai: "S+D+T of a number",
-  x01: "170/301/501/701 · solo, 2–4 players, or 2v2 teams",
+  x01: "170/301/501/701 · double out or straight out",
   hs3: "best 3-dart visit",
   treble20: "T20 accuracy test · 30 darts",
   treble20_until: "T20 until you've hit it N times · fewest darts",

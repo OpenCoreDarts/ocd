@@ -8,7 +8,7 @@ import { $ } from '../lib/dom.ts'
 import { boardJson, req, rosterPlayers } from '../lib/api.ts'
 import { boardFetch } from '../lib/transport.ts'
 import type { RosterEntry } from '../lib/types.ts'
-import { closedName, staysOffGlobal, type IdStatus } from '../lib/player_status.ts'
+import { closedName, signedIn, staysOffGlobal, type IdStatus } from '../lib/player_status.ts'
 import { hideScreen, showScreen, hidePane } from '../app/panes.ts'
 import { viewNavChanged } from '../app/pane_nav.ts'
 import {
@@ -21,7 +21,8 @@ import {
 } from '../lib/roster_ui.ts'
 import {
   PLAY_LINEUP_KEY, PLAY_LAST_KEY, PLAY_START_OPTS, withPlayOrigin,
-  PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, PLAY_DEFAULTS, playOptsKey, playSeatsKey,
+  PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, playOptsKey, playSeatsKey,
+  playOptsRemembered, playOptsStored,
   parseLineup, serializeLineup, toggleLineup, rotateLineup, shuffleLineup,
   shelfTileUnavailable, shelfWhyText, type ShelfTile,
 } from '../lib/play_lineup.ts'
@@ -33,6 +34,7 @@ import {
   setupFor, allOpts, initialValues, shown, coerce, settle, shownChoices, seatOpts, seatAnswers, seatChoices,
   recallSeats, rememberSeats,
 } from '../lib/setup_schema.ts'
+import { loadStarterMode } from './settings.ts'
 import type { ModeSetup, Opt, SeatMemory, SeatValues, Values, Ctx } from '../lib/setup_schema.ts'
 import { validPlayer, openPlayerIdFor } from './users.ts'
 import { calloutsOffered, openCallouts } from './callouts.ts'
@@ -44,8 +46,7 @@ import { askAfterAdding } from './sharing.ts'
 import { showHelp } from './help.ts'
 import { MODE_DESC } from '../lib/labels.ts'
 import { modeTip, RULES_FOOT } from '../lib/mode_tips.ts'
-import type { LastGame } from '../lib/rematch.ts'
-import { nextRematch } from '../lib/rematch.ts'
+import { nextRematch, type LastGame } from '../lib/rematch.ts'
 
 let lineup: string[] = []
 let roster: RosterEntry[] = []
@@ -213,12 +214,6 @@ function savePlayLast(mode: string, players: string[], cfg: Record<string, unkno
 function statsOnMap(): Record<string, boolean> {
   const m: Record<string, boolean> = {}
   for (const p of roster) m[(p.name || '').toLowerCase()] = !p.no_stats
-  return m
-}
-
-function claimedMap(): Record<string, boolean> {
-  const m: Record<string, boolean> = {}
-  for (const [k, s] of Object.entries(statuses)) m[k] = !!(s && s.claimed)
   return m
 }
 
@@ -468,9 +463,11 @@ function readStoredSeats(mode: string): SeatValues {
 function openOpts(mode: string): void {
   optsMode = mode
   optsSetup = setupFor(mode)
-  // Play-isolated defaults (casual-friendly), then what Play last chose for this mode.
-  const given: Values = { ...(PLAY_DEFAULTS[mode] || {}), ...(readStored<Values>(playOptsKey(mode)) || {}) }
-  optsValues = initialValues(optsSetup, () => null, given)
+  // What Play last chose for this mode. Who throws first in a ranked match opens on the Settings
+  // answer, as everywhere else.
+  optsValues = initialValues(optsSetup, () => null, {
+    ...playOptsRemembered(mode, readStored<Values>(playOptsKey(mode))), starter: loadStarterMode(),
+  })
   optsSeats = readStoredSeats(mode)
   optsOpen = true
   paintOpts()
@@ -490,16 +487,17 @@ function closeOpts(): void {
 }
 
 function optsCtx(): Ctx {
-  const claimed = claimedMap()
+  // the one rule for who is signed in: a live guest or household pass counts like the board's own ID
+  const hasId = (p: string) => signedIn(statuses[p.toLowerCase()])
   const statsOn = statsOnMap()
-  const signed = lineup.length > 0 && lineup.every(p => claimed[p.toLowerCase()])
+  const signed = lineup.length > 0 && lineup.every(hasId)
   return {
     n: lineup.length,
     values: optsValues,
     signedIn: signed,
     teams: usingTeamsForOpts(),
     statsOff: lineup.find(p => statsOn[p.toLowerCase()] === false),
-    missingId: lineup.find(p => !claimed[p.toLowerCase()]),
+    missingId: lineup.find(p => !hasId(p)),
     offGlobal: lineup.find(p => staysOffGlobal(statuses[p.toLowerCase()])),
     seats: optsSeats,
   }
@@ -532,6 +530,7 @@ function paintOpts(): void {
   const paintOpt = (o: Opt) => {
     const wrap = document.createElement('div')
     wrap.className = 'flex flex-col gap-1'
+    wrap.dataset.opt = o.id
     const lab = document.createElement('div')
     lab.className = 'text-sm text-ink-muted'
     lab.textContent = o.label + (o.unit ? ' (' + o.unit + ')' : '')
@@ -556,14 +555,24 @@ function paintOpts(): void {
       const b = document.createElement('button')
       b.type = 'button'
       const on = enabled && optsValues[o.id] === true
+      // Recommended: the sheet's one accent OUTLINE. A filled key means On here.
+      const why = enabled && !on && o.promote ? o.promote(c) : ''
       b.className = 'min-h-[44px] px-3 rounded-theme text-sm font-bold self-start '
-        + (on ? 'bg-accent text-accent-contrast' : 'bg-surface-2')
+        + (on ? 'bg-accent text-accent-contrast' : 'bg-surface-2' + (why ? ' border-2 border-accent' : ''))
       b.textContent = on ? 'On' : 'Off'
       b.setAttribute('aria-pressed', on ? 'true' : 'false')
       b.disabled = !enabled
       b.onclick = () => {
+        if (!on && o.turnOn) Object.assign(optsValues, o.turnOn(optsValues))
         optsValues[o.id] = !on
         paintOpts()
+      }
+      if (why) {
+        const n = document.createElement('div')
+        n.className = 'text-xs text-ink-muted'
+        n.dataset.promote = o.id
+        n.textContent = why
+        wrap.appendChild(n)
       }
       wrap.appendChild(b)
     } else if (o.kind === 'step') {
@@ -715,7 +724,7 @@ function calloutsRow(): HTMLElement {
 
 function buildOptsConfig(): { mode: string; cfg: Record<string, unknown> } | { error: string } {
   const c = optsCtx()
-  localStorage.setItem(playOptsKey(optsMode), JSON.stringify(c.values))
+  localStorage.setItem(playOptsKey(optsMode), JSON.stringify(playOptsStored(optsMode, c.values)))
   const players = (usingTeamsForOpts() && teams)
     ? throwOrderFromTeams(teams)
     : [...lineup]
@@ -767,14 +776,12 @@ async function launchPlay(
   }
 }
 
-/** Rematch from summary (same / swapped order).*/
-export async function rematchFromPlay(swap: boolean): Promise<void> {
-  const last = loadPlayLast()
-  if (!last) {
-    setView('play')
-    return
-  }
-  const next = swap ? nextRematch(last) : last
+/** Start this game again through Play, in the same or the next throwing order.*/
+export async function rematchFromPlay(swap: boolean, game: LastGame): Promise<void> {
+  const next = swap ? nextRematch(game) : game
+  // It starts as it was stored, 2v2 or not, and the home it goes back to shows the same.
+  teams = (next.cfg?.teams as Teams | undefined) || null
+  teamsMode = !!teams
   if (Array.isArray(next.players) && next.players.length) {
     lineup = next.players.slice()
     saveLineup()
@@ -807,6 +814,8 @@ export async function refreshPlay(): Promise<void> {
   await fetchStatuses(roster)
   paintLineup()
   paintShelf()
+  // A game tapped before the board answered: who has a Player ID decides its Ranked row.
+  paintOptsIfOpen()
 }
 
 function playDepth(): number {

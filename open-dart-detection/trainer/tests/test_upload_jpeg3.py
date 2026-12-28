@@ -124,7 +124,7 @@ def test_a_central_without_the_route_gets_pictures_and_is_asked_again_later(stor
     client.submit_throw(dict(META), str(stored["throw"]))
     assert calls["caps"] == 1                                    # not asked on every throw
     caps[0] = {"frames": ["picture", "jpeg3"]}                   # central was updated
-    client._caps_at = 0.0                                        # ...and the re-ask time has come
+    client.refresh_caps()                                        # the outbox re-read
     client.submit_throw(dict(META), str(stored["throw"]))
     assert "cam0.burst.0" in calls["posts"][2][1]
 

@@ -45,6 +45,18 @@ CREATE INDEX IF NOT EXISTS ix_signed_events_kind ON signed_events (kind, created
 CREATE INDEX IF NOT EXISTS ix_signed_events_pass ON signed_events (pass_id);
 """
 
+# Who a signed result may show, keyed by the base run. ``last_throw`` is the newest dart it
+# covers: only a game that was reopened and played on past it can be restricted further.
+_RESULT_SCOPES = """
+CREATE TABLE IF NOT EXISTS result_scopes (
+  gid          TEXT PRIMARY KEY,
+  scope        TEXT NOT NULL,
+  scope_tries  INTEGER NOT NULL DEFAULT 0,
+  last_throw   INTEGER NOT NULL DEFAULT 0,
+  unsent       INTEGER NOT NULL DEFAULT 0  -- 1: the result went to a central that did not take the scope yet
+);
+"""
+
 _LEDGER_KINDS = frozenset({1701, 1706, 1703, 1716})
 
 _SCHEMA = """
@@ -241,6 +253,7 @@ class StatsStore:
             with conn:
                 conn.execute("ALTER TABLE games ADD COLUMN source_event_id TEXT")
         conn.executescript(_SIGNED_EVENTS)
+        conn.executescript(_RESULT_SCOPES)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(throws)")}
         if "bounce" not in cols:
             with conn:
@@ -993,6 +1006,94 @@ class StatsStore:
         if row is None:
             return None
         return _loads_event(row[0])
+
+    def put_result_scope(self, gid: str, scope: object, last_throw: int = 0) -> bool:
+        """Store the scope of this base run. True when this call wrote the row.
+
+        A row already there is left as it was.
+        """
+        from trainer.result_scope import dumps_scope, scope_body
+        body = scope_body(scope)
+        if type(gid) is not str or gid == "" or body is None:
+            return False
+        with self._lock, self._db:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO result_scopes (gid, scope, last_throw) VALUES (?,?,?)",
+                (gid, dumps_scope(body), last_throw))
+            return cur.rowcount == 1
+
+    def replace_result_scope(self, gid: str, scope: object, last_throw: int) -> None:
+        """Store the scope of a run that was played on past ``scope_last_throw``."""
+        from trainer.result_scope import dumps_scope, scope_body
+        body = scope_body(scope)
+        if body is None:
+            return
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE result_scopes SET scope=?, last_throw=?, scope_tries=0 WHERE gid=?",
+                (dumps_scope(body), last_throw, gid))
+
+    def scope_last_throw(self, gid: str) -> int:
+        """The newest dart the stored scope covers."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT last_throw FROM result_scopes WHERE gid=?", (gid,)).fetchone()
+        return int(row[0]) if row is not None else 0
+
+    def result_scope(self, gid: str) -> dict[str, object] | None:
+        """The stored scope of this base run, or None."""
+        from trainer.result_scope import loads_scope
+        if type(gid) is not str or gid == "":
+            return None
+        with self._lock:
+            row = self._db.execute(
+                "SELECT scope FROM result_scopes WHERE gid=?", (gid,)).fetchone()
+        if row is None:
+            return None
+        return loads_scope(row[0])
+
+    def mark_scope_unsent(self, gid: str, unsent: bool) -> None:
+        with self._lock, self._db:
+            self._db.execute("UPDATE result_scopes SET unsent=? WHERE gid=?", (int(unsent), gid))
+
+    def unsent_scopes(self, limit: int = 50) -> list[str]:
+        """Runs whose result was sent without its stored scope."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT gid FROM result_scopes WHERE unsent=1 ORDER BY rowid LIMIT ?",
+                (limit,)).fetchall()
+        return [row[0] for row in rows]
+
+    def bump_scope_tries(self, gid: str) -> int:
+        """Count one failed scope store for this run. Returns the new count, or 0."""
+        if type(gid) is not str or gid == "":
+            return 0
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE result_scopes SET scope_tries = scope_tries + 1 WHERE gid=?",
+                (gid,))
+            row = self._db.execute(
+                "SELECT scope_tries FROM result_scopes WHERE gid=?", (gid,)).fetchone()
+        if row is None or type(row[0]) is not int:
+            return 0
+        return int(row[0])
+
+    def scope_tries(self, gid: str) -> int:
+        if type(gid) is not str or gid == "":
+            return 0
+        with self._lock:
+            row = self._db.execute(
+                "SELECT scope_tries FROM result_scopes WHERE gid=?", (gid,)).fetchone()
+        if row is None or type(row[0]) is not int:
+            return 0
+        return int(row[0])
+
+    def delete_result_scope(self, gid: str) -> None:
+        """Drop the stored scope of a run that is being removed."""
+        if type(gid) is not str or gid == "":
+            return
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM result_scopes WHERE gid=?", (gid,))
 
     def set_source_event_id(self, gid: str, event_id: str) -> None:
         """Point every game row of this base run at the root 1701 id.

@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from trainer import capture, params
+from trainer.central_client import NullCentral
 from trainer.server import create_app
 from trainer.session import SessionState
 from trainer.throw_source import ManualThrowSource
@@ -223,3 +224,61 @@ def test_a_tapped_dart_is_no_dart_the_detection_missed(tmp_path):
     assert origins == ["unknown"] * 3
     meter = detection.summarize([detection.throw_bucket(o, False, False, False) for o in origins], [])
     assert meter["detection_acceptance"] is None
+
+
+# ---- what a board without cameras sends ------------------------------------------------------
+
+class _Central(NullCentral):
+    configured = True
+
+    def __init__(self):
+        self.darts: list[str] = []
+
+    def submit_throw(self, meta, throw_dir):
+        self.darts.append(meta["capture_id"])
+
+
+def _visit(c, *points):
+    for point in points:
+        assert c.post("/throw", json={"confirmed_mm": point}).status_code == 200
+    assert c.post("/visit/new", json={}).status_code == 200
+
+
+def _errors(c):
+    lines = Path(c.app.state.ctx.elog_path).read_text().splitlines()
+    return [e for e in map(json.loads, lines) if e["type"] == "error"]
+
+
+def test_a_dart_without_a_picture_is_not_sent(tmp_path):
+    """The dataset takes no throw without a picture: each one would be refused and kept for nothing."""
+    central = _Central()
+    c = _app(tmp_path, submitter=central)
+    c.post("/game/new", json={"mode": "x01", "player": "Ann"})
+    _visit(c, T20, T20, T20)
+    assert central.darts == []
+    run = c.app.state.ctx.stats.games()[0]["run_id"]
+    assert [t["score"] for t in c.app.state.ctx.stats.throws(run)] == ["T20", "T20", "T20"]
+    assert _errors(c) == [], "no camera is no fault here"
+
+
+def test_nor_is_its_correction_after_the_game(tmp_path):
+    central = _Central()
+    c = _app(tmp_path, submitter=central)
+    c.post("/game/new", json={"mode": "x01", "player": "Ann", "config": {"start": 170}})
+    for point in (T20, T20, {"x": 0.0, "y": 0.0}):
+        done = c.post("/throw", json={"confirmed_mm": point}).json()
+    assert done["is_over"]
+    assert c.post("/correct", json={"contact_mm": {"x": 0.0, "y": 10.0}}).status_code == 200
+    run = c.app.state.ctx.stats.games()[0]["run_id"]
+    assert [t["score"] for t in c.app.state.ctx.stats.throws(run) if not t["voided"]] == ["T20", "T20", "25"]
+    assert central.darts == []
+
+
+def test_one_dart_without_a_picture_does_not_hold_back_the_others(tmp_path):
+    shots = iter([True, True, False] + [True] * 20)
+    black = np.zeros((720, 1280, 3), np.uint8)
+    central = _Central()
+    c = _app(tmp_path, submitter=central, capture_fn=lambda: {n: black for n in range(3)} if next(shots) else {})
+    c.post("/game/new", json={"mode": "x01", "player": "Ann"})
+    _visit(c, T20, T20, T20)
+    assert [d.rsplit("-", 1)[1] for d in central.darts] == ["ref", "t01", "t03"]

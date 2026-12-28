@@ -97,10 +97,11 @@ def host_of(base: object) -> str:
 
 def terms(ctx: Any) -> dict:
     """What the question has to say: {"sending": where the games go, and whether dart photos go with
-    them}. {} on a board without a server, which has nothing to ask."""
+    them now}. {} on a board without a server, which has nothing to ask."""
     if not has_server(ctx):
         return {}
-    return {"sending": {"host": host(ctx), "photos": True}}
+    from trainer.photo_pref import photos_leave
+    return {"sending": {"host": host(ctx), "photos": photos_leave(ctx)}}
 
 
 def _npub(ctx: Any, name: str) -> str | None:

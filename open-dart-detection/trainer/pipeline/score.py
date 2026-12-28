@@ -157,6 +157,10 @@ def restore_record_ids(st, snap: dict) -> bool:
     for h, m in zip(held, card):
         h["record_index"] = int(m["dart_index"])
         h["flushed_capture_id"] = m.get("capture_id")
+        if m.get("central_queued"):
+            h["central_queued"] = True
+        if m.get("central_skipped"):
+            h["central_skipped"] = True
     return True
 
 
@@ -662,7 +666,7 @@ def correction_facts(old, new) -> dict:
 
 
 def persist_throw_frames(st, rd, facts: DartFacts, frames, prev, overflow, flight=None,
-                         ts_fn=None, async_save=False, elog=None):
+                         ts_fn=None, async_save=False, elog=None, outbox=None):
     """Write the throw's frames + label to disk. The webp encode + SD write are the slow part, so
     with async_save they run on a low-priority background thread and the detection path stays fast.
 
@@ -711,18 +715,25 @@ def persist_throw_frames(st, rd, facts: DartFacts, frames, prev, overflow, fligh
     def _save():
         try:
             with perf.stage("persist"):
+                from trainer.photo_pref import held_folders, kept_here, release_pictures
+                td = rd / ("throw-%02d" % tiv)
+                pics = not kept_here(rd)
                 throw_store.save_throw(rd, tiv, frames, contact_mm=confirmed, dart_index=tiv,
                                    prev_frame=prev, ts=(ts_fn or (lambda: ""))(),
-                                   overflow=overflow, extra=extra or None)
-                if flight:
-                    throw_store.save_flight(rd / ("throw-%02d" % tiv), flight)
+                                   overflow=overflow, extra=extra or None, pictures=pics)
+                if flight and pics:
+                    throw_store.save_flight(td, flight)
+                # Drop only pictures this save wrote. A queued job keeps its own.
+                if pics and kept_here(rd):
+                    release_pictures(td, held_folders(outbox))
         except Exception as e:
             print("[trainer] save failed: %s" % e, flush=True)
             if elog is not None:
                 elog("error", where="save_throw", err="%s: %s" % (type(e).__name__, e),
                      round_dir=str(rd), dart=tiv)
     if async_save:
-        threading.Thread(target=lambda: (perf.lower_thread_priority(), _save()), daemon=True).start()
+        threading.Thread(target=lambda: (perf.lower_thread_priority(), _save()),
+                         daemon=True, name="save-throw").start()
     else:
         _save()
 
@@ -1036,8 +1047,24 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
                       arb=arb, label_only=bool(dart.label_only), proposal_frames=dart.proposal_frames,
                       thrower_npub=_thrower_npub)
     meta = throw_meta(st, ctx, ctx.rig_id, facts)
-    # a reverted dart re-committed under its own id relabels that throw: nothing left to void
-    (getattr(st, "revert_open", None) or {}).pop(meta["capture_id"], None)
+    from trainer.photo_pref import board_outbox, central_has, kept_here, mark_round, photos_leave
+    if not photos_leave(ctx):
+        mark_round(rd, board_outbox(ctx))
+    owed = (getattr(st, "revert_open", None) or {}).get(meta.get("capture_id"))
+    owed_meta = (owed or {}).get("meta") if isinstance(owed, dict) else None
+    if central_has(owed_meta):
+        meta["central_queued"] = True
+    elif isinstance(owed_meta, dict) and owed_meta.get("central_skipped"):
+        meta["central_skipped"] = True
+    # The dataset takes no new throw without a picture, and this board has no camera to give one.
+    no_picture = ctx.monitor is None and not frames
+    if no_picture and not dart.record_index:       # a dart with its old id may be there already
+        meta["central_skipped"] = True
+    # A recommit while pictures may leave relabels the same throw. A marked
+    # round keeps the debt until the follow-up record is queued.
+    marked = kept_here(rd) or not photos_leave(ctx)
+    if owed and (not marked or meta.get("central_skipped")):
+        (getattr(st, "revert_open", None) or {}).pop(meta["capture_id"], None)
     buffer_throw(st, snap, tiv, td, meta, frames,
                  record={"rec": rec, "prev_rec": prev_rec, "restored": bool(dart.record_index),
                          # the stats run the row went to: a pass-the-board seat's own (-pN), which
@@ -1079,8 +1106,10 @@ def commit(p: CommitHost, frames: dict, dart: Dart, *, flight=None,
                                 ctx.stats, throw_run, int(_start),
                                 _darts, leg=_leg or None, thrower=_winner),
                             start=int(_start))
-    persist_throw_frames(st, rd, facts, frames, prev, overflow, flight=flight,
-                         ts_fn=ctx.ts_fn, async_save=ctx.async_save, elog=ctx.elog)
+    if not no_picture:
+        persist_throw_frames(st, rd, facts, frames, prev, overflow, flight=flight,
+                             ts_fn=ctx.ts_fn, async_save=ctx.async_save, elog=ctx.elog,
+                             outbox=board_outbox(ctx))
     ended = False
     if st.game.is_over and not st.finished:
         if ((getattr(st.game, "is_opening_phase", False)

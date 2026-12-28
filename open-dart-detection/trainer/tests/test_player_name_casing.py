@@ -46,8 +46,8 @@ def test_name_inputs_do_not_autocapitalize():
         assert 'autocapitalize="none"' in tag, tag
         assert 'autocorrect="off"' in tag, tag
     setup = (UI / "src" / "panes" / "setup.ts").read_text()
-    assert 'id="slot-\'+i+\'"' in setup
-    slot = setup[setup.index('id="slot-\'+i+\'"'):setup.index('id="slot-\'+i+\'"') + 280]
+    assert 'id="slot-0"' in setup
+    slot = setup[setup.index('id="slot-0"'):setup.index('id="slot-0"') + 280]
     assert 'autocapitalize="none"' in slot
     assert 'autocorrect="off"' in slot
 

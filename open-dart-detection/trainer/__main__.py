@@ -342,11 +342,15 @@ def main(argv=None) -> None:
     submitter = None
     if args.central_url and central_token:
         print("[central] uploading to central as %s" % rig_id, flush=True)
-        submitter = Submitter(CentralClient(args.central_url, central_token), Outbox(args.out_dir),
+        submitter = Submitter(CentralClient(args.central_url, central_token,
+                                            caps_path=os.path.join(args.out_dir, "central-caps.json")),
+                              Outbox(args.out_dir),
                               rig_id=rig_id)
     elif args.central_url and central_status.get("locked"):
         print("[central] LOCKED: %s" % central_status["locked"], flush=True)
-        submitter = Submitter(CentralClient(args.central_url, ""), Outbox(args.out_dir),
+        submitter = Submitter(CentralClient(args.central_url, "",
+                                            caps_path=os.path.join(args.out_dir, "central-caps.json")),
+                              Outbox(args.out_dir),
                               locked=central_status["locked"], rig_id=rig_id)
     else:
         print("[central] LOCAL ONLY (nothing will reach central)", flush=True)

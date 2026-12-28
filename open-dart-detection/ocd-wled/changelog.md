@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7 — 2026-12-28
+
+After an update or a restart, a strip with separate zones finds them even when the program that drives the strip needs a few seconds longer to start. Before, the whole strip could light up as one zone.
+
 ## 0.2.6 — 2026-12-27
 
 The strip goes dark ten minutes after a game, and as soon as the board is switched off between games. It comes back on when somebody plays. `IDLE_OFF_MIN` in `/etc/ocd-wled.conf` sets another time; `0` keeps the light on. It needs a board on 26.12.13 or newer; with an older one the light stays on as before.

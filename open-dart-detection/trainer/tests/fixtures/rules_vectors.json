@@ -358,6 +358,42 @@
       "seats": 2,
       "legs": [{"s": 1, "t": "1:S20,S20,S20|0:T20,T20,T20|1:T20,T19,D12|0:S1,D10"}],
       "expect": {"over": true, "win": 0, "darts": [5, 6], "remaining": [0, 0], "metric": [5.0, 6.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-solo-101-double-in",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 101, "double_out": true, "double_in": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:D20,S1,S20|0:D20"}],
+      "expect": {"over": true, "win": 0, "darts": [4], "remaining": [0], "metric": [4.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-solo-501-double-in-double-out",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 501, "double_out": true, "double_in": true},
+      "seats": 1,
+      "legs": [{"s": 0, "t": "0:D20,T20,T20|0:T20,T20,T20|0:T20,S1,T20|0:D20"}],
+      "expect": {"over": true, "win": 0, "darts": [10], "remaining": [0], "metric": [10.0], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "x01-2p-double-in-catch-up-false",
+      "rules": "ocd-rules-1",
+      "mode": "x01",
+      "mp": {"start": 101, "double_out": true, "double_in": true, "catch_up": false},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:D20,S1,S20|1:D20,S1,S20|0:D20"}],
+      "expect": {"over": true, "win": 0, "darts": [4, 3], "remaining": [0, 40], "metric": [4.0, null], "cor": 0, "after_end": 0}
+    },
+    {
+      "id": "match501-double-in-first-to-1",
+      "rules": "ocd-rules-1",
+      "mode": "match501",
+      "mp": {"start": 101, "double_out": true, "double_in": true, "legs_to_win": 1},
+      "seats": 2,
+      "legs": [{"s": 0, "t": "0:D20,S1,S20|1:D20,S1,S20|0:D20"}],
+      "expect": {"over": true, "win": 0, "darts": [4, 3], "legs": [1, 0], "remaining": [0, 40], "metric": [null, null], "cor": 0, "after_end": 0}
     }
   ]
 }

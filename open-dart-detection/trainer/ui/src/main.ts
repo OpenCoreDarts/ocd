@@ -24,7 +24,7 @@ import { setVisitTotal, renderSlots, renderHeld, renderReviewHint } from './app/
 import { init as initGuide } from './panes/guide'
 import { init as initHelp } from './panes/help'
 import { initGlow } from './lib/glow'
-import { init as initStart, boot, renderStartMsg, refreshResumable } from './panes/start'
+import { init as initStart, boot, renderStartMsg, refreshResumable, canStartFromHere, confirmAbandonIfPlaying, gameOwner } from './panes/start'
 import { init as initStats } from './panes/stats'
 import { init as initSettings } from './panes/settings'
 import { initUiExtensions } from './lib/ui_extensions'
@@ -42,8 +42,8 @@ import { init as initCallouts } from './panes/callouts'
 import { init as initPin } from './panes/pin'
 import { initSharing } from './panes/sharing'
 import { init as initTournaments, onGameView as tournamentView } from './panes/tournaments'
-import { init as initPlay } from './panes/play'
-import { initViews } from './app/views'
+import { init as initPlay, returnToPlayHome } from './panes/play'
+import { initViews, setView } from './app/views'
 import { initPaneNav, setViewNav, viewNavChanged } from './app/pane_nav'
 import { setHostedSession } from './lib/online/hosted_player'
 import { pendingTransport, setBoardTransport } from './lib/transport'
@@ -73,8 +73,8 @@ wireCrosshairHooks({
   reviewCorrect: (idx, c) => reviewCorrect(idx, c),
   correctLast: (c, expectMm) => correctLast(c, expectMm),
 })
-// renderView's two pane callbacks (panes import app/render; app never imports panes).
-bindRenderHooks({ tournamentView, refreshResumable })
+// renderView's pane callbacks (panes import app/render; app never imports panes).
+bindRenderHooks({ tournamentView, refreshResumable, gameOwner })
 // placeMarker()'s live score preview (🎯 T20 in the visit total).
 wireDrawHooks({ setVisitTotal: (s) => setVisitTotal(s) })
 wirePanHooks({
@@ -118,8 +118,13 @@ function initScreens(): void {
   initCalibrate();
   initCameras();
   initOrient();
-  // panes/start imports setup, so setup reaches start's start-message painter through a hook.
-  bindSetupHooks({ renderStartMsg });
+  // panes/start and panes/play import setup, so setup reaches them through hooks.
+  bindSetupHooks({
+    renderStartMsg,
+    canStartFromHere,
+    // Setup opened from a result: that finished game leaves the board first, as with New game.
+    openPlay: () => st.MODE ? confirmAbandonIfPlaying(returnToPlayHome) : setView('play'),
+  });
   initSetup();
   initGuest();
   initCallouts();

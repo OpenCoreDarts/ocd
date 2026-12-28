@@ -16,10 +16,12 @@ TITLE = "Your Player ID: your darts, yours forever."
 HEAD = "Keep this one: back up your Player ID (30 s)"
 
 
-def _checkout_170(page, player):
-    """A 170 straight-out game finished in one visit: T20 T20 Bull, a 170 checkout."""
+def _checkout_170(page, player, *others):
+    """A 170 straight-out game finished in one visit: T20 T20 Bull, a 170 checkout. The first
+    player throws it; `others` never get a turn."""
     _post(page, "/game/new", {"mode": "x01", "player": player,
-                              "config": {"players": [player], "start": 170, "double_out": False}})
+                              "config": {"players": [player, *others], "start": 170, "double_out": False,
+                                         "catch_up": False}})
     for score in ("T20", "T20", "BULL"):
         _post(page, "/review/add", {"contact_mm": _mm(score)})
     _post(page, "/visit/commit", {})

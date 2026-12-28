@@ -35,13 +35,11 @@ def test_best_respects_lower_is_better():
     assert e["last"]["value"] == 27.0
 
 
-def test_a_match_reports_won_or_lost_and_who_with():
+def test_a_two_player_match_is_not_a_trainer_quick_card():
     rows = [game("match501", 100, players=["carla", "owen"], winner="Carla", start=501),
-            game("cricket", 200, players=["carla", "owen"], winner="owen")]
-    out = recent_games(rows, "carla")
-    assert out[0]["mode"] == "cricket" and out[0]["last"]["kind"] == "lost"
-    assert out[1]["last"]["kind"] == "won"
-    assert out[0]["with"] == ["owen"]
+            game("cricket", 200, players=["carla", "owen"], winner="owen"),
+            game("bobs_27", 50, 300)]
+    assert [e["mode"] for e in recent_games(rows, "carla")] == ["bobs_27"]
 
 
 def test_aborted_and_corrupt_rows_are_skipped():
@@ -133,17 +131,29 @@ def test_old_play_rows_with_teams_or_more_than_two_players_are_left_out():
     assert [e["mode"] for e in recent_games(rows, "carla", limit=10)] == ["bobs_27"]
 
 
-def test_trainer_solo_and_two_player_501_and_cricket_still_appear():
+def test_a_one_player_game_stays_and_a_game_with_several_players_is_left_out():
     rows = [game("bobs_27", 100, 300),
             game("x01", 200, 21, start=501, kind="lower_better"),
             game("match501", 300, players=["carla", "owen"], winner="carla", start=501),
-            game("cricket", 400, players=["carla", "owen"], winner="owen")]
+            game("cricket", 400, players=["carla", "owen"], winner="owen"),
+            game("cricket", 500, 20, players=["carla"])]
     out = recent_games(rows, "carla", limit=10)
-    assert [e["mode"] for e in out] == ["cricket", "match501", "x01", "bobs_27"]
+    assert [e["mode"] for e in out] == ["cricket", "x01", "bobs_27"]
+    assert all(len(e["config"].get("players") or ["carla"]) == 1 for e in out)
 
 
-def test_a_marked_trainer_game_with_three_or_four_players_still_appears():
+def test_a_marked_trainer_game_with_several_players_is_left_out():
     rows = [game("bobs_27", 100, 300, players=["carla", "owen", "ann"], origin="trainer"),
             game("count_up", 200, 400, players=["carla", "owen", "ann", "ben"], origin="trainer"),
-            game("golf", 300, 30, players=["carla", "owen"], winner="carla", origin="trainer")]
-    assert [e["mode"] for e in recent_games(rows, "carla", limit=10)] == ["count_up", "bobs_27"]
+            game("golf", 300, 30, players=["carla", "owen"], winner="carla", origin="trainer"),
+            game("x01", 400, 21, start=501, kind="lower_better", origin="trainer")]
+    assert [e["mode"] for e in recent_games(rows, "carla", limit=10)] == ["x01"]
+
+
+def test_a_two_player_game_marked_trainer_is_left_out_and_a_one_player_one_stays():
+    rows = [game("x01", 100, 21, start=501, kind="lower_better", origin="trainer",
+                 players=["carla", "owen"]),
+            game("x01", 200, 18, start=501, kind="lower_better", origin="trainer")]
+    out = recent_games(rows, "carla", limit=10)
+    assert [e["key"] for e in out] == ["x01:501_do"]
+    assert out[0]["config"]["players"] == ["carla"]

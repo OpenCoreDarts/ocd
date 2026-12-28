@@ -115,7 +115,7 @@ corpus that can train the next model — which is then pulled back onto the boar
    enqueues to a durable on-disk `Outbox` (`trainer/outbox.py`) and a background worker uploads;
    the game loop never blocks on the network, and the outbox **drains on reconnect**. The service
    stores throws as `Capture` rows (the same corpus the detector trains on), serves aggregate
-   leaderboards / Elo / player profiles + insights (CV-only stats: heatmaps, grouping mm), and hosts
+   leaderboards / Elo / player profiles (CV-only stats: heatmaps, grouping mm), and hosts
    the **model registry**.
 
 7. **The next model.** Corrected throws accumulate centrally. Training

@@ -13,6 +13,8 @@ New here? Read in this order:
 ## Running a board
 
 - [`../HARDWARE.md`](../HARDWARE.md) — the computers, cameras, light and tablets it runs on.
+- [`WITHOUT_OCDARTS.md`](WITHOUT_OCDARTS.md) — what a board does without any server, and how to
+  install and update from your own copy of the packages.
 - [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) — common problems and their fixes: cameras busy, low
   frame rate, calibration drift, the model not loading, the central service away.
 - [`tunables.html`](tunables.html) — the timing controls between darts, with pictures.
@@ -46,8 +48,12 @@ not part of this repository.
 - [`BOARD_API.md`](BOARD_API.md) — the HTTP and plugin contract the board exposes.
 - [`SIGNER_CONTRACT.md`](SIGNER_CONTRACT.md) — the open contract a signer app implements to play on a
   board: the pass event, the board's code, check digits, refusal codes and test vectors.
+- [`RESULT_FORMAT.md`](RESULT_FORMAT.md) — the signed result a board writes for a finished game: every
+  field, how to check it with the program in this repository, corrections, and test vectors.
 - [`ARCHIVE_FORMAT.md`](ARCHIVE_FORMAT.md) — the `.ocd-archive` file: envelope, keys, plain text,
   how a restore merges, and test vectors.
+- [`INDEX_FORMAT.md`](INDEX_FORMAT.md) — leaderboards and averages anyone can build from signed
+  results: the program, which results count, lists of trusted boards, and test vectors.
 
 ## Statistics and performance
 

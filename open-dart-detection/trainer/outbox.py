@@ -82,6 +82,11 @@ class Outbox:
                 write_atomic(Path(path), json.dumps(new))
             return new
 
+    def replace(self, path: Path, job: dict) -> None:
+        """Write a waiting job again under its own name, so it keeps its place."""
+        if Path(path).is_file():
+            write_atomic(Path(path), json.dumps(job))
+
     def set_aside(self, path: Path, reason: str) -> Path:
         """Move a job that can never send into outbox/orphaned/ with its reason — kept (never delete data), no longer
         pending, no longer counted or aged."""
@@ -100,6 +105,32 @@ class Outbox:
                 dst = dst_dir / p.name
                 p.replace(dst)
                 return dst
+
+    def held_folders(self) -> set:
+        """Folders a queued or set-aside job still names. One read of the queue."""
+        out = set()
+        for path in [*self.pending(), *(self.dir / "orphaned").glob("*.json")]:
+            try:
+                job = self.load(path)
+            except (OSError, ValueError):
+                continue
+            td = (job.get("payload") or {}).get("throw_dir")
+            if not td:
+                continue
+            try:
+                out.add(str(Path(td).resolve()))
+            except OSError:
+                out.add(str(td))
+        return out
+
+    def holds_folder(self, folder) -> bool:
+        """True when a queued or set-aside job still names this throw folder (stage or spill)."""
+        try:
+            want = str(Path(folder).resolve())
+        except OSError:
+            want = str(folder)
+        held = self.held_folders()
+        return want in held or str(folder) in held
 
     def count(self) -> int:
         """Number of jobs still queued."""

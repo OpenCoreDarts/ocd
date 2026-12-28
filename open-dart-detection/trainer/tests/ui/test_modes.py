@@ -2,21 +2,20 @@
 silent feature loss hides during a refactor.
 
 Standing rule: HTTP, DOM ids, user-visible text only — never app globals.
-Mode tiles use display labels (not data-mode); match501 is folded into the 501
-setup ("make it a 501 match" with 2 players).
+Mode tiles use display labels (not data-mode); match501 is Play's X01 with Ranked switched on.
 """
 import pytest
 from playwright.sync_api import expect
 
 from trainer.games.registry import modes as registry_modes
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import play_choose, play_options, play_set_ranked
 from trainer.tests.ui.test_setup_roster import _ensure_players as _add_players
 
 # Authoritative list at runtime — re-query, don't trust a hard-coded copy.
 MODES = list(registry_modes())
 
 # Tile label shown on the start screen (BOARD_LABELS / LABELS in index.html).
-# match501 has no tile — started via 501 setup (see start_mode).
+# match501 has no tile — started from Play (see start_mode).
 TILE_LABEL = {
     "count_up": "Count-Up",
     "around_the_clock": "Around the Clock",
@@ -77,45 +76,27 @@ def _ensure_signed_in(page, names):
 
 
 def start_mode(page, mode: str):
-    """Open the mode's setup pane and start. match501 uses the 501 match path."""
+    """Open the mode's setup pane and start. match501 starts in Play: it needs two players."""
     if mode == "match501":
         _ensure_players(page, ["alice", "bob"])
         _ensure_signed_in(page, ["alice", "bob"])
-        page.locator("#modes button").filter(has_text=TILE_LABEL["x01"]).first.click()
-        page.wait_for_selector("#setup-pane", state="visible")
-        # 2 players → match checkbox appears
-        page.locator(".setup-n[data-n='2']").click()
-        # Names first: Ranked only exists between signed-in players, so the switch is locked
-        # (and reads off) until the board has confirmed both — then it is on by default.
-        fill_slot(page, 0, "alice")
-        fill_slot(page, 1, "bob")
-        cb = page.locator("#setup-ranked")          # the Ranked switch (a real checkbox)
-        expect(cb).to_be_enabled()
-        if not cb.is_checked():
-            cb.check()
+        play_options(page, "x01", ["alice", "bob"])
+        play_set_ranked(page, True)
         # Ranked defaults to bulloff_nearest; pick Random so layout helpers enter leg 1 directly.
-        page.locator("[data-opt='starter'] button[data-v='random']").click()
-        page.click("#setup-start")
+        play_choose(page, "starter", "Random")
+        page.click("#play-opts-start")
         _start_overlay_gone(page)
         return
 
     label = TILE_LABEL[mode]
     _ensure_players(page, ["chartest"])
-    # Cricket defaults to 2 players in showSetup — needs a second name.
-    if mode == "cricket":
-        _ensure_players(page, ["chartest", "partner"])
-
     page.locator("#modes button").filter(has_text=label).first.click()
     page.wait_for_selector("#setup-pane", state="visible")
 
-    if mode == "cricket":
-        fill_slot(page, 0, "chartest")
-        fill_slot(page, 1, "partner")
-    else:
-        # Solo modes: slot-0 is prefilled from #name after user create.
-        slot0 = page.locator("#slot-0")
-        if slot0.count() and not (slot0.input_value() or "").strip():
-            slot0.fill("chartest")
+    # The player's name is prefilled from #name after user create.
+    slot0 = page.locator("#slot-0")
+    if slot0.count() and not (slot0.input_value() or "").strip():
+        slot0.fill("chartest")
 
     page.click("#setup-start")
     _start_overlay_gone(page)
@@ -155,7 +136,10 @@ def test_cricket_active_row_wears_the_501_ring_and_others_dim(ui):
     thick"). Alpha on the background only (never a row filter), so the ✕ marks keep
     full ink — the legibility rule survives. Bottom corners of the table
     sit square (top-only radius)."""
-    start_mode(ui, "cricket")
+    _ensure_players(ui, ["chartest", "partner"])
+    play_options(ui, "cricket", ["chartest", "partner"])
+    ui.click("#play-opts-start")
+    _start_overlay_gone(ui)
     ui.wait_for_selector("#match-board .cr", state="visible")
     box = ui.evaluate("""() => {
       const rows = [...document.querySelectorAll('#match-board .cr tbody tr')];

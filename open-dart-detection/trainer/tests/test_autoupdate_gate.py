@@ -341,10 +341,16 @@ def test_timer_units_are_not_enabled_by_postinst():
 
 
 _WRAPPER_LOG = []
+# An edited settings file stays as it is, without a question: nobody is there to answer one, and
+# dpkg then stops with the package unpacked and not set up.
+INSTALL = "install -y -o Dpkg::Options::=--force-confold "
 
 
-def _run_wrapper(tmp_path, candidates, dropin=None, pkgs=None, holds=(), pending=False, installed="ocd-core"):
+def _run_wrapper(tmp_path, candidates, dropin=None, pkgs=None, holds=(), pending=False, installed="ocd-core",
+                 removed=()):
     """Run the wrapper with stub apt binaries and an isolated drop-in directory.
+    `installed`: the package names on the board, split at spaces. `removed`: names that only left
+    their settings behind.
     `pending`: the simulated install reports something to do, so the real one follows."""
     import os
     import subprocess
@@ -363,9 +369,11 @@ def _run_wrapper(tmp_path, candidates, dropin=None, pkgs=None, holds=(), pending
     (bin_ / "systemctl").write_text("#!/bin/sh\nexit 3\n")
     hold_text = "".join("%s\\n" % name for name in holds)
     (bin_ / "apt-mark").write_text("#!/bin/sh\nprintf '%s'\nexit 0\n" % hold_text)
+    states = {name: "install ok installed" for name in installed.split()}
+    states.update((name, "deinstall ok config-files") for name in removed)
     (bin_ / "dpkg-query").write_text(
-        '#!/bin/sh\nfor p in "$@"; do\n  [ "$p" = "%s" ] && echo "install ok installed" && exit 0\ndone\nexit 1\n'
-        % installed)
+        '#!/bin/sh\nfor p in "$@"; do\n  case "$p" in\n%s  esac\ndone\nexit 1\n'
+        % "".join('    %s) echo "%s"; exit 0;;\n' % item for item in states.items()))
     for f in bin_.iterdir():
         f.chmod(0o755)
     drop = tmp_path / "autoupdate.d"
@@ -396,7 +404,7 @@ def test_wrapper_without_a_drop_in_installs_ocd_core_only(tmp_path):
     asked = _run_wrapper(tmp_path, ["ocd-core", "board-online"], pending=True)
     assert _sim_line(asked) == "-s install ocd-core"
     assert "board-online" not in asked
-    assert asked.splitlines()[-1] == "install -y ocd-core"
+    assert asked.splitlines()[-1] == INSTALL + "ocd-core"
     assert "upgrade complete" in _WRAPPER_LOG[0]
 
 
@@ -456,7 +464,7 @@ def test_a_held_ocd_core_leaves_every_package_alone(tmp_path):
     assert "install" not in asked.replace("List-Cleanup", "")
     assert "held ocd-core" in _WRAPPER_LOG[0]
     sh = (PKG / "ocd-core-autoupdate.sh").read_text()
-    assert re.findall(r"grep -qx (\S+)", sh) == ['"$BOARD";']
+    assert '| grep -qxF "$BOARD"; then' in sh
 
 
 def test_a_board_with_the_offline_build_keeps_it(tmp_path):
@@ -464,7 +472,7 @@ def test_a_board_with_the_offline_build_keeps_it(tmp_path):
     asked = _run_wrapper(tmp_path, ["ocd-core", "ocd-core-offline", "board-online"],
                          dropin="board-online\n", installed="ocd-core-offline", pending=True)
     assert _sim_line(asked) == "-s install ocd-core-offline board-online"
-    assert asked.splitlines()[-1] == "install -y ocd-core-offline board-online"
+    assert asked.splitlines()[-1] == INSTALL + "ocd-core-offline board-online"
 
 
 def test_a_held_offline_build_leaves_every_package_alone(tmp_path):
@@ -474,7 +482,38 @@ def test_a_held_offline_build_leaves_every_package_alone(tmp_path):
     assert "held ocd-core-offline" in _WRAPPER_LOG[0]
 
 
-def test_a_hold_on_another_package_does_not_stop_the_update(tmp_path):
-    other = "board-online"
-    asked = _run_wrapper(tmp_path, ["ocd-core", other], dropin=other + "\n", holds=(other,))
-    assert _sim_line(asked) == "-s install ocd-core " + other
+def test_a_held_add_on_stays_and_does_not_stop_the_update(tmp_path):
+    """apt refuses the whole install when it is asked, unattended, for a held package by name."""
+    asked = _run_wrapper(tmp_path, ["ocd-core", "board-online", "ocd-wled"], dropin="board-online\n",
+                         holds=("board-online", "ocd-wled"), installed="ocd-core ocd-wled")
+    assert _sim_line(asked) == "-s install ocd-core"
+
+
+OPTIONAL = ("ocd-dartswitch", "ocd-sfx", "ocd-wled")
+
+
+def test_our_optional_packages_follow_when_the_board_has_them(tmp_path):
+    asked = _run_wrapper(tmp_path, ["ocd-core", *OPTIONAL], installed="ocd-core " + " ".join(OPTIONAL),
+                         pending=True)
+    assert _sim_line(asked) == "-s install ocd-core " + " ".join(OPTIONAL)
+    assert asked.splitlines()[-1] == INSTALL + "ocd-core " + " ".join(OPTIONAL)
+
+
+@pytest.mark.parametrize("has", OPTIONAL)
+def test_an_optional_package_the_board_does_not_have_is_not_added(tmp_path, has):
+    """Never installed, or removed with its settings left behind: both stay away."""
+    gone = OPTIONAL[OPTIONAL.index(has) - 1]
+    asked = _run_wrapper(tmp_path, ["ocd-core", *OPTIONAL], installed="ocd-core " + has, removed=(gone,))
+    assert _sim_line(asked) == "-s install ocd-core " + has
+
+
+def test_an_optional_package_a_drop_in_also_names_is_asked_for_once(tmp_path):
+    asked = _run_wrapper(tmp_path, ["ocd-core", "ocd-sfx"], dropin="ocd-sfx\n",
+                         installed="ocd-core ocd-sfx")
+    assert _sim_line(asked) == "-s install ocd-core ocd-sfx"
+
+
+def test_the_updater_names_the_optional_packages_once():
+    sh = (PKG / "ocd-core-autoupdate.sh").read_text()
+    line = re.search(r'^OPTIONAL="([^"]+)"$', sh, re.M)
+    assert line and tuple(line.group(1).split()) == OPTIONAL

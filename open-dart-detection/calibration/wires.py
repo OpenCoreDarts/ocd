@@ -101,12 +101,14 @@ def _fill_gaps(
     Returns
     -------
     (all_angles, all_endpoints, n_detected, n_interpolated)
-      all_angles: exactly _N_WIRES float angles in [0, 360), ordered.
+      all_angles: exactly _N_WIRES float angles in [0, 360), ordered (none if none was detected).
       all_endpoints: corresponding (x, y) pixel tuples on the double ellipse.
       n_detected: number of genuine peaks used.
       n_interpolated: number of angles synthesised by gap-filling.
     """
     n_genuine = len(detected_angles)
+    if not n_genuine:
+        return [], [], 0, 0         # no wire at all: there is nothing to fill in between
 
     # If we already have more than _N_WIRES genuine peaks, keep the
     # _N_WIRES that are most evenly distributed (min-distance selection).

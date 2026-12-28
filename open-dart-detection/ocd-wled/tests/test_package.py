@@ -11,7 +11,7 @@ def _read(name: str) -> str:
 
 
 def test_version_is_a_deliberate_choice():
-    assert _read("VERSION").strip() == "0.2.6"
+    assert _read("VERSION").strip() == "0.2.7"
     assert "0.2.0" in _read("changelog.md")
     assert "First packaged release: the LED bridge installs and updates with apt." in _read("changelog.md")
     assert "\n## 0.2.5 — " in _read("changelog.md")

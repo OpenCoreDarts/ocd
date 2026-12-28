@@ -236,7 +236,8 @@ const RULES: Record<string, {title: string, html: string}> = {
       <li>Party game — recorded in local stats, never on competitive boards.</li>
     </ul>`},
   checkout_style:{title:"Checkout style",html:`
-    <p>The shaded dart slots are <b>advice</b> — your finishing path. Scoring does not change. Pick a style per player (next to their colour); a 2-player 501 can mix them.</p>
+    <p>The shaded dart slots are <b>advice</b> — your finishing path. Scoring does not change.</p>
+    <p class="mt-2">Every player has their own style: pick it on the Trainer's player card, or on their Player ID screen under My settings. A 2-player 501 can mix them.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">
       <li><b>D20</b> — the common chart. Prefer the D20 family (D20 · D10 · D5). Never set up on a double unless that's the only legal out.</li>
       <li><b>D16</b> — cascade. Prefer D16 · D8 · D4 · D2. Same "no double as setup" rule.</li>

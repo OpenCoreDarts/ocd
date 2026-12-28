@@ -20,7 +20,8 @@ import {
   withOrigin,
   saveIdNudgeNames,
   seatNotSaved,
-  PLAY_DEFAULTS,
+  playOptsRemembered,
+  playOptsStored,
   playOptsKey,
   playSeatsKey,
   PRIMARY_SHELF,
@@ -108,21 +109,22 @@ test('every other start is marked origin: trainer; a Play mark is kept', () => {
 // context names the first player with Stats off / without an ID, as optsCtx() does.
 const x01 = setupFor('x01')
 const playCtx = (n: number, over: Values = {}, extra: Partial<Ctx> = {}): Ctx => ({
-  n, values: initialValues(x01, () => null, { ...PLAY_DEFAULTS.x01, ...over }), signedIn: true, ...extra,
+  n, values: initialValues(x01, () => null, over), signedIn: true, ...extra,
 })
 const rankedOpt = allOpts(x01).find((o) => o.id === 'ranked')!
 
 test('ranked gate: 2 claimed Stats-ON no handicap only', () => {
   const on = { ranked: true }
-  assert.equal(x01.ranked(playCtx(2, on)), true)
-  assert.equal(x01.ranked(playCtx(1, on)), false)
-  assert.equal(x01.ranked(playCtx(3, on)), false)
-  assert.equal(x01.ranked(playCtx(2, on, { signedIn: false, missingId: 'Bob' })), false)
-  assert.equal(x01.ranked(playCtx(2, on, { statsOff: 'Bob' })), false)
-  assert.equal(x01.ranked(playCtx(2, on, { offGlobal: 'Bob' })), false)
-  assert.equal(x01.ranked(playCtx(2, { ...on, handicap: true })), false)
-  assert.equal(x01.ranked(playCtx(4, on, { teams: true })), false)
-  assert.equal(x01.ranked(playCtx(2)), false, 'Play opens with Ranked off: it asks, it does not assume')
+  const ranked = (c: Ctx) => (x01.build('x01', ['a', 'b', 'c', 'd'].slice(0, c.n), c) as any).cfg.ranked === true
+  assert.equal(ranked(playCtx(2, on)), true)
+  assert.equal(ranked(playCtx(1, on)), false)
+  assert.equal(ranked(playCtx(3, on)), false)
+  assert.equal(ranked(playCtx(2, on, { signedIn: false, missingId: 'Bob' })), false)
+  assert.equal(ranked(playCtx(2, on, { statsOff: 'Bob' })), false)
+  assert.equal(ranked(playCtx(2, on, { offGlobal: 'Bob' })), false)
+  assert.equal(ranked(playCtx(2, { ...on, handicap: true })), false)
+  assert.equal(ranked(playCtx(4, on, { teams: true })), false)
+  assert.equal(ranked(playCtx(2)), false, 'Play opens with Ranked off: it asks, it does not assume')
 })
 
 test('Ranked with Stats off is shown locked with a one-line why', () => {
@@ -208,9 +210,9 @@ test('Handicap On hides the legs opts that single-leg build ignores; who throws 
 
 test('global Finish applies uniform double_out to every seat', () => {
   const b = (n: number, over = {}) => x01.build('x01', ['a', 'b', 'c'].slice(0, n), playCtx(n, over))
-  assert.deepEqual(b(3), { mode: 'x01', cfg: { players: ['a', 'b', 'c'], start: 301, catch_up: false } })
+  assert.deepEqual(b(3), { mode: 'x01', cfg: { players: ['a', 'b', 'c'], start: 501, catch_up: false } })
   assert.deepEqual(b(2, { finish: 'straight' }),
-    { mode: 'x01', cfg: { players: ['a', 'b'], start: 301, double_out: [false, false], catch_up: false } })
+    { mode: 'x01', cfg: { players: ['a', 'b'], start: 501, double_out: [false, false], catch_up: false } })
 })
 
 test('leaving Handicap coerces mixed per-seat finishes to one global value', () => {
@@ -219,7 +221,7 @@ test('leaving Handicap coerces mixed per-seat finishes to one global value', () 
   const on = x01.build('x01', ['a', 'b'], playCtx(2, { handicap: true }, { seats }))
   assert.deepEqual(on, { mode: 'x01', cfg: { players: ['a', 'b'], start: [501, 301], double_out: [true, false], catch_up: false } })
   const off = x01.build('x01', ['a', 'b'], playCtx(2, { handicap: false }, { seats }))
-  assert.deepEqual(off, { mode: 'x01', cfg: { players: ['a', 'b'], start: 301, catch_up: false } })
+  assert.deepEqual(off, { mode: 'x01', cfg: { players: ['a', 'b'], start: 501, catch_up: false } })
 })
 
 test('Play keeps its own option memory, apart from the Trainer\'s', () => {
@@ -232,6 +234,20 @@ test('Play keeps its own option memory, apart from the Trainer\'s', () => {
   const src = readFileSync(new URL('./play.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /optsMode === '/, 'the options sheet names no mode')
   assert.doesNotMatch(src, /\bpersist\b/, 'Play never writes the Trainer\'s remembered answers')
+})
+
+test('Play\'s X01 opens on 501 with Ranked off, also over what was stored before it did', () => {
+  const opens = (stored: Values | null) => initialValues(x01, () => null, playOptsRemembered('x01', stored))
+  assert.deepEqual([opens(null).start, opens(null).ranked], [501, false])
+  const before = opens({ start: 301, ranked: false, match_legs: 3 })
+  assert.deepEqual([before.start, before.match_legs], [501, 1], 'answers nobody chose are ignored once')
+  // what is chosen from now on is remembered
+  const kept = JSON.parse(JSON.stringify(playOptsStored('x01', { ...opens(null), start: 301, ranked: true })))
+  assert.deepEqual([opens(kept).start, opens(kept).ranked], [301, true])
+  // the other games' answers were always the player's: they stay
+  assert.deepEqual(playOptsRemembered('killer', { lives: 5 }), { lives: 5 })
+  assert.deepEqual(playOptsStored('killer', { lives: 5 }), { lives: 5 })
+  assert.deepEqual(playOptsRemembered('killer', null), {})
 })
 
 test('2v2 settles Cut-throat to Score and offers no handicap', () => {

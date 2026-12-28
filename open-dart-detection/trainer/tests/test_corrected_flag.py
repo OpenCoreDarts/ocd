@@ -37,9 +37,6 @@ class FakeSub(NullCentral):
     def get_leaderboard(self, *a, **k):
         return []
 
-    def get_insights(self, *a, **k):
-        return {}
-
     def get_profile(self, *a, **k):
         return {}
 

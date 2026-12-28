@@ -258,6 +258,8 @@ def shape_upload(kind: str, payload: dict[str, object], stats: object, now: floa
     whose event never arrived, is not posted.
     """
     if not has_key or stats is None:
+        if kind != "elo" and carries_pass(payload):
+            return ("post", with_noglobal(public_payload(payload)))
         if _CONSENT_FLAG in payload:
             return ("post", public_payload(payload))
         return ("post", payload)
@@ -300,9 +302,13 @@ def board_pubkey(ctx: object) -> str | None:
 
 
 def delegation_on(submitter: object) -> bool:
-    """True only when this central's caps list ``delegation``. Unknown stays false."""
+    """True only when this central's caps list ``delegation``. Unknown stays false.
+
+    The game thread asks this, so it reads what the outbox already fetched and
+    never waits for the network.
+    """
     client = getattr(submitter, "client", None)
-    ask = getattr(client, "has_capability", None)
+    ask = getattr(client, "known_capability", None) or getattr(client, "has_capability", None)
     if not callable(ask):
         return False
     try:

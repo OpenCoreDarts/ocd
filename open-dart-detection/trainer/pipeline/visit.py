@@ -85,6 +85,8 @@ def reset_visit_in_place(p: VisitHost, frames=None, suppress_s=3.0):
     st.round_dir = throw_store.open_round(st.session_dir, st.round_idx + 1, ref or {},
                                           relieve=lambda: stage_retention.relieve(ctx))
     st.round_idx += 1
+    from trainer.photo_pref import mark_if_off
+    mark_if_off(st, ctx)
     st.ref_frames = ref
     round_ref.on_open(st, ref, "review_clear", verified=clean is True, judge=st.empty_anchor, elog=elog)
     if monitor is not None:
@@ -232,6 +234,8 @@ def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None,
     st.round_dir = throw_store.open_round(st.session_dir, st.round_idx + 1, frames,
                                           relieve=lambda: stage_retention.relieve(trainer_ctx))
     st.round_idx += 1
+    from trainer.photo_pref import mark_if_off
+    mark_if_off(st, trainer_ctx)
     # The judge is the empty anchor as it stands NOW: a manual Pull writes its own frames as the
     # anchor only after this returns.
     rc = ref_check or {}

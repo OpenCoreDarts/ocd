@@ -392,6 +392,18 @@ export function init(): void {
   initVoice();
 }
 
+/** The board has no server for reports: say so, and name the public page that takes them. The text
+ *  stays in the box, to copy. */
+function showNoServer(url: string | undefined): void{
+  const msg=$('fb-msg');
+  msg.textContent='This board is not connected to a server, so the report stays here.';
+  if(!url || !url.startsWith('https://')) return;
+  const a=document.createElement('a');
+  a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.className='underline';
+  a.textContent=url.slice('https://'.length);
+  msg.append(' You can post it at ', a, '.');
+}
+
 async function submit(quick: boolean): Promise<void>{
     const text=($('fb-text') as HTMLInputElement).value.trim();
     const voice=await voiceForReport();
@@ -400,7 +412,7 @@ async function submit(quick: boolean): Promise<void>{
     ($('fb-quick') as HTMLButtonElement).disabled=true;
     const body: any={text, quick, ...voice, player:(($('name') as HTMLInputElement).value||'').trim()||undefined, client:_STATE};
     if(($('fb-shot') as HTMLInputElement).checked && _SHOT) body.screenshot_b64=_SHOT;
-    let v: { ok?: boolean; no_central?: boolean; held?: string; code?: string; detail?: string; ref?: string } | null;
+    let v: { ok?: boolean; no_central?: boolean; report_url?: string; held?: string; code?: string; detail?: string; ref?: string } | null;
     if(isHostedSession()){
       // ocdarts.com: the hub relays the report to the seated board (hub route
       // /api/matches/<id>/feedback), stripped of the account — the tunnel refuses /feedback.
@@ -413,7 +425,7 @@ async function submit(quick: boolean): Promise<void>{
         if(!r.ok && !(v && v.ok)) v=null;
       }catch{ v=null; }
     }else{
-      v=await req<{ ok?: boolean; no_central?: boolean; held?: string; ref?: string }>('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
+      v=await req<{ ok?: boolean; no_central?: boolean; report_url?: string; held?: string; ref?: string }>('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
                                      body:JSON.stringify(body)});
     }
     ($('fb-send') as HTMLInputElement).disabled=false;
@@ -426,7 +438,7 @@ async function submit(quick: boolean): Promise<void>{
     }
     else if(v && v.ok && v.held){ hideFb(); $(_SAY).textContent='✓ thanks — saved on this board'+tag+'. It goes out once ocdarts.com accepts this board again (see the red line on the scoreboard).'; }
     else if(v && v.ok){ hideFb(); $(_SAY).textContent='✓ thanks — feedback sent'+tag; }
-    else if(v && v.no_central) $('fb-msg').textContent='this board is not connected to ocdarts.com, so the report cannot be sent from here.';
+    else if(v && v.no_central) showNoServer(v.report_url);
     else $('fb-msg').textContent=isHostedSession()
       ? 'could not reach your board through ocdarts.com — try again, or send from the tablet at the board'
       : 'could not send — it will retry when the rig is back online';

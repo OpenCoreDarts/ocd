@@ -1,8 +1,9 @@
 # The board software (`ocd-core`)
 
 A tablet-friendly dart **training game** (501, Cricket, Count-Up, Around the Clock, Bob's 27,
-Shanghai and more — `games/registry.py` lists them). Uploading throws and highscores to a
-stats server happens only when `DT_CENTRAL_URL` is set; the board is offline by default.
+Shanghai and more — `games/registry.py` lists them). Uploading scores, signed results and,
+while sending dart photos is on, the throw pictures, happens only when `DT_CENTRAL_URL` is set;
+the board is offline by default.
 
 Three-camera V4L2 capture and a portrait full-width board, with a
 scoring reference beside the model. The tip-contact model scores each dart (`ModelThrowSource`) and a tap is the
@@ -21,7 +22,7 @@ seam, nothing downstream changes.
 
 If another scoring service is holding the cameras, stop it first. This process takes the
 cameras and can hand them back when it exits. Open `http://<board-ip>:8788` on the tablet.
-To upload throws and highscores, set `DT_CENTRAL_URL` in `/etc/ocd-core/config.env`
+To upload scores, signed results and, while sending dart photos is on, the throw pictures, set `DT_CENTRAL_URL` in `/etc/ocd-core/config.env`
 (or the env file the process reads). If you hand-provision a token, put it in
 `DT_CENTRAL_TOKEN` in that same file. Do not pass `--central-token` on the command
 line: argv is readable in `ps`. The URL is optional; without it the board plays locally

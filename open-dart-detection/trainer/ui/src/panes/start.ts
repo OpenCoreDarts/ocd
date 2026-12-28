@@ -24,7 +24,7 @@ import { hostedPlayer, hostedRoomHref, isHostedSession } from '../lib/online/hos
 import { isOnlineBound } from '../lib/online/online'
 import { newGameAction } from '../lib/online/online_session'
 import { showSetup, startGame } from './setup'
-import { isThatGame, nextRematch, shownGame, tabToRepeat } from '../lib/rematch'
+import { type BoardView, type GameOwner, type Repeat, gameToRepeat, isOnlineRun, ownerFromView, shownGame } from '../lib/rematch'
 import { MODE_DESC, winText } from '../lib/labels'
 import { showHelp } from './help'
 import { kickPoll } from '../app/poll'
@@ -35,11 +35,13 @@ import { noteClock, paintClockLine } from '../lib/clock_line'
 import { homeModel, type RecentResponse } from '../lib/home_model'
 import { activeSession, endSession, homeSessionView, loadSession, nextBlock, saveSession, sessionOffered, startSession, touch } from '../lib/practice_session'
 import { renderHome } from './home'
+import { adminFetch } from '../lib/admin_fetch'
+import { photoHint, photoHosted, photoRow, type PhotoView } from '../lib/photo_pref'
 import { setCalibratedHook } from './calibrate'
 import { forgetTournamentMatch, resumeTournamentMatch } from './tournaments'
 import { getLaunchedFromView, getView, hideHomes, onViewShown, showHome, type OcdView } from '../app/views'
 import { loadPlayLast, refreshPlay, rematchFromPlay } from './play'
-import type { LastGame, ShownGame } from '../lib/rematch'
+import type { LastGame } from '../lib/rematch'
 import { abandonStep, Latest } from '../lib/board_prompts'
 
 const DESC = MODE_DESC;
@@ -150,10 +152,17 @@ export function confirmAbandonIfPlaying(then: AbandonThen, detail?: string): voi
   })()
 }
 
-export function showStartPicker(msg?: string){
-  // Route through views.showHome — returns to Play/Tournaments when launchedFromView says so
-  // Never paint #start directly.
-  showHome(msg)
+/** Which start screen the game in this view belongs to. Null: no game in it, or none may start from
+ *  this page — the caller keeps to the view it was started from.*/
+export function gameOwner(v: BoardView | null | undefined): GameOwner | null {
+  return ownerFromView(v, getLaunchedFromView(), canStartFromHere())
+}
+
+/** Back to a start screen. `left`: the view of the game being left, read before it was ended — its
+ *  owner decides which screen (a reload or the Resume card forgets where it was started).*/
+export function showStartPicker(msg?: string, left?: BoardView | null){
+  // Route through views.showHome. Never paint #start directly.
+  showHome(msg, gameOwner(left))
   const v = getView()
   if (v === 'play') {
     void refreshPlay()
@@ -194,11 +203,7 @@ function paintHome(): void {
   const quick=$('home-quick'); if(quick) quick.style.visibility = loading ? 'hidden' : '';
   renderHome(v, {
     play: (m, cfg)=>showSetup(m, cfg),
-    // Play again = the 🔁 repeat path: same game, the next player starts a multi-player one.
-    again: (g)=>confirmAbandonIfPlaying(async()=>{
-      const next=nextRematch(g);
-      await startGame(next.mode, next.players, next.cfg, { keepDefault: next!==g });
-    }),
+    again: (g)=>confirmAbandonIfPlaying(()=>startAgain({ game: g, launch: 'trainer' }, false)),
     help: (m)=>showHelp(m),
     // The practice tile's key only where New game opens the picker.
     practise: newGameAction(isOnlineBound(), isHostedSession())==='start-picker'
@@ -231,33 +236,19 @@ export function canStartFromHere(): boolean {
   return newGameAction(isOnlineBound(), isHostedSession())==='start-picker';
 }
 
-/** The last game that started on this tablet can be started again from here: a game may start
- *  here (not an online match, not the hosted page) and there is one to repeat. The results
- *  screen's ▶ Play again after a Trainer game.*/
-export function canRepeatLastGame(shown?: ShownGame | null): boolean {
-  if(!canStartFromHere()) return false;
-  const last=lastGameStored();
-  if(!last) return false;
-  if(!shown) return true;
-  // The stored game must BE the game on this result: one started by the API or another tablet
-  // leaves the key stale, and Play again would start a different game than the one shown.
-  return isThatGame(last, shown);
+/** The stored game that is the one in this view, to start it again from here. Null: this tablet did
+ *  not start it (the API or another tablet did), it was an online or a tournament match, or no game
+ *  may start from this page.*/
+export function repeatOf(v: BoardView | null | undefined): Repeat | null {
+  if(!canStartFromHere() || isOnlineRun(v?.run_id)) return null;
+  return gameToRepeat({ trainer: lastGameStored(), play: loadPlayLast() }, shownGame(v), gameOwner(v));
 }
 
-/** 🔁 the same game again: mode, players and setup of the last game that started; with several
- *  unranked players the next player starts it (lib/rematch) — the tablet's own player
- *  stays who it was. `shown` is the game on the board: a Play game is repeated as Play's rematch,
- *  never as the last Trainer game. Nothing to repeat yet: the picker, as New game.*/
-export async function repeatLastGame(shown?: ShownGame | null): Promise<void> {
-  const last=lastGameStored(), play=loadPlayLast();
-  if(tabToRepeat({ trainer: last, play }, getLaunchedFromView(), shown)==='play'){
-    if(play) await rematchFromPlay(true);
-    else showStartPicker('no previous game — pick one');
-    return;
-  }
-  if(!last){ showStartPicker('no previous game — pick one'); return; }
-  const next=nextRematch(last);
-  await startGame(next.mode, next.players, next.cfg, { keepDefault: next!==last });
+/** Start that game again: mode, players and setup. `rotate`: with several unranked players the
+ *  next player starts it (lib/rematch).*/
+export async function startAgain(r: Repeat, rotate: boolean): Promise<void> {
+  if(r.launch==='play') await rematchFromPlay(rotate, r.game);
+  else await startGame(r.game.mode, r.game.players, r.game.cfg);
 }
 
 export async function refreshHome(): Promise<void> {
@@ -266,8 +257,9 @@ export async function refreshHome(): Promise<void> {
   const player=(($('name') as HTMLInputElement).value||'').trim();
   const seq=++_homeSeq;
   if(player.toLowerCase()!==_recentFor){ _recent=null; _recentFor=''; }   // never show the previous player's games
-  if(!validPlayer(player)){ paintHome(); return; }                        // nobody picked: nothing to ask
+  if(!validPlayer(player)){ paintHome(); void paintFirstPhotos(); return; } // nobody picked: nothing to ask
   paintHome();
+  void paintFirstPhotos();
   let got: RecentResponse | null = null;
   try{
     const out=await boardJson<RecentResponse>('/home/recent?player='+encodeURIComponent(player));
@@ -278,6 +270,63 @@ export async function refreshHome(): Promise<void> {
   if(seq!==_homeSeq || now.toLowerCase()!==player.toLowerCase()) return;
   _recent=got; _recentFor=player.toLowerCase();
   paintHome();
+}
+
+async function paintFirstPhotos(): Promise<void> {
+  const row = $('home-photos-row');
+  const hint = $('home-photos-hint');
+  const none = $('home-photos-none');
+  const note = $('home-photos-note');
+  const msg = $('home-photos-msg');
+  const box = $('home-photos') as HTMLInputElement | null;
+  if (!row || !box) return;
+  const hosted = photoHosted();
+  if (!hosted.ask) {
+    row.classList.add('hidden');
+    if (hint) hint.classList.add('hidden');
+    if (none) none.classList.add('hidden');
+    if (note) note.classList.add('hidden');
+    return;
+  }
+  const v = await req<PhotoView>('/settings/photos');
+  if (!v) { row.classList.add('hidden'); return; }
+  const shown = photoRow(v);
+  row.classList.toggle('hidden', !shown.show);
+  if (hint) {
+    hint.classList.toggle('hidden', !shown.show);
+    hint.textContent = photoHint(v.send_dart_photos !== false, v.global_without_photos);
+  }
+  if (note) {
+    note.textContent = shown.show ? shown.line : '';
+    note.classList.toggle('hidden', !shown.show || !shown.line);
+  }
+  if (none) none.classList.toggle('hidden', v.stats_server !== false);
+  box.checked = v.send_dart_photos !== false;
+  box.disabled = !!v.fixed;
+  box.onchange = async () => {
+    const was = !box.checked;
+    if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+    if (msg) msg.textContent = '';
+    try {
+      const r = await adminFetch('/settings/photos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ send_dart_photos: box.checked }),
+      });
+      if (!r.ok) {
+        box.checked = was;
+        if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+        if (msg) msg.textContent = 'Could not save the photo choice.';
+        return;
+      }
+    } catch {
+      box.checked = was;
+      if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+      if (msg) msg.textContent = 'Could not save the photo choice.';
+      return;
+    }
+    void paintFirstPhotos();
+  };
 }
 
 // --- post-restart resume card --------------------------------------------------------------
@@ -440,13 +489,16 @@ $('newgame').onclick=()=>{
   const act = newGameAction(isOnlineBound(), isHostedSession())
   if(act==='end-match'){ $('online-end')?.click(); return }
   if(act==='room'){ location.href = hostedRoomHref(); return }
-  confirmAbandonIfPlaying(()=>{ showStartPicker(''); })
+  const left=st.VIEW                       // before the ask: ending the game forgets it
+  confirmAbandonIfPlaying(()=>{ showStartPicker('', left); })
 };
-// 🔁 repeat: same mode/players/config as the last game that actually started, one tap, no
-// picker — with several unranked players the starting order moves up by one. Falls back to the picker (like New game) when there's nothing to repeat yet.
+// 🔁 repeat: the game on the board once more, one tap, no picker — with several unranked players the
+// starting order moves up by one. This tablet did not start it: the picker, like New game. A
+// tournament match: back to its tournament, like New game.
 $('repeatgame').onclick=()=>{
-  const shown=shownGame(st.VIEW);          // before the ask: ending the game forgets it
-  confirmAbandonIfPlaying(()=>repeatLastGame(shown));
+  const left=st.VIEW, again=repeatOf(left);          // before the ask: ending the game forgets it
+  confirmAbandonIfPlaying(()=>again ? startAgain(again, true)
+    : showStartPicker(gameOwner(left)==='tournaments' ? '' : 'no previous game — pick one', left));
 };
 
 const ay=$('abandon-yes'), an=$('abandon-no')

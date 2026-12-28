@@ -32,6 +32,7 @@ import { init as initAdmins, paint as paintAdmins, refreshAdmins } from './admin
 import { landOnLockedPlay as landAfterArm } from '../lib/guest_lock_gates'
 import { isHostedSession } from '../lib/online/hosted_player'
 import { adminFetch } from '../lib/admin_fetch'
+import { photoHint, photoHosted, photoRow, type PhotoView } from '../lib/photo_pref'
 import { CONSENT_BACKUP_NOTE, REPLACE_BOARD_KEY } from '../lib/rescan_key'
 import { passphraseWarning } from '../lib/groups'
 import { setView } from '../app/views'
@@ -137,6 +138,7 @@ function openSettingsBody(){
   syncReplaceKey();
   loadCaller();
   void loadControl();
+  void loadPhotos();
 }
 export function openSettings(){
   // Guest lock gates Settings itself — except the toggle lives inside Settings,
@@ -481,6 +483,72 @@ export function init(opts: { jsErrs: () => number }): void {
   if(nudgeLater) nudgeLater.onclick = () => { void idsNudgeLater(); };
   wireCaller();
   wireAddons();
+  wirePhotos();
+}
+
+function photosMsg(text: string): void {
+  const el = $('set-photos-msg');
+  if (el) el.textContent = text;
+}
+
+let _globalWithoutPhotos = false;   // the stats server's last answer for this board
+
+async function loadPhotos(): Promise<void> {
+  const card = $('photos-section');
+  const none = $('photos-none');
+  const box = $('set-photos') as HTMLInputElement | null;
+  const hint = $('set-photos-hint');
+  const note = $('set-photos-note');
+  if (!card || !box || !hint) return;
+  const hosted = photoHosted();
+  if (!hosted.ask) {
+    card.classList.add('hidden');
+    if (none) none.classList.add('hidden');
+    return;
+  }
+  const v = await req<PhotoView>('/settings/photos');
+  if (!v) { card.classList.add('hidden'); if (none) none.classList.add('hidden'); return; }
+  const row = photoRow(v);
+  card.classList.toggle('hidden', !row.show);
+  if (none) {
+    none.textContent = row.line;
+    none.classList.toggle('hidden', v.stats_server !== false);
+  }
+  box.checked = v.send_dart_photos !== false;
+  box.disabled = !!v.fixed;
+  _globalWithoutPhotos = v.global_without_photos === true;
+  hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+  if (note) note.textContent = row.show ? row.line : '';
+}
+
+function wirePhotos(): void {
+  const box = $('set-photos') as HTMLInputElement | null;
+  if (!box) return;
+  box.onchange = async () => {
+    const hint = $('set-photos-hint');
+    const was = !box.checked;
+    if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+    photosMsg('');
+    try {
+      const r = await adminFetch('/settings/photos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ send_dart_photos: box.checked }),
+      });
+      if (!r.ok) {
+        box.checked = was;
+        if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+        photosMsg('Could not save the photo choice.');
+        return;
+      }
+    } catch {
+      box.checked = was;
+      if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+      photosMsg('Could not save the photo choice.');
+      return;
+    }
+    void loadPhotos();
+  };
 }
 
 // --- caller (board file <out_dir>/caller.json — never localStorage) -----------------------------

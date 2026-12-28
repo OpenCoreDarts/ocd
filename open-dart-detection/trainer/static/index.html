@@ -4104,7 +4104,7 @@ var init_labels = __esmMin((() => {
 		around_the_clock: "1→20 · advance on hit · any or doubles",
 		bobs_27: "doubles trainer",
 		shanghai: "S+D+T of a number",
-		x01: "170/301/501/701 · solo, 2–4 players, or 2v2 teams",
+		x01: "170/301/501/701 · double out or straight out",
 		hs3: "best 3-dart visit",
 		treble20: "T20 accuracy test · 30 darts",
 		treble20_until: "T20 until you've hit it N times · fewest darts",
@@ -9505,11 +9505,11 @@ function applySetView(view) {
 	for (const fn of shownListeners) fn(view);
 }
    
-                                                                          
-                                              
+                                                                                         
+                                                                                                
   
-function showHome(msg) {
-	setView(launchedFromView);
+function showHome(msg, owner) {
+	setView(owner || launchedFromView);
 	const m = $("msg-start");
 	if (m) m.textContent = msg ?? homeClockText();
 }
@@ -9625,7 +9625,7 @@ var init_views = __esmMin((() => {
 function bindRenderHooks(h) {
 	hooks$2 = h;
 }
-function hooksOrThrow() {
+function hooksOrThrow$1() {
 	if (!hooks$2) throw new Error("render hooks not bound (main.ts bindRenderHooks)");
 	return hooks$2;
 }
@@ -9782,7 +9782,7 @@ function _renderView(v) {
 	paintOnlineMatch(v);
 	if (!v.state) {
 		if (st.STARTING || performance.now() < st.START_UNTIL) {
-			hooksOrThrow().tournamentView(v);
+			hooksOrThrow$1().tournamentView(v);
 			return;
 		}
 		if (st.MODE) {
@@ -9791,11 +9791,11 @@ function _renderView(v) {
 			st.PLAN_KIND = null;
 			clearDarts();
 			$("seg-hl").style.display = "none";
-			if (!(v.online && v.online.bound)) showHome("⚠ board restarted — resume below if your game is still open");
+			if (!(v.online && v.online.bound)) showHome("⚠ board restarted — resume below if your game is still open", hooksOrThrow$1().gameOwner(st.VIEW));
 			setReady("idle");
-			hooksOrThrow().refreshResumable();
+			hooksOrThrow$1().refreshResumable();
 		}
-		hooksOrThrow().tournamentView(v);
+		hooksOrThrow$1().tournamentView(v);
 		return;
 	}
 	st.MODE = v.mode || v.state && v.state.game || st.MODE;
@@ -10003,7 +10003,7 @@ function _renderView(v) {
 			sv.textContent = st.BATCH ? "✓ Confirm visit" : "Save throw";
 		}
 	}
-	hooksOrThrow().tournamentView(v);
+	hooksOrThrow$1().tournamentView(v);
 }
 function syncVisit(v) {
 	if (st.BATCH) {
@@ -10711,7 +10711,7 @@ function reloadIfStale(v) {
 	if (isRelay()) return;
 	if (!v || v === "dev") return;
 	if (st.BACKEND_VER === null) st.BACKEND_VER = v;
-	if (v === "26.12.13") {
+	if (v === "26.12.18") {
 		hideStaleBanner();
 		return;
 	}
@@ -12391,7 +12391,8 @@ var init_help = __esmMin((() => {
 		checkout_style: {
 			title: "Checkout style",
 			html: `
-    <p>The shaded dart slots are <b>advice</b> — your finishing path. Scoring does not change. Pick a style per player (next to their colour); a 2-player 501 can mix them.</p>
+    <p>The shaded dart slots are <b>advice</b> — your finishing path. Scoring does not change.</p>
+    <p class="mt-2">Every player has their own style: pick it on the Trainer's player card, or on their Player ID screen under My settings. A 2-player 501 can mix them.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">
       <li><b>D20</b> — the common chart. Prefer the D20 family (D20 · D10 · D5). Never set up on a double unless that's the only legal out.</li>
       <li><b>D16</b> — cascade. Prefer D16 · D8 · D4 · D2. Same "no double as setup" rule.</li>
@@ -15241,7 +15242,7 @@ function question(name, sending, hosted) {
 			label: "Yes, send my games",
 			lines: [
 				"Your name, your Player ID, every dart and every score go to " + to + ".",
-				sending && sending.photos === false ? "No dart photos are sent." : "So do the camera pictures of your darts. They show the board and can show a bit of the room.",
+				sending && sending.photos === false ? "Dart photos are switched off on this board. If they are switched on later, the camera pictures of your new darts go too. They show the board and can show a bit of the room." : "So do the camera pictures of your darts. They show the board and can show a bit of the room.",
 				"You can join Groups: their members see your name and scores. The Global board and ranked matches ask you again."
 			]
 		},
@@ -17496,6 +17497,46 @@ var init_guest_lock_gates = __esmMin((() => {
 	init_guest_lock();
 }));
             
+                               
+                                                                                                               
+function photoHint(on, globalWithoutPhotos) {
+	const lines = [PHOTO_HINT, globalWithoutPhotos === true ? PHOTO_NOT_NEEDED : PHOTO_GLOBAL_NEEDS];
+	if (!on) lines.push(PHOTO_HINT_OFF);
+	return lines.join("\n");
+}
+function photoRow(v) {
+	if (v.stats_server === false) return {
+		show: false,
+		line: v.note || "No dart photos are sent."
+	};
+	if (!v.offered) return {
+		show: false,
+		line: ""
+	};
+	return {
+		show: true,
+		line: v.note || ""
+	};
+}
+function photoHosted() {
+	if (isHostedSession()) return {
+		show: false,
+		ask: false
+	};
+	return {
+		show: true,
+		ask: true
+	};
+}
+var PHOTO_HINT, PHOTO_NOT_NEEDED, PHOTO_GLOBAL_NEEDS, PHOTO_HINT_OFF;
+var init_photo_pref = __esmMin((() => {
+	init_hosted_player();
+	PHOTO_HINT = "Dart photos train the vision model and attach board photos to 180s.";
+	PHOTO_NOT_NEEDED = "Stats and leaderboards work without them. Please leave it on if you can: these photos help the detection get better.";
+	PHOTO_GLOBAL_NEEDS = "Your stats and the Board and Group lists work without them. Global needs them.";
+	PHOTO_HINT_OFF = "Off: your 180s have no photo, and the accuracy heatmap stays on this board.";
+}));
+            
                                   
 function loudness(x) {
 	const out = [];
@@ -17880,6 +17921,17 @@ function playOptsKey(mode) {
 function playSeatsKey(mode) {
 	return "dt_play_seats_" + mode;
 }
+                                                                  
+function playOptsRemembered(mode, stored) {
+	return mode === "x01" && !(stored && stored[X01_OPTS_MARK]) ? {} : { ...stored };
+}
+                                  
+function playOptsStored(mode, values) {
+	return mode === "x01" ? {
+		...values,
+		[X01_OPTS_MARK]: true
+	} : values;
+}
 function parseLineup(raw) {
 	if (!raw) return [];
 	try {
@@ -17988,7 +18040,7 @@ function seatNotSaved(index, tracked, statsOff) {
 	if (statsOff && statsOff[index]) return true;
 	return false;
 }
-var PLAY_LINEUP_KEY, PLAY_LAST_KEY, PLAY_START_OPTS, PLAY_DEFAULTS, PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, TWO_SIDES;
+var PLAY_LINEUP_KEY, PLAY_LAST_KEY, PLAY_START_OPTS, X01_OPTS_MARK, PRIMARY_SHELF, SECONDARY_SHELF, PARTY_SHELF, TWO_SIDES;
 var init_play_lineup = __esmMin((() => {
 	init_play_teams();
 	PLAY_LINEUP_KEY = "dt_play_lineup";
@@ -17997,10 +18049,7 @@ var init_play_lineup = __esmMin((() => {
 		keepDefault: true,
 		keepLastGame: true
 	};
-	PLAY_DEFAULTS = { x01: {
-		start: 301,
-		ranked: false
-	} };
+	X01_OPTS_MARK = "opens_on_501";
 	PRIMARY_SHELF = [
 		{
 			mode: "x01",
@@ -18209,7 +18258,7 @@ function openSettingsBody() {
 	syncGuestLockUi();
 	const vi = $("ver-info");
 	const _jsErrs = jsErrs();
-	if (vi) vi.textContent = "fe 26.12.13 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
+	if (vi) vi.textContent = "fe 26.12.18 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
 	showScreen$1("settings-pane");
 	loadGroups();
 	loadModels();
@@ -18219,6 +18268,7 @@ function openSettingsBody() {
 	syncReplaceKey();
 	loadCaller();
 	loadControl();
+	loadPhotos();
 }
 function openSettings() {
 	requestUnlock("settings", openSettingsBody);
@@ -18602,6 +18652,69 @@ function init$13(opts) {
 	};
 	wireCaller();
 	wireAddons();
+	wirePhotos();
+}
+function photosMsg(text) {
+	const el = $("set-photos-msg");
+	if (el) el.textContent = text;
+}
+async function loadPhotos() {
+	const card = $("photos-section");
+	const none = $("photos-none");
+	const box = $("set-photos");
+	const hint = $("set-photos-hint");
+	const note = $("set-photos-note");
+	if (!card || !box || !hint) return;
+	if (!photoHosted().ask) {
+		card.classList.add("hidden");
+		if (none) none.classList.add("hidden");
+		return;
+	}
+	const v = await req("/settings/photos");
+	if (!v) {
+		card.classList.add("hidden");
+		if (none) none.classList.add("hidden");
+		return;
+	}
+	const row = photoRow(v);
+	card.classList.toggle("hidden", !row.show);
+	if (none) {
+		none.textContent = row.line;
+		none.classList.toggle("hidden", v.stats_server !== false);
+	}
+	box.checked = v.send_dart_photos !== false;
+	box.disabled = !!v.fixed;
+	_globalWithoutPhotos = v.global_without_photos === true;
+	hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+	if (note) note.textContent = row.show ? row.line : "";
+}
+function wirePhotos() {
+	const box = $("set-photos");
+	if (!box) return;
+	box.onchange = async () => {
+		const hint = $("set-photos-hint");
+		const was = !box.checked;
+		if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+		photosMsg("");
+		try {
+			if (!(await adminFetch("/settings/photos", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ send_dart_photos: box.checked })
+			})).ok) {
+				box.checked = was;
+				if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+				photosMsg("Could not save the photo choice.");
+				return;
+			}
+		} catch {
+			box.checked = was;
+			if (hint) hint.textContent = photoHint(box.checked, _globalWithoutPhotos);
+			photosMsg("Could not save the photo choice.");
+			return;
+		}
+		loadPhotos();
+	};
 }
 function callerStatusText(body) {
 	if (!body.voice_installed) return "Voice not installed";
@@ -19013,7 +19126,7 @@ async function importArchive(name, label, keys) {
 		backupBusy = false;
 	}
 }
-var jsErrs, callerGen, _MONTHS, backupBusy, backupGen, backupDirEdited, backupDailyEdited, guestLockEdited, callerEdited, ARCHIVES_SHOWN, archivesAll;
+var jsErrs, _globalWithoutPhotos, callerGen, _MONTHS, backupBusy, backupGen, backupDirEdited, backupDailyEdited, guestLockEdited, callerEdited, ARCHIVES_SHOWN, archivesAll;
 var init_settings = __esmMin((() => {
 	init_board_id();
 	init_backup_left_out();
@@ -19037,6 +19150,7 @@ var init_settings = __esmMin((() => {
 	init_guest_lock_gates();
 	init_hosted_player();
 	init_admin_fetch();
+	init_photo_pref();
 	init_rescan_key();
 	init_groups();
 	init_views();
@@ -19045,6 +19159,7 @@ var init_settings = __esmMin((() => {
 	init_play_lineup();
 	st.RENDER = loadBoardRender();
 	jsErrs = () => 0;
+	_globalWithoutPhotos = false;
 	callerGen = 0;
 	_MONTHS = [
 		"Jan",
@@ -19084,8 +19199,8 @@ function oneGameStarter(c) {
 	const v = c.values.match_starter;
 	return UNRANKED_STARTER.when(c) && typeof v === "string" && v !== "off" ? { starter_mode: v } : {};
 }
-                                                                                           
-                                                                     
+                                                                                                  
+                                                    
 function withStarter(s) {
 	return {
 		...s,
@@ -19099,16 +19214,6 @@ function withStarter(s) {
 					...oneGameStarter(c)
 				}
 			} : b;
-		},
-		preset: (cfg) => {
-			const p = s.preset ? s.preset(cfg) : {};
-			return {
-				...p,
-				values: {
-					...p.values || {},
-					...starterPreset(cfg)
-				}
-			};
 		}
 	};
 }
@@ -19117,26 +19222,6 @@ function x01Finish(c) {
 	const per = c.n === 1 || handicapOn(c);
 	const seat = seatAnswersOf(X01_SEAT, c).finish;
 	return Array.from({ length: c.n }, (_x, i) => (per ? seat[i] : c.values.finish) !== "straight");
-}
-                                                                                     
-function openAs(mode, cfg) {
-	const c = { ...cfg || {} };
-	if (mode === "match501" && c.ranked === false) {
-		const preset = { ranked: false };
-		if (c.legs != null) preset.match_legs = c.legs;
-		if (c.starter_mode != null) preset.match_starter = c.starter_mode;
-		if (c.double_in === true) preset.double_in = true;
-		return {
-			mode: "x01",
-			preset
-		};
-	}
-	delete c.players;
-	if (mode === "x01") c.ranked = false;
-	return {
-		mode,
-		preset: c
-	};
 }
                                                                                
 function parseRoutes(txt) {
@@ -19183,19 +19268,17 @@ function coerce(o, v) {
 function presetValues(s, cfg) {
 	const out = {};
 	if (!cfg) return out;
-	const extra = s.preset ? s.preset(cfg).values || {} : {};
 	for (const o of allOpts(s)) {
-		if (!(o.id in cfg) && !(o.id in extra)) continue;
-		const v = o.id in extra ? extra[o.id] : cfg[o.id];
+		if (!(o.id in cfg)) continue;
+		const v = cfg[o.id];
 		if (o.kind === "seg" && !o.choices.some((c) => String(c.v) === String(v))) continue;
 		out[o.id] = coerce(o, v);
 	}
 	return out;
 }
-                                                                                                  
+                                                                   
 function presetSeats(s, cfg) {
-	if (!cfg || !s.preset) return {};
-	return s.preset(cfg).seats || {};
+	return cfg && s.presetSeats ? s.presetSeats(cfg) : {};
 }
 function initialValues(s, stored, given = {}) {
 	const out = {};
@@ -19286,7 +19369,7 @@ function seatChoices(o, answers, i) {
 	const taken = new Set(answers.filter((_v, j) => j !== i).map(String));
 	return o.choices.filter((ch) => !taken.has(String(ch.v)));
 }
-var handicapOn, rankedWhy, rankedPossible, rankedOn, LEGS, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, starterPreset, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, ON_OFF, PARTY_STARTS, PARTY_SEAT, oneOrEach, KILLER_SEAT, plain, pressureOpt, pressed, BASE, SETUPS, PLAIN, seatName;
+var handicapOn, rankedWhy, rankedPossible, rankedOn, rankedFits, LEGS, rankedLegsFrom, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, ON_OFF, PARTY_STARTS, PARTY_SEAT, oneOrEach, KILLER_SEAT, plain, pressureOpt, pressed, BASE, SETUPS, PLAIN, seatName;
 var init_setup_schema = __esmMin((() => {
 	handicapOn = (c) => c.values.handicap === true && c.n >= 2 && !c.teams;
 	rankedWhy = (c) => {
@@ -19298,6 +19381,7 @@ var init_setup_schema = __esmMin((() => {
 	};
 	rankedPossible = (c) => c.n === 2 && !c.teams && rankedWhy(c) === "";
 	rankedOn = (c) => rankedPossible(c) && c.values.ranked === true;
+	rankedFits = (c) => rankedPossible(c) && !rankedOn(c) && c.values.double_in !== true && (legged(c) || c.values.start === 501 && c.values.finish === "double" && c.values.catch_up !== true);
 	LEGS = {
 		kind: "seg",
 		id: "legs",
@@ -19319,6 +19403,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		]
 	};
+	rankedLegsFrom = (v) => Number((LEGS.choices.find((ch) => ch.v === Number(v.match_legs)) || { v: LEGS.def }).v);
 	STARTER = {
 		kind: "seg",
 		id: "starter",
@@ -19386,7 +19471,6 @@ var init_setup_schema = __esmMin((() => {
 			label: "Player 1"
 		}, ...STARTER.choices]
 	};
-	starterPreset = (cfg) => typeof cfg.starter_mode === "string" ? { match_starter: cfg.starter_mode } : {};
 	OWN_TURN_ORDER = [
 		"party501",
 		"gotcha",
@@ -19489,16 +19573,10 @@ var init_setup_schema = __esmMin((() => {
 		pressure: true
 	} : cfg;
 	BASE = {
-		players: {
-			min: 1,
-			max: 4,
-			def: 1
-		},
 		seat: [],
 		playerRows: [],
 		game: [],
 		match: [],
-		ranked: () => false,
 		build: (mode, players) => ({
 			mode,
 			cfg: plain(players)
@@ -19510,6 +19588,17 @@ var init_setup_schema = __esmMin((() => {
 			seat: X01_SEAT,
 			playerRows: [{ row: "checkout" }],
 			game: [
+				{
+					kind: "toggle",
+					id: "ranked",
+					label: "Ranked match",
+					def: false,
+					when: (c) => c.n === 2 && !c.teams,
+					enabled: rankedPossible,
+					note: rankedWhy,
+					promote: (c) => rankedFits(c) ? "This 501 can be ranked. Switch it on and it counts for the Elo ranking." : "",
+					turnOn: (v) => ({ legs: rankedLegsFrom(v) })
+				},
 				{
 					kind: "seg",
 					id: "start",
@@ -19546,15 +19635,6 @@ var init_setup_schema = __esmMin((() => {
 			],
 			match: [
 				{
-					kind: "toggle",
-					id: "ranked",
-					label: "Ranked match",
-					def: true,
-					when: (c) => c.n === 2 && !c.teams,
-					enabled: rankedPossible,
-					note: rankedWhy
-				},
-				{
 					...LEGS,
 					when: rankedOn
 				},
@@ -19566,14 +19646,7 @@ var init_setup_schema = __esmMin((() => {
 				CATCH_UP,
 				UNRANKED_STARTER
 			],
-			ranked: rankedOn,
-			title: (c, finish) => {
-				if (rankedOn(c)) return "501 · double-out · ranked match";
-				if (legged(c)) return `501 · double-out · first to ${c.values.match_legs} legs`;
-				const outs = finish ? Array.from({ length: c.n }, (_x, i) => finish[i] !== false) : x01Finish(c);
-				const out = outs.every(Boolean) ? "double-out" : outs.some(Boolean) ? "mixed finish" : "straight-out";
-				return `${handicapOn(c) ? "handicap" : c.values.start} · ${out}`;
-			},
+			title: (c) => `${c.values.start} · ${x01Finish(c)[0] ? "double-out" : "straight-out"}`,
 			build: (_mode, players, c, finish) => {
 				if (rankedOn(c)) return {
 					mode: "match501",
@@ -19610,54 +19683,12 @@ var init_setup_schema = __esmMin((() => {
 					cfg
 				};
 			},
-			preset: (cfg) => {
-				const start = cfg.start, dout = cfg.double_out;
-				const values = {};
-				const seats = {};
-				const outs = Array.isArray(dout) ? dout.map((d) => d === false ? "straight" : "double") : null;
-				if (Array.isArray(start) || outs && new Set(outs).size > 1) {
-					const n = Array.isArray(start) ? start.length : outs.length;
-					values.handicap = true;
-					seats.start = Array.isArray(start) ? start.map(Number) : Array.from({ length: n }, () => Number(start) || 501);
-					seats.finish = outs || Array.from({ length: n }, () => dout === false ? "straight" : "double");
-				} else if (dout === false || outs && outs[0] === "straight") {
-					values.finish = "straight";
-					seats.finish = ["straight"];
-				}
-				if (cfg.double_in === true) values.double_in = true;
-				return {
-					values,
-					seats
-				};
+			presetSeats: (cfg) => {
+				return (Array.isArray(cfg.double_out) ? cfg.double_out[0] : cfg.double_out) === false ? { finish: ["straight"] } : {};
 			}
-		},
-		match501: {
-			...BASE,
-			players: {
-				min: 2,
-				max: 2,
-				def: 2
-			},
-			playerRows: [{ row: "checkout" }],
-			match: [LEGS, STARTER],
-			ranked: () => true,
-			build: (mode, players, c) => ({
-				mode,
-				cfg: {
-					players,
-					legs: c.values.legs,
-					ranked: true,
-					starter_mode: c.values.starter
-				}
-			})
 		},
 		cricket: {
 			...BASE,
-			players: {
-				min: 1,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "variant",
@@ -19873,11 +19904,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		party501: {
 			...BASE,
-			players: {
-				min: 2,
-				max: Number.POSITIVE_INFINITY,
-				def: 2
-			},
 			seat: PARTY_SEAT,
 			game: [
 				{
@@ -19959,11 +19985,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		gotcha: {
 			...BASE,
-			players: {
-				min: 2,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "target",
@@ -19987,11 +20008,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		killer: {
 			...BASE,
-			players: {
-				min: 3,
-				max: 4,
-				def: 3
-			},
 			seat: KILLER_SEAT,
 			game: [{
 				kind: "seg",
@@ -20040,11 +20056,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		tictactoe: {
 			...BASE,
-			players: {
-				min: 2,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "toggle",
 				id: "randomize",
@@ -20062,11 +20073,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		golf: {
 			...BASE,
-			players: {
-				min: 1,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "holes",
@@ -20090,11 +20096,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		beat_score: {
 			...BASE,
-			players: {
-				min: 2,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "lives",
@@ -20118,11 +20119,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		scram: {
 			...BASE,
-			players: {
-				min: 2,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "targets",
@@ -20146,11 +20142,6 @@ var init_setup_schema = __esmMin((() => {
 		},
 		pin_sniper: {
 			...BASE,
-			players: {
-				min: 2,
-				max: 4,
-				def: 2
-			},
 			game: [{
 				kind: "seg",
 				id: "rounds",
@@ -20173,7 +20164,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		}
 	};
-	for (const m of Object.keys(SETUPS)) if (m !== "match501" && !OWN_TURN_ORDER.includes(m)) SETUPS[m] = withStarter(SETUPS[m]);
+	for (const m of Object.keys(SETUPS)) if (!OWN_TURN_ORDER.includes(m)) SETUPS[m] = withStarter(SETUPS[m]);
 	PLAIN = withStarter(BASE);
 	seatName = (name) => name.trim().toLowerCase();
 }));
@@ -20182,38 +20173,19 @@ var init_setup_schema = __esmMin((() => {
 function bindSetupHooks(h) {
 	hooks = h;
 }
-function renderStartMsg$1(v, fallback) {
+function hooksOrThrow() {
 	if (!hooks) throw new Error("panes/setup: bindSetupHooks() was not called");
-	hooks.renderStartMsg(v, fallback);
-}
-                                                                              
-function allSignedIn() {
-	for (let i = 0; i < SETUP_N; i++) {
-		const n = slotName(i).toLowerCase();
-		if (!n || !isSignedIn(n)) return false;
-	}
-	return true;
-}
-                                                                                            
-function offGlobal() {
-	return [...Array(SETUP_N).keys()].map(slotName).find((n) => staysOffGlobal(STATUS[n.toLowerCase()]));
+	return hooks;
 }
 async function showSetup(mode, preset, opts = {}) {
 	OPENED = opts;
-	const played = preset && Array.isArray(preset.players) ? preset.players.length : 0;
-	if (preset) {
-		const o = openAs(mode, preset);
-		mode = o.mode;
-		preset = o.preset;
-	}
+	const match = mode === "match501";
+	if (match) mode = "x01";
+	if (match || preset && Array.isArray(preset.players) && preset.players.length > 1) preset = void 0;
 	SETUP_MODE = mode;
 	SETUP = setupFor(mode);
-	SETUP_N = played ? Math.max(SETUP.players.min, Math.min(SETUP.players.max, played)) : SETUP.players.def;
-	ACTIVE_SLOT = 0;
 	SEATS = presetSeats(SETUP, preset);
-	RANKED_OK = false;
-	LAST_RANKABLE = "";
-	EDITING.clear();
+	EDITING = false;
 	$("setup-slots").innerHTML = "";
 	VALUES = initialValues(SETUP, stored, {
 		starter: loadStarterMode(),
@@ -20233,7 +20205,7 @@ async function showSetup(mode, preset, opts = {}) {
 		if (_r.length) {
 			ROSTER = mergeHostedPlayer(_r);
 			ingestCheckout(ROSTER);
-			renderSetupSlots();
+			renderSetup();
 		}
 	}, 1500);
 	ROSTER = mergeHostedPlayer(ROSTER);
@@ -20245,7 +20217,7 @@ async function showSetup(mode, preset, opts = {}) {
 			player: String(hit.name)
 		};
 	}
-	renderSetupSlots();
+	renderSetup();
 	if (opts.from) hideScreen(opts.from);
 	showScreen$1("setup-pane");
 }
@@ -20294,42 +20266,31 @@ function setValue(id, raw) {
 function renderOpts() {
 	Object.assign(VALUES, settle(SETUP, ctx()));
 	const c = ctx();
-	for (const [card, box, opts] of [[
-		"setup-game",
-		"setup-game-opts",
-		SETUP.game
-	], [
-		"setup-match",
-		"setup-match-opts",
-		SETUP.match
-	]]) {
-		const vis = shown$1(opts, c);
-		$(card).classList.toggle("hidden", !vis.length);
-		const el = $(box);
-		el.innerHTML = vis.map(optHtml).join("");
-		for (const b of el.querySelectorAll(".su-seg[data-opt]>button")) b.onclick = () => {
-			setValue(b.parentElement.dataset.opt, b.dataset.v);
-			renderSetupSlots();
-		};
-		for (const b of el.querySelectorAll("[data-step]")) b.onclick = () => {
-			const id = b.dataset.step;
-			setValue(id, Number(VALUES[id]) + Number(b.dataset.d));
-			renderOpts();
-		};
-		for (const b of el.querySelectorAll("[data-toggle]")) b.onchange = () => {
-			setValue(b.dataset.toggle, b.checked);
-			renderSetupSlots();
-		};
-		for (const b of el.querySelectorAll("[data-text]")) b.oninput = () => setValue(b.dataset.text, b.value);
-	}
-	refreshRankState();
+	const vis = shown$1(allOpts(SETUP), c);
+	$("setup-game").classList.toggle("hidden", !vis.length);
+	const el = $("setup-game-opts");
+	el.innerHTML = vis.map(optHtml).join("");
+	for (const b of el.querySelectorAll(".su-seg[data-opt]>button")) b.onclick = () => {
+		setValue(b.parentElement.dataset.opt, b.dataset.v);
+		renderSetup();
+	};
+	for (const b of el.querySelectorAll("[data-step]")) b.onclick = () => {
+		const id = b.dataset.step;
+		setValue(id, Number(VALUES[id]) + Number(b.dataset.d));
+		renderOpts();
+	};
+	for (const b of el.querySelectorAll("[data-toggle]")) b.onchange = () => {
+		setValue(b.dataset.toggle, b.checked);
+		renderSetup();
+	};
+	for (const b of el.querySelectorAll("[data-text]")) b.oninput = () => setValue(b.dataset.text, b.value);
 }
-function checkoutRowHtml(i, name) {
+function checkoutRowHtml(name) {
 	const cur = checkoutStyle(name);
-	return "<div class=\"su-row\" data-cout=\"" + i + "\"><span class=\"su-lbl\">Checkout tips</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"Checkout tips, player " + (i + 1) + "\">" + CHECKOUT_CHIPS.map((c) => radio(c.label, "data-cout-slot=\"" + i + "\" data-cout-style=\"" + c.id + "\"", cur === c.id)).join("") + "</div><button type=\"button\" data-cout-help=\"1\" class=\"su-q\" title=\"checkout styles\" aria-label=\"checkout styles\">?</button></div>";
+	return "<div class=\"su-row\" data-cout=\"1\"><span class=\"su-lbl\">Checkout tips</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"Checkout tips\">" + CHECKOUT_CHIPS.map((c) => radio(c.label, "data-cout-style=\"" + c.id + "\"", cur === c.id)).join("") + "</div><button type=\"button\" data-cout-help=\"1\" class=\"su-q\" title=\"checkout styles\" aria-label=\"checkout styles\">?</button></div>";
 }
 function wireCheckout(root) {
-	for (const b of root.querySelectorAll("[data-cout-style]")) b.onclick = () => pickCheckout(+b.dataset.coutSlot, b.dataset.coutStyle);
+	for (const b of root.querySelectorAll("[data-cout-style]")) b.onclick = () => pickCheckout(b.dataset.coutStyle);
 	for (const b of root.querySelectorAll("[data-cout-help]")) b.onclick = () => showHelp("checkout_style");
 }
    
@@ -20342,19 +20303,19 @@ function wireCheckout(root) {
 function slotClock(s) {
 	return s?.guest && !s.locked ? guestClockAttrs(s.exp, "🔑 ") : "";
 }
-function signHtml(i, name) {
-	const ok = isSignedIn(name);
-	return "<button type=\"button\" data-slot=\"" + i + "\" class=\"slot-id su-sign" + (ok ? " is-ok" : "") + "\" aria-label=\"" + (ok ? "Player " + (i + 1) + " has a Player ID — manage it" : "Add a Player ID for player " + (i + 1)) + "\"" + slotClock(STATUS[name.trim().toLowerCase()]) + ">" + esc$5(slotIdLabel(STATUS[name.trim().toLowerCase()])) + "</button>";
+function signHtml(name) {
+	const ok = isSignedIn(name), s = STATUS[name.trim().toLowerCase()];
+	return "<button type=\"button\" id=\"slot-id\" class=\"slot-id su-sign" + (ok ? " is-ok" : "") + "\" aria-label=\"" + signAria(ok) + "\"" + slotClock(s) + ">" + esc$5(slotIdLabel(s)) + "</button>";
 }
                                                                                                 
-function toggleIdPop(i) {
-	const nm = slotName(i);
+function toggleIdPop() {
+	const nm = slotName();
 	const named = validPlayer(nm);
 	if (named && isSignedIn(nm)) {
 		openPlayerIdFor(nm, refreshClaims);
 		return;
 	}
-	const pop = $("idpop-" + i);
+	const pop = $("idpop");
 	if (!pop) return;
 	if (!pop.classList.contains("hidden")) {
 		pop.classList.add("hidden");
@@ -20365,7 +20326,7 @@ function toggleIdPop(i) {
 	if (isHostedSession()) return;
 	pop.querySelector("[data-id-guest]").onclick = () => {
 		pop.classList.add("hidden");
-		guestInto(i);
+		openGuest();
 	};
 	if (!named) {
 		say$1("Name this player first to scan or create an ID — a guest pass needs no name", true);
@@ -20373,170 +20334,110 @@ function toggleIdPop(i) {
 	}
 	pop.querySelector("[data-id-scan]").onclick = () => {
 		pop.classList.add("hidden");
-		scanSlot(i);
+		scanId();
 	};
 	pop.querySelector("[data-id-type]").onclick = () => {
 		pop.classList.add("hidden");
-		openPlayerIdFor(slotName(i), refreshClaims, "claim-import");
+		openPlayerIdFor(slotName(), refreshClaims, "claim-import");
 	};
 	pop.querySelector("[data-id-new]").onclick = () => {
 		pop.classList.add("hidden");
-		openPlayerIdFor(slotName(i), refreshClaims);
+		openPlayerIdFor(slotName(), refreshClaims);
 	};
 }
-                                                                                       
+                                                                                         
                                                                                       
-function renderSetupSlots(ask = true) {
+function renderSetup(ask = true) {
 	const box = $("setup-slots");
-	const typed = [...box.querySelectorAll("input[id^=\"slot-\"]")].map((x) => x.value);
-	const focused = document.activeElement?.id || "";
-	if (focused.startsWith("slot-")) EDITING.add(+focused.slice(5) || 0);
-	const had = typed.length > 0;
-	SETUP_N = Math.max(SETUP.players.min, Math.min(SETUP.players.max, SETUP_N));
-	if (ACTIVE_SLOT >= SETUP_N) ACTIVE_SLOT = 0;
-	const rows = playerRows(SETUP, ctx());
-	const seats = seatOpts(SETUP, ctx()), answers = seatAnswers(SETUP, ctx());
-	const seed = (i) => had ? typed[i] || "" : i === 0 ? firstName() : "";
-	const isOpen = (i) => EDITING.has(i) || !validPlayer(seed(i));
-	if (!isOpen(ACTIVE_SLOT)) {
-		const free = [...Array(SETUP_N).keys()].find(isOpen);
-		if (free !== void 0) ACTIVE_SLOT = free;
+	const before = nameField();
+	const typing = !!before && document.activeElement === before;
+	if (typing) EDITING = true;
+	const name = before ? before.value : firstName();
+	const compact = validPlayer(name) && !EDITING;
+	const home = ($("name").value || "").trim().toLowerCase();
+	const rows = playerRows(SETUP, ctx()), answers = seatAnswers(SETUP, ctx());
+	box.innerHTML = "<div class=\"su-player" + (compact ? " is-compact" : "") + "\"><div class=\"su-pl-top\"><button type=\"button\" id=\"slot-color\" class=\"su-sw\" style=\"background:" + accent(name, 0) + "\" title=\"player color\" aria-label=\"Player color\"></button>" + (compact ? "<span class=\"su-who\"><b>" + esc$5(name) + "</b>" + (name.trim().toLowerCase() === home ? "<span class=\"su-from\">from home</span>" : "") + "</span>" : "") + "<input id=\"slot-0\" class=\"su-name" + (compact ? " hidden" : "") + "\" aria-label=\"Player name\" placeholder=\"Player 1\" value=\"" + esc$5(name) + "\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"none\" spellcheck=\"false\">" + signHtml(name) + (compact ? "<button type=\"button\" class=\"su-change\" data-change=\"0\" aria-label=\"Change player\">Change</button>" : "") + "</div><div id=\"idpop\" class=\"hidden su-idpop\"></div><div id=\"cpop\" class=\"hidden su-cpop\"></div>" + seatOpts(SETUP, ctx()).map((o) => seatHtml(o, answers[o.id][0])).join("") + (rows.includes("checkout") ? checkoutRowHtml(name) : "") + "</div>";
+	const field = nameField();
+	if (typing) {
+		field.focus();
+		const n = field.value.length;
+		try {
+			field.setSelectionRange(n, n);
+		} catch (e) {}
 	}
-	let html = "";
-	for (let i = 0; i < SETUP_N; i++) {
-		const def = seed(i);
-		const compact = validPlayer(def) && !EDITING.has(i);
-		const home = ($("name").value || "").trim().toLowerCase();
-		html += "<div class=\"su-player" + (i === ACTIVE_SLOT && SETUP_N > 1 ? " is-active" : "") + (compact ? " is-compact" : "") + "\" data-pl=\"" + i + "\"><div class=\"su-pl-top\"><button type=\"button\" data-cslot=\"" + i + "\" class=\"slot-color su-sw\" style=\"background:" + accent(def, i) + "\" title=\"player color\" aria-label=\"Color of player " + (i + 1) + "\"></button>" + (compact ? "<span class=\"su-who\"><b>" + esc$5(def) + "</b>" + (i === 0 && def.trim().toLowerCase() === home ? "<span class=\"su-from\">from home</span>" : "") + "</span>" : "") + "<input id=\"slot-" + i + "\" class=\"su-name" + (compact ? " hidden" : "") + "\" aria-label=\"Name of player " + (i + 1) + "\" placeholder=\"Player " + (i + 1) + "\" value=\"" + esc$5(def) + "\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"none\" spellcheck=\"false\">" + signHtml(i, def) + (compact ? "<button type=\"button\" class=\"su-change\" data-change=\"" + i + "\" aria-label=\"Change player " + (i + 1) + "\">Change</button>" : "") + "</div><div id=\"idpop-" + i + "\" class=\"hidden su-idpop\"></div><div id=\"cpop-" + i + "\" class=\"hidden su-cpop\"></div>";
-		for (const o of seats) html += seatHtml(o, i, answers[o.id]);
-		if (rows.includes("checkout")) html += checkoutRowHtml(i, def);
-		html += "</div>";
-	}
-	box.innerHTML = html;
-	if (focused.startsWith("slot-")) {
-		const f = $(focused);
-		if (f) {
-			f.focus();
-			const n = f.value.length;
-			try {
-				f.setSelectionRange(n, n);
-			} catch (e) {}
-		}
-	}
-	$("setup-count-row").classList.toggle("hidden", SETUP.players.min === SETUP.players.max);
-	for (const b of document.querySelectorAll(".setup-n")) {
-		const n = +b.dataset.n;
-		b.classList.toggle("on", n === SETUP_N);
-		b.setAttribute("aria-checked", String(n === SETUP_N));
-		b.classList.toggle("hidden", n < SETUP.players.min || n > SETUP.players.max);
-	}
-	for (const b of box.querySelectorAll(".slot-id")) b.onclick = () => toggleIdPop(+b.dataset.slot);
-	for (const b of box.querySelectorAll("[data-change]")) b.onclick = () => {
-		const i = +b.dataset.change;
-		EDITING.add(i);
-		ACTIVE_SLOT = i;
-		renderSetupSlots(false);
-		const f = $("slot-" + i);
+	$("setup-open-play").classList.toggle("hidden", !hooksOrThrow().canStartFromHere());
+	$("slot-id").onclick = toggleIdPop;
+	const change = box.querySelector("[data-change]");
+	if (change) change.onclick = () => {
+		EDITING = true;
+		renderSetup(false);
+		const f = nameField();
 		if (f) {
 			f.focus();
 			f.select();
 		}
 	};
-	for (const b of box.querySelectorAll("[data-seat]>button")) {
-		const g = b.parentElement;
-		b.onclick = () => {
-			setSeat(g.dataset.seat, +g.dataset.i, b.dataset.v);
-			renderSetupSlots();
-		};
-	}
-	for (const sel of box.querySelectorAll("select[data-seat-pick]")) sel.onchange = () => {
-		setSeat(sel.dataset.seatPick, +sel.dataset.i, sel.value);
-		renderSetupSlots();
+	for (const b of box.querySelectorAll("[data-seat]>button")) b.onclick = () => {
+		setSeat(b.parentElement.dataset.seat, b.dataset.v);
+		renderSetup();
 	};
-	for (const b of box.querySelectorAll(".slot-color")) b.onclick = () => toggleColorPop(+b.dataset.cslot);
+	$("slot-color").onclick = toggleColorPop;
 	wireCheckout(box);
-	for (const inp of box.querySelectorAll("input[id^=\"slot-\"]")) {
-		const i = +inp.id.slice(5) || 0;
-		inp.oninput = () => {
-			renderRoster$1();
-			updateSwatch(i);
-			refreshCheckoutRow(i);
-			refreshSign(i);
-			queueClaims();
-		};
-		inp.onfocus = () => {
-			ACTIVE_SLOT = i;
-			inp.select();
-			markActive();
-			renderRoster$1();
-		};
-	}
+	field.oninput = () => {
+		renderRoster$1();
+		updateSwatch();
+		refreshCheckoutRow();
+		refreshSign();
+		queueClaims();
+	};
+	field.onfocus = () => field.select();
 	renderRoster$1();
 	renderOpts();
 	paintTitle();
 	if (ask) refreshClaims();
 }
-                                                                                           
-function seatHtml(o, i, answers) {
-	const cur = String(answers[i]), aria = esc$5(o.label) + ", player " + (i + 1);
-	const choices = seatChoices(o, answers, i);
-	if (o.kind === "pick") return "<label class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><select class=\"min-h-[44px] px-3 rounded-theme bg-surface-2 text-base font-bold\" data-seat-pick=\"" + o.id + "\" data-i=\"" + i + "\" aria-label=\"" + aria + "\">" + choices.map((ch) => "<option value=\"" + esc$5(String(ch.v)) + "\"" + (String(ch.v) === cur ? " selected" : "") + ">" + esc$5(ch.label) + "</option>").join("") + "</select></label>";
-	return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"" + aria + "\" data-seat=\"" + o.id + "\" data-i=\"" + i + "\">" + choices.map((ch) => radio(esc$5(ch.label), "data-v=\"" + esc$5(String(ch.v)) + "\"", String(ch.v) === cur)).join("") + "</div></div>";
+                                                                    
+function seatHtml(o, answer) {
+	return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"" + esc$5(o.label) + "\" data-seat=\"" + o.id + "\">" + o.choices.map((ch) => radio(esc$5(ch.label), "data-v=\"" + esc$5(String(ch.v)) + "\"", ch.v === answer)).join("") + "</div></div>";
 }
-                                                                                                 
-function setSeat(id, i, raw) {
-	const o = SETUP.seat.find((x) => x.id === id);
-	if (!o) return;
-	const hit = o.choices.find((ch) => String(ch.v) === raw);
-	if (!hit) return;
-	const row = [...seatAnswers(SETUP, ctx())[id]];
-	row[i] = hit.v;
-	SEATS[id] = row;
+function setSeat(id, raw) {
+	const hit = SETUP.seat.find((x) => x.id === id)?.choices.find((ch) => String(ch.v) === raw);
+	if (hit) SEATS[id] = [hit.v];
 }
-function markActive() {
-	for (const el of document.querySelectorAll("#setup-slots .su-player")) el.classList.toggle("is-active", SETUP_N > 1 && Number(el.dataset.pl) === ACTIVE_SLOT);
-}
-   
                                                                                             
-                                                                                         
-                                                           
-  
-                                                                                                       
-function guestInto(i, renew) {
+function openGuest(renew) {
 	openGuestPane((display) => {
-		const inp = $("slot-" + i);
-		if (inp) inp.value = display;
-		EDITING.delete(i);
-		renderSetupSlots(false);
+		const f = nameField();
+		if (f) f.value = display;
+		EDITING = false;
+		renderSetup(false);
 		refreshClaims();
 	}, renew ? { renew } : {});
 }
+   
+                                                                       
+                                                                                         
+                                                           
+  
 function renderRoster$1() {
 	const box = $("setup-roster");
 	if (!box) return;
 	box.innerHTML = "";
-	const open = [...Array(SETUP_N).keys()].some((i) => EDITING.has(i) || !validPlayer(slotName(i)));
-	if (!ROSTER.length || !open) {
+	if (!ROSTER.length || !(EDITING || !validPlayer(slotName()))) {
 		box.classList.add("hidden");
 		return;
 	}
 	box.classList.remove("hidden");
-	const val = (i) => slotName(i).toLowerCase();
-	const cur = val(ACTIVE_SLOT);
-	const taken =                 new Set();
-	for (let i = 0; i < SETUP_N; i++) if (i !== ACTIVE_SLOT && val(i)) taken.add(val(i));
+	const cur = slotName().toLowerCase();
 	const head = document.createElement("div");
-	head.textContent = SETUP_N > 1 ? "Tap a name to fill player " + (ACTIVE_SLOT + 1) : "Tap a name to change the player";
+	head.textContent = "Tap a name to change the player";
 	box.appendChild(head);
 	for (const p of ROSTER) {
-		const k = (p.name || "").toLowerCase(), used = taken.has(k);
+		const k = (p.name || "").toLowerCase();
 		const b = document.createElement("button");
 		b.type = "button";
 		const lockedGuest = closedName(p);
-		if (used) {
-			b.className = "is-used";
-			b.disabled = true;
-		} else if (k === cur) b.className = "is-cur";
+		if (k === cur) b.className = "is-cur";
 		if (lockedGuest) {
 			b.classList.add("is-locked");
 			b.style.opacity = "0.5";
@@ -20549,54 +20450,51 @@ function renderRoster$1() {
 			b.appendChild(dot);
 		}
 		b.appendChild(document.createTextNode(p.name));
-		if (used) b.title = "already player " + ([...Array(SETUP_N).keys()].find((i) => val(i) === k) + 1);
-		else if (lockedGuest) {
+		if (lockedGuest) {
 			b.title = p.guest ? "guest pass ended — open a new one" : "needs their Player ID — open a guest pass";
-			b.onclick = () => guestInto(ACTIVE_SLOT, p.name);
+			b.onclick = () => openGuest(p.name);
 		} else b.onclick = () => {
-			const inp = $("slot-" + ACTIVE_SLOT);
-			if (!inp) return;
-			inp.value = p.name;
-			EDITING.delete(ACTIVE_SLOT);
-			const nextEmpty = [...Array(SETUP_N).keys()].find((i) => i !== ACTIVE_SLOT && !validPlayer(slotName(i)));
-			if (nextEmpty !== void 0) ACTIVE_SLOT = nextEmpty;
-			renderSetupSlots(false);
+			const f = nameField();
+			if (!f) return;
+			f.value = p.name;
+			EDITING = false;
+			renderSetup(false);
 			refreshClaims();
 		};
 		box.appendChild(b);
 	}
 }
                                                                                        
-function flagName(i) {
-	if (!EDITING.has(i)) {
-		EDITING.add(i);
-		renderSetupSlots(false);
+function flagName() {
+	if (!EDITING) {
+		EDITING = true;
+		renderSetup(false);
 	}
-	const inp = $("slot-" + i);
-	if (!inp) return;
-	inp.setAttribute("aria-invalid", "true");
-	inp.focus();
-	inp.addEventListener("input", () => inp.removeAttribute("aria-invalid"), { once: true });
+	const f = nameField();
+	if (!f) return;
+	f.setAttribute("aria-invalid", "true");
+	f.focus();
+	f.addEventListener("input", () => f.removeAttribute("aria-invalid"), { once: true });
 }
-function slotName(i) {
-	return (($("slot-" + i) || { value: "" }).value || "").trim();
+function slotName() {
+	return (nameField()?.value || "").trim();
 }
-function updateSwatch(i) {
-	const b = document.querySelector(".slot-color[data-cslot=\"" + i + "\"]");
-	if (b) b.style.background = accent(slotName(i), i);
+function updateSwatch() {
+	const b = $("slot-color");
+	if (b) b.style.background = accent(slotName(), 0);
 }
-function refreshCheckoutRow(i) {
-	const wrap = document.querySelector("[data-cout=\"" + i + "\"]");
-	if (!wrap || !wrap.parentElement) return;
-	wrap.outerHTML = checkoutRowHtml(i, slotName(i));
-	const next = document.querySelector("[data-cout=\"" + i + "\"]");
-	if (next) wireCheckout(next);
+function refreshCheckoutRow() {
+	const row = () => $("setup-slots").querySelector("[data-cout]");
+	const old = row();
+	if (!old) return;
+	old.outerHTML = checkoutRowHtml(slotName());
+	wireCheckout(row());
 }
-function refreshSign(i) {
-	const b = document.querySelector(".slot-id[data-slot=\"" + i + "\"]");
+function refreshSign() {
+	const b = $("slot-id");
 	if (!b) return;
-	const ok = isSignedIn(slotName(i));
-	const st = STATUS[slotName(i).toLowerCase()];
+	const ok = isSignedIn(slotName());
+	const st = STATUS[slotName().toLowerCase()];
 	b.classList.toggle("is-ok", ok);
 	b.textContent = slotIdLabel(st);
 	if (st?.guest && !st.locked && st.exp) markGuestClock(b, st.exp, "🔑 ");
@@ -20604,14 +20502,11 @@ function refreshSign(i) {
 		delete b.dataset.guestExp;
 		delete b.dataset.guestPre;
 	}
-	b.setAttribute("aria-label", ok ? "Player " + (i + 1) + " has a Player ID — manage it" : "Add a Player ID for player " + (i + 1));
-	if (ok) {
-		const pop = $("idpop-" + i);
-		if (pop) pop.classList.add("hidden");
-	}
+	b.setAttribute("aria-label", signAria(ok));
+	if (ok) $("idpop").classList.add("hidden");
 }
-async function pickCheckout(i, style) {
-	const nm = slotName(i);
+async function pickCheckout(style) {
+	const nm = slotName();
 	if (!validPlayer(nm)) {
 		say$1("name this player first, then pick a checkout style", true);
 		return;
@@ -20629,19 +20524,19 @@ async function pickCheckout(i, style) {
 			return;
 		}
 		st.PLAYER_CHECKOUT[normName(nm)] = style;
-		refreshCheckoutRow(i);
+		refreshCheckoutRow();
 	} catch (e) {
 		say$1("could not save that checkout style", true);
 	}
 }
-function toggleColorPop(i) {
-	const pop = $("cpop-" + i);
+function toggleColorPop() {
+	const pop = $("cpop");
 	if (!pop) return;
 	if (!pop.classList.contains("hidden")) {
 		pop.classList.add("hidden");
 		return;
 	}
-	const nm = slotName(i);
+	const nm = slotName();
 	if (!validPlayer(nm)) {
 		say$1("name this player first, then pick a color", true);
 		return;
@@ -20651,22 +20546,22 @@ function toggleColorPop(i) {
 	for (const c of PICKER_COLORS) {
 		const b = document.createElement("button");
 		b.type = "button";
-		b.className = "su-swatch" + (accent(nm, i) === c ? " on" : "");
-		b.setAttribute("aria-label", "color " + c + (accent(nm, i) === c ? " (current)" : ""));
+		b.className = "su-swatch" + (accent(nm, 0) === c ? " on" : "");
+		b.setAttribute("aria-label", "color " + c + (accent(nm, 0) === c ? " (current)" : ""));
 		b.style.background = c;
-		b.onclick = () => pickColor(i, nm, c);
+		b.onclick = () => pickColor(nm, c);
 		pop.appendChild(b);
 	}
 	const custom = document.createElement("input");
 	custom.type = "color";
-	custom.value = accent(nm, i);
+	custom.value = accent(nm, 0);
 	custom.className = "su-swatch";
 	custom.setAttribute("aria-label", "any other color");
 	custom.title = "any other color";
-	custom.onchange = () => pickColor(i, nm, custom.value);
+	custom.onchange = () => pickColor(nm, custom.value);
 	pop.appendChild(custom);
 }
-async function pickColor(i, nm, color) {
+async function pickColor(nm, color) {
 	try {
 		if (!(await boardFetch("/roster/color", {
 			method: "POST",
@@ -20680,9 +20575,9 @@ async function pickColor(i, nm, color) {
 			return;
 		}
 		st.PLAYER_COLORS[normName(nm)] = color.toLowerCase();
-		const pop = $("cpop-" + i);
+		const pop = $("cpop");
 		if (pop) pop.classList.add("hidden");
-		updateSwatch(i);
+		updateSwatch();
 		renderRoster$1();
 	} catch (e) {
 		say$1("could not save that color", true);
@@ -20692,41 +20587,15 @@ function queueClaims() {
 	if (claimsTimer) clearTimeout(claimsTimer);
 	claimsTimer = setTimeout(refreshClaims, 350);
 }
-                                                                                                      
+                                                                                      
 async function refreshClaims() {
-	const names = [...Array(SETUP_N).keys()].map(slotName).filter(Boolean);
-	await Promise.all(names.map(async (n) => {
-		try {
-			STATUS[n.toLowerCase()] = await (await boardFetch("/identity/status?player=" + encodeURIComponent(n))).json();
-		} catch (e) {
-			STATUS[n.toLowerCase()] = { claimed: false };
-		}
-	}));
-	for (let i = 0; i < SETUP_N; i++) refreshSign(i);
-	const now = rankable();
-	if (now !== LAST_RANKABLE) {
-		LAST_RANKABLE = now;
-		renderSetupSlots(false);
-	} else refreshRankState();
-}
-   
-                                                               
-                                                                                         
-                                                                             
-  
-function refreshRankState() {
-	const box = $("setup-rank-state");
-	if (!SETUP.ranked(ctx())) {
-		box.classList.add("hidden");
-		RANKED_OK = false;
-		return;
+	const n = slotName();
+	if (n) try {
+		STATUS[n.toLowerCase()] = await (await boardFetch("/identity/status?player=" + encodeURIComponent(n))).json();
+	} catch (e) {
+		STATUS[n.toLowerCase()] = { claimed: false };
 	}
-	const names = [...Array(SETUP_N).keys()].map(slotName);
-	const missing = names.map((n, i) => !n || !isSignedIn(n) ? n || "Player " + (i + 1) : "").filter(Boolean);
-	RANKED_OK = names.length === 2 && !missing.length;
-	box.classList.remove("hidden");
-	box.classList.toggle("is-ok", RANKED_OK);
-	box.innerHTML = RANKED_OK ? "Both players have a Player ID — this match counts for the Elo ranking." : "<b>" + esc$5(missing.join(" and ")) + (missing.length > 1 ? " have" : " has") + " no Player ID yet.</b> A ranked match needs one for both players — tap “Add ID” next to the name.";
+	refreshSign();
 }
 async function startGame(mode, players, cfg, opts = {}) {
 	if (!opts.keepDefault) {
@@ -20793,23 +20662,23 @@ async function startGame(mode, players, cfg, opts = {}) {
 	else if (s.game === "killer_claim") msg = (s.current_player || players[0]) + " — throw weak-handed to claim a number";
 	else if (players.length > 1) msg = (s.current_player || players[0]) + " to throw first — 3 darts, then pull";
 	else msg = st.AUTO ? "" : st.HAS_MODEL ? "throw → Detect → Save (tap to fix)" : "throw 3 darts, tap each, Save";
-	renderStartMsg$1(v, msg);
+	hooksOrThrow().renderStartMsg(v, msg);
 	return true;
 }
-                                                                                   
+                                                                                       
                                                      
-async function slotLinked(i, nm, r) {
+async function idLinked(nm, r) {
 	const body = await r.json().catch(() => ({}));
 	const to = String(body.player || nm);
 	if (to.toLowerCase() !== nm.toLowerCase()) {
-		const inp = $("slot-" + i);
-		if (inp) inp.value = to;
+		const f = nameField();
+		if (f) f.value = to;
 	}
 	say$1("✓ " + to + "’s Player ID is linked");
 	refreshClaims();
 }
-async function scanSlot(i) {
-	const nm = ($("slot-" + i).value || "").trim();
+async function scanId() {
+	const nm = slotName();
 	if (!nm) {
 		say$1("Name this player first, then scan", true);
 		return;
@@ -20832,7 +20701,7 @@ async function scanSlot(i) {
 				})
 			});
 			if (r.ok) {
-				await slotLinked(i, nm, r);
+				await idLinked(nm, r);
 				return;
 			}
 			const body = await r.json().catch(() => ({}));
@@ -20870,7 +20739,7 @@ async function scanSlot(i) {
 				})
 			});
 			if (r.ok) {
-				await slotLinked(i, nm, r);
+				await idLinked(nm, r);
 				return;
 			}
 			const body = await r.json().catch(() => ({}));
@@ -20892,9 +20761,9 @@ async function scanSlot(i) {
 	inp.click();
 }
 function init$12() {
-	for (const b of document.querySelectorAll(".setup-n")) b.onclick = () => {
-		SETUP_N = +b.dataset.n;
-		renderSetupSlots();
+	$("setup-to-play").onclick = () => {
+		hideScreen("setup-pane");
+		hooksOrThrow().openPlay();
 	};
 	for (const ev of ["click", "input"]) $("setup-body").addEventListener(ev, () => {
 		const m = $("setup-msg");
@@ -20904,32 +20773,13 @@ function init$12() {
 		hideScreen("setup-pane");
 	};
 	$("setup-start").onclick = async () => {
-		const players = [];
-		const seen =                 new Set();
-		for (let i = 0; i < SETUP_N; i++) {
-			const v = slotName(i);
-			if (!validPlayer(v)) {
-				say$1("Player " + (i + 1) + " needs a real name (3+ letters, not \"player\")", true);
-				flagName(i);
-				return;
-			}
-			const k = v.toLowerCase();
-			if (seen.has(k)) {
-				say$1("Two players can’t share a name", true);
-				flagName(i);
-				return;
-			}
-			seen.add(k);
-			players.push(v);
+		const name = slotName();
+		if (!validPlayer(name)) {
+			say$1("Player 1 needs a real name (3+ letters, not \"player\")", true);
+			flagName();
+			return;
 		}
-		if (SETUP_N === 2) await refreshClaims();
-		if (SETUP.ranked(ctx())) {
-			if (!RANKED_OK) {
-				say$1("A ranked match needs a Player ID for both players — tap “Add ID” next to each name" + (shown$1(SETUP.match, ctx()).some((o) => o.id === "ranked") ? " (or switch Ranked off)" : ""), true);
-				return;
-			}
-		}
-		const built = SETUP.build(SETUP_MODE, players, ctx());
+		const built = SETUP.build(SETUP_MODE, [name], ctx());
 		if ("error" in built) {
 			say$1(built.error, true);
 			return;
@@ -20939,10 +20789,10 @@ function init$12() {
 			if (v) localStorage.setItem(o.persist, v);
 			else localStorage.removeItem(o.persist);
 		} catch (e) {}
-		await startGame(built.mode, players, built.cfg);
+		await startGame(built.mode, [name], built.cfg);
 	};
 }
-var hooks, SETUP_MODE, SETUP, SETUP_N, VALUES, SEATS, ACTIVE_SLOT, EDITING, ROSTER, STATUS, isSignedIn, RANKED_OK, LAST_RANKABLE, rankable, ctx, stored, OPENED, firstName, CHECKOUT_CHIPS, claimsTimer, START_GRACE_MS;
+var hooks, SETUP_MODE, SETUP, VALUES, SEATS, EDITING, ROSTER, STATUS, isSignedIn, ctx, stored, OPENED, firstName, CHECKOUT_CHIPS, signAria, nameField, claimsTimer, START_GRACE_MS;
 var init_setup = __esmMin((() => {
 	init_player_status();
 	init_guest_clock();
@@ -20970,22 +20820,15 @@ var init_setup = __esmMin((() => {
 	hooks = null;
 	SETUP_MODE = "";
 	SETUP = setupFor("");
-	SETUP_N = 1;
 	VALUES = {};
 	SEATS = {};
-	ACTIVE_SLOT = 0;
-	EDITING =                 new Set();
+	EDITING = false;
 	ROSTER = [];
 	STATUS = {};
 	isSignedIn = (n) => signedIn(STATUS[(n || "").trim().toLowerCase()]);
-	RANKED_OK = false;
-	LAST_RANKABLE = "";
-	rankable = () => allSignedIn() ? "signed in/" + (offGlobal() || "") : "";
 	ctx = () => ({
-		n: SETUP_N,
+		n: 1,
 		values: VALUES,
-		signedIn: allSignedIn(),
-		offGlobal: offGlobal(),
 		seats: SEATS
 	});
 	stored = (k) => {
@@ -21011,6 +20854,8 @@ var init_setup = __esmMin((() => {
 			label: "Aggressive"
 		}
 	];
+	signAria = (ok) => ok ? "This player has a Player ID — manage it" : "Add a Player ID for this player";
+	nameField = () => $("slot-0");
 	claimsTimer = null;
 	START_GRACE_MS = 2500;
 }));
@@ -21038,24 +20883,59 @@ function shownGame(v) {
 	const p = v.state && Array.isArray(v.state.players) && v.state.players.length ? v.state.players : v.player ? [v.player] : [];
 	return {
 		mode: v.mode,
-		players: p
+		players: p,
+		...v.state?.opening_phase ? { opening: true } : {}
 	};
 }
                                                                                             
 function isThatGame(g, shown) {
-	if (!g || !shown || !shown.mode || g.mode !== shown.mode) return false;
+	if (!g || !shown || !shown.mode || !shown.opening && g.mode !== shown.mode) return false;
 	const key = (p) => (Array.isArray(p) ? p : []).map((x) => String(x || "").trim().toLowerCase()).sort().join("|");
 	return key(g.players) === key(shown.players);
 }
+                                                                                                     
                                                                                                     
                                                                                                  
-                                                                         
-function tabToRepeat(stored, from, shown) {
-	const t = isThatGame(stored.trainer, shown), p = isThatGame(stored.play, shown);
-	if (t !== p) return p ? "play" : "trainer";
-	return from === "play" ? "play" : "trainer";
+                                                      
+function ownerOfGame(g) {
+	if (!g.canStart) return null;
+	if (g.launchedFrom === "tournaments" || g.tournament) return "tournaments";
+	if (g.players > 1 || PLAY_ONLY.has(g.mode)) return "play";
+	return g.launchedFrom === "play" ? "play" : "trainer";
 }
-var PER_PLAYER, up;
+                                                                       
+function ownerFromView(v, launchedFrom, canStart) {
+	const shown = shownGame(v);
+	if (!v || !shown || !shown.mode) return null;
+	return ownerOfGame({
+		canStart: canStart && !isOnlineRun(v.run_id),
+		launchedFrom,
+		tournament: !!v.tournament,
+		mode: shown.mode,
+		players: shown.players.length
+	});
+}
+                                                                                                     
+                                                                                                   
+                                                                                                  
+                                                                                          
+                                                                                                
+                                                                                               
+                                                                                                   
+                                                                                                    
+                                                                                              
+function gameToRepeat(stored, shown, owner) {
+	if (owner === "tournaments" && !(Array.isArray(shown?.players) && shown.players.length === 1)) return null;
+	const t = isThatGame(stored.trainer, shown) ? stored.trainer : null;
+	const p = isThatGame(stored.play, shown) ? stored.play : null;
+	const game = owner === "play" ? p || t : t || p;
+	if (!game) return null;
+	return {
+		game,
+		launch: game === p || game.players.length > 1 ? "play" : "trainer"
+	};
+}
+var PER_PLAYER, up, isOnlineRun, PLAY_ONLY;
 var init_rematch = __esmMin((() => {
 	PER_PLAYER = [
 		"players",
@@ -21066,6 +20946,17 @@ var init_rematch = __esmMin((() => {
 		"numbers"
 	];
 	up = (a) => a.length > 1 ? [...a.slice(1), a[0]] : a;
+	isOnlineRun = (runId) => /^online-/.test(String(runId || ""));
+	PLAY_ONLY =                 new Set([
+		"party501",
+		"gotcha",
+		"killer",
+		"tictactoe",
+		"golf",
+		"pin_sniper",
+		"beat_score",
+		"scram"
+	]);
 }));
             
                                      
@@ -21205,6 +21096,11 @@ var init_practice_session = __esmMin((() => {
 }));
             
                                
+                                                                                                       
+function severalPlayers(e) {
+	const c = e.config || {};
+	return e.with.length > 0 || Array.isArray(c.players) && c.players.length > 1 || !!c.teams;
+}
 function when$1(ts, now) {
 	if (ts == null) return "";
 	const d =                 new Date(ts * 1e3), n = new Date(now);
@@ -21227,8 +21123,8 @@ function modeTitle(mode) {
                                                                           
                                
 function sameGame(g, e, player) {
-	if (!g || g.mode !== e.mode || !Array.isArray(g.players) || norm(g.players[0]) !== norm(player)) return false;
-	if (e.mode === "x01" || e.mode === "match501") {
+	if (!g || g.mode !== e.mode || !Array.isArray(g.players) || g.players.length !== 1 || norm(g.players[0]) !== norm(player)) return false;
+	if (e.mode === "x01") {
 		const a = g.cfg || {}, b = e.config || {};
 		const start = (c) => Number(c.start ?? 501);
 		const dbl = (c) => {
@@ -21256,7 +21152,7 @@ function homeModel(input) {
 	};
 	else if (rec.length) {
 		const e = rec[0];
-		const last = sameGame(input.lastGame, e, input.player) ? input.lastGame : e.with.length ? null : {
+		const last = sameGame(input.lastGame, e, input.player) ? input.lastGame : {
 			mode: e.mode,
 			players: [input.player],
 			cfg: e.config
@@ -21267,8 +21163,7 @@ function homeModel(input) {
 			mode: e.mode,
 			title: e.label,
 			last,
-			config: e.config,
-			sub: [when$1(e.ended_ts, input.now), e.with.length ? "vs " + e.with.join(", ") : "solo"].filter(Boolean).join(" · "),
+			sub: [when$1(e.ended_ts, input.now), "solo"].filter(Boolean).join(" · "),
 			past: "last time " + lastText(e) + extra
 		};
 		rest = rec.slice(1);
@@ -21277,9 +21172,9 @@ function homeModel(input) {
 	const recents = rest.slice(0, practice ? 1 : 2).map((e) => ({
 		mode: e.mode,
 		title: e.label,
-		when: [when$1(e.ended_ts, input.now), e.with.length ? "vs " + e.with.join(", ") : "solo"].filter(Boolean).join(" · "),
+		when: [when$1(e.ended_ts, input.now), "solo"].filter(Boolean).join(" · "),
 		last: lastText(e),
-		extra: e.best != null && e.last.kind === "value" ? "best " + num(e.best) : e.with.length ? e.label : "",
+		extra: e.best != null && e.last.kind === "value" ? "best " + num(e.best) : "",
 		config: e.config || {}
 	}));
 	const offered = new Set(input.games.filter((m) => !HIDDEN.has(m)));
@@ -21327,9 +21222,10 @@ function practiceView(p) {
 		plan: planBlocks(p.session_plan)
 	};
 }
-var GROUPS, PLAY_ONLY, HIDDEN, fromPlay, DAYS, num, norm;
+var GROUPS, HIDDEN, fromPlay, DAYS, num, norm;
 var init_home_model = __esmMin((() => {
 	init_labels();
+	init_rematch();
 	init_practice_session();
 	GROUPS = [
 		{
@@ -21357,7 +21253,7 @@ var init_home_model = __esmMin((() => {
 			modes: ["around_the_clock", "around_the_world"]
 		},
 		{
-			name: "Match & multiplayer",
+			name: "501 & Cricket",
 			modes: ["x01", "cricket"]
 		},
 		{
@@ -21365,22 +21261,18 @@ var init_home_model = __esmMin((() => {
 			modes: ["bermuda", "group_builder"]
 		}
 	];
-	PLAY_ONLY =                 new Set([
-		"party501",
-		"gotcha",
-		"killer",
-		"tictactoe",
-		"golf",
-		"pin_sniper",
-		"beat_score",
-		"scram"
-	]);
 	HIDDEN =                 new Set([
 		"match501",
 		"cricket_noscore",
 		...PLAY_ONLY
 	]);
-	fromPlay = (e) => PLAY_ONLY.has(e.mode) || (e.config || {}).origin === "play";
+	fromPlay = (e) => ownerOfGame({
+		canStart: true,
+		launchedFrom: String((e.config || {}).origin || ""),
+		tournament: false,
+		mode: e.mode,
+		players: severalPlayers(e) ? 2 : 1
+	}) !== "trainer";
 	DAYS = [
 		"Sunday",
 		"Monday",
@@ -21536,7 +21428,7 @@ function renderHome(v, on, desc = {}) {
 		el$1("home-again-title").textContent = q.title;
 		el$1("home-again-sub").textContent = q.sub;
 		el$1("home-again-past").textContent = q.past;
-		el$1("home-again-go").onclick = () => q.last ? on.again(q.last) : on.play(q.mode, q.config);
+		el$1("home-again-go").onclick = () => on.again(q.last);
 	}
 	const rec = el$1("home-recents");
 	if (rec) {
@@ -23568,11 +23460,6 @@ function statsOnMap() {
 	for (const p of roster) m[(p.name || "").toLowerCase()] = !p.no_stats;
 	return m;
 }
-function claimedMap() {
-	const m = {};
-	for (const [k, s] of Object.entries(statuses)) m[k] = !!(s && s.claimed);
-	return m;
-}
 async function fetchStatuses(players) {
 	const next = {};
 	await Promise.all(players.map(async (p) => {
@@ -23809,11 +23696,10 @@ function readStoredSeats(mode) {
 function openOpts(mode) {
 	optsMode = mode;
 	optsSetup = setupFor(mode);
-	const given = {
-		...PLAY_DEFAULTS[mode] || {},
-		...readStored(playOptsKey(mode)) || {}
-	};
-	optsValues = initialValues(optsSetup, () => null, given);
+	optsValues = initialValues(optsSetup, () => null, {
+		...playOptsRemembered(mode, readStored(playOptsKey(mode))),
+		starter: loadStarterMode()
+	});
 	optsSeats = readStoredSeats(mode);
 	optsOpen = true;
 	paintOpts();
@@ -23830,16 +23716,16 @@ function closeOpts() {
 	viewNavChanged();
 }
 function optsCtx() {
-	const claimed = claimedMap();
+	const hasId = (p) => signedIn(statuses[p.toLowerCase()]);
 	const statsOn = statsOnMap();
-	const signed = lineup.length > 0 && lineup.every((p) => claimed[p.toLowerCase()]);
+	const signed = lineup.length > 0 && lineup.every(hasId);
 	return {
 		n: lineup.length,
 		values: optsValues,
 		signedIn: signed,
 		teams: usingTeamsForOpts(),
 		statsOff: lineup.find((p) => statsOn[p.toLowerCase()] === false),
-		missingId: lineup.find((p) => !claimed[p.toLowerCase()]),
+		missingId: lineup.find((p) => !hasId(p)),
 		offGlobal: lineup.find((p) => staysOffGlobal(statuses[p.toLowerCase()])),
 		seats: optsSeats
 	};
@@ -23859,6 +23745,7 @@ function paintOpts() {
 	const paintOpt = (o) => {
 		const wrap = document.createElement("div");
 		wrap.className = "flex flex-col gap-1";
+		wrap.dataset.opt = o.id;
 		const lab = document.createElement("div");
 		lab.className = "text-sm text-ink-muted";
 		lab.textContent = o.label + (o.unit ? " (" + o.unit + ")" : "");
@@ -23881,14 +23768,23 @@ function paintOpts() {
 			const b = document.createElement("button");
 			b.type = "button";
 			const on = enabled && optsValues[o.id] === true;
-			b.className = "min-h-[44px] px-3 rounded-theme text-sm font-bold self-start " + (on ? "bg-accent text-accent-contrast" : "bg-surface-2");
+			const why = enabled && !on && o.promote ? o.promote(c) : "";
+			b.className = "min-h-[44px] px-3 rounded-theme text-sm font-bold self-start " + (on ? "bg-accent text-accent-contrast" : "bg-surface-2" + (why ? " border-2 border-accent" : ""));
 			b.textContent = on ? "On" : "Off";
 			b.setAttribute("aria-pressed", on ? "true" : "false");
 			b.disabled = !enabled;
 			b.onclick = () => {
+				if (!on && o.turnOn) Object.assign(optsValues, o.turnOn(optsValues));
 				optsValues[o.id] = !on;
 				paintOpts();
 			};
+			if (why) {
+				const n = document.createElement("div");
+				n.className = "text-xs text-ink-muted";
+				n.dataset.promote = o.id;
+				n.textContent = why;
+				wrap.appendChild(n);
+			}
 			wrap.appendChild(b);
 		} else if (o.kind === "step") {
 			const row = document.createElement("div");
@@ -24035,7 +23931,7 @@ function calloutsRow() {
 }
 function buildOptsConfig() {
 	const c = optsCtx();
-	localStorage.setItem(playOptsKey(optsMode), JSON.stringify(c.values));
+	localStorage.setItem(playOptsKey(optsMode), JSON.stringify(playOptsStored(optsMode, c.values)));
 	const players = usingTeamsForOpts() && teams ? throwOrderFromTeams(teams) : [...lineup];
 	const built = optsSetup.build(optsMode, players, c);
 	if ("error" in built) return built;
@@ -24079,14 +23975,11 @@ async function launchPlay(mode, players, cfg) {
 	if (start) start.style.display = "none";
 	if (!await startGame(mode, launchPlayers, launchCfg, { ...PLAY_START_OPTS })) setView("play");
 }
-                                                  
-async function rematchFromPlay(swap) {
-	const last = loadPlayLast();
-	if (!last) {
-		setView("play");
-		return;
-	}
-	const next = swap ? nextRematch(last) : last;
+                                                                                 
+async function rematchFromPlay(swap, game) {
+	const next = swap ? nextRematch(game) : game;
+	teams = next.cfg?.teams || null;
+	teamsMode = !!teams;
 	if (Array.isArray(next.players) && next.players.length) {
 		lineup = next.players.slice();
 		saveLineup();
@@ -24116,6 +24009,7 @@ async function refreshPlay() {
 	await fetchStatuses(roster);
 	paintLineup();
 	paintShelf();
+	paintOptsIfOpen();
 }
 function playDepth() {
 	const root = $("play-root");
@@ -24260,6 +24154,7 @@ var init_play = __esmMin((() => {
 	init_play_lineup();
 	init_play_teams();
 	init_setup_schema();
+	init_settings();
 	init_users();
 	init_callouts();
 	init_guest();
@@ -24296,15 +24191,16 @@ var init_play = __esmMin((() => {
                             
 var start_exports =                 __exportAll({
 	boot: () => boot,
-	canRepeatLastGame: () => canRepeatLastGame,
 	canStartFromHere: () => canStartFromHere,
 	confirmAbandonIfPlaying: () => confirmAbandonIfPlaying,
+	gameOwner: () => gameOwner,
 	init: () => init$7,
 	refreshHome: () => refreshHome,
 	refreshResumable: () => refreshResumable,
 	renderStartMsg: () => renderStartMsg,
-	repeatLastGame: () => repeatLastGame,
-	showStartPicker: () => showStartPicker
+	repeatOf: () => repeatOf,
+	showStartPicker: () => showStartPicker,
+	startAgain: () => startAgain
 });
 function renderStartMsg(v, fallback) {
 	if (v.warning) {
@@ -24404,8 +24300,15 @@ function confirmAbandonIfPlaying(then, detail) {
 		}, tour, won);
 	})();
 }
-function showStartPicker(msg) {
-	showHome(msg);
+                                                                                                    
+                                                                  
+function gameOwner(v) {
+	return ownerFromView(v, getLaunchedFromView(), canStartFromHere());
+}
+                                                                                                   
+                                                                                           
+function showStartPicker(msg, left) {
+	showHome(msg, gameOwner(left));
 	const v = getView();
 	if (v === "play") {
 		refreshPlay();
@@ -24441,10 +24344,10 @@ function paintHome() {
 	if (quick) quick.style.visibility = loading ? "hidden" : "";
 	renderHome(v, {
 		play: (m, cfg) => showSetup(m, cfg),
-		again: (g) => confirmAbandonIfPlaying(async () => {
-			const next = nextRematch(g);
-			await startGame(next.mode, next.players, next.cfg, { keepDefault: next !== g });
-		}),
+		again: (g) => confirmAbandonIfPlaying(() => startAgain({
+			game: g,
+			launch: "trainer"
+		}, false)),
 		help: (m) => showHelp(m),
 		practise: newGameAction(isOnlineBound(), isHostedSession()) === "start-picker" ? (m, cfg) => {
 			showSetup(m, cfg, {
@@ -24493,36 +24396,21 @@ function homeSession(player, plan) {
 function canStartFromHere() {
 	return newGameAction(isOnlineBound(), isHostedSession()) === "start-picker";
 }
-                                                                                              
-                                                                                          
-                                                
-function canRepeatLastGame(shown) {
-	if (!canStartFromHere()) return false;
-	const last = lastGameStored();
-	if (!last) return false;
-	if (!shown) return true;
-	return isThatGame(last, shown);
+                                                                                                    
+                                                                                                   
+                              
+function repeatOf(v) {
+	if (!canStartFromHere() || isOnlineRun(v?.run_id)) return null;
+	return gameToRepeat({
+		trainer: lastGameStored(),
+		play: loadPlayLast()
+	}, shownGame(v), gameOwner(v));
 }
                                                                                                
-                                                                                     
-                                                                                                 
-                                                                                    
-async function repeatLastGame(shown) {
-	const last = lastGameStored(), play = loadPlayLast();
-	if (tabToRepeat({
-		trainer: last,
-		play
-	}, getLaunchedFromView(), shown) === "play") {
-		if (play) await rematchFromPlay(true);
-		else showStartPicker("no previous game — pick one");
-		return;
-	}
-	if (!last) {
-		showStartPicker("no previous game — pick one");
-		return;
-	}
-	const next = nextRematch(last);
-	await startGame(next.mode, next.players, next.cfg, { keepDefault: next !== last });
+                                         
+async function startAgain(r, rotate) {
+	if (r.launch === "play") await rematchFromPlay(rotate, r.game);
+	else await startGame(r.game.mode, r.game.players, r.game.cfg);
 }
 async function refreshHome() {
 	if (isHostedSession()) return;
@@ -24534,9 +24422,11 @@ async function refreshHome() {
 	}
 	if (!validPlayer(player)) {
 		paintHome();
+		paintFirstPhotos();
 		return;
 	}
 	paintHome();
+	paintFirstPhotos();
 	let got = null;
 	try {
 		const out = await boardJson("/home/recent?player=" + encodeURIComponent(player));
@@ -24549,6 +24439,63 @@ async function refreshHome() {
 	_recent = got;
 	_recentFor = player.toLowerCase();
 	paintHome();
+}
+async function paintFirstPhotos() {
+	const row = $("home-photos-row");
+	const hint = $("home-photos-hint");
+	const none = $("home-photos-none");
+	const note = $("home-photos-note");
+	const msg = $("home-photos-msg");
+	const box = $("home-photos");
+	if (!row || !box) return;
+	if (!photoHosted().ask) {
+		row.classList.add("hidden");
+		if (hint) hint.classList.add("hidden");
+		if (none) none.classList.add("hidden");
+		if (note) note.classList.add("hidden");
+		return;
+	}
+	const v = await req("/settings/photos");
+	if (!v) {
+		row.classList.add("hidden");
+		return;
+	}
+	const shown = photoRow(v);
+	row.classList.toggle("hidden", !shown.show);
+	if (hint) {
+		hint.classList.toggle("hidden", !shown.show);
+		hint.textContent = photoHint(v.send_dart_photos !== false, v.global_without_photos);
+	}
+	if (note) {
+		note.textContent = shown.show ? shown.line : "";
+		note.classList.toggle("hidden", !shown.show || !shown.line);
+	}
+	if (none) none.classList.toggle("hidden", v.stats_server !== false);
+	box.checked = v.send_dart_photos !== false;
+	box.disabled = !!v.fixed;
+	box.onchange = async () => {
+		const was = !box.checked;
+		if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+		if (msg) msg.textContent = "";
+		try {
+			if (!(await adminFetch("/settings/photos", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ send_dart_photos: box.checked })
+			})).ok) {
+				box.checked = was;
+				if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+				if (msg) msg.textContent = "Could not save the photo choice.";
+				return;
+			}
+		} catch {
+			box.checked = was;
+			if (hint) hint.textContent = photoHint(box.checked, v.global_without_photos);
+			if (msg) msg.textContent = "Could not save the photo choice.";
+			return;
+		}
+		paintFirstPhotos();
+	};
 }
 function placeResumeCard(view = getView()) {
 	const card = $("resume-card");
@@ -24716,13 +24663,14 @@ function init$7() {
 			location.href = hostedRoomHref();
 			return;
 		}
+		const left = st.VIEW;
 		confirmAbandonIfPlaying(() => {
-			showStartPicker("");
+			showStartPicker("", left);
 		});
 	};
 	$("repeatgame").onclick = () => {
-		const shown = shownGame(st.VIEW);
-		confirmAbandonIfPlaying(() => repeatLastGame(shown));
+		const left = st.VIEW, again = repeatOf(left);
+		confirmAbandonIfPlaying(() => again ? startAgain(again, true) : showStartPicker(gameOwner(left) === "tournaments" ? "" : "no previous game — pick one", left));
 	};
 	const ay = $("abandon-yes"), an = $("abandon-no");
 	if (ay) ay.onclick = async () => {
@@ -24769,6 +24717,8 @@ var init_start = __esmMin((() => {
 	init_home_model();
 	init_practice_session();
 	init_home();
+	init_admin_fetch();
+	init_photo_pref();
 	init_calibrate();
 	init_tournaments();
 	init_views();
@@ -25192,6 +25142,32 @@ function periodNote(kind, w) {
 	return bits.join(" · ");
 }
             
+                                  
+                                                                                           
+function whole(n) {
+	return typeof n === "number" && Number.isInteger(n) && Number.isFinite(n) && n >= 0;
+}
+function tenth(avg_x100) {
+	const tenths = Math.floor((avg_x100 + 5) / 10);
+	const wholePart = Math.floor(tenths / 10);
+	const frac = tenths % 10;
+	return String(wholePart) + "." + String(frac);
+}
+function matchAverageLine(row) {
+	if (row == null || typeof row !== "object") return "";
+	const held = row;
+	const avg = held.avg_x100;
+	const legs = held.legs;
+	const minLegs = held.min_legs;
+	const ranked = held.ranked;
+	if (!whole(avg) || !whole(legs) || !whole(minLegs)) return "";
+	if (legs < 1 || minLegs < 1) return "";
+	if (ranked !== true && ranked !== false) return "";
+	const figure = tenth(avg);
+	if (ranked) return "501 match average " + figure + " · last " + String(legs) + " legs";
+	return "501 match average " + figure + " so far · " + String(legs) + " of " + String(minLegs) + " legs";
+}
+            
                                    
 init_dom();
 init_api();
@@ -25286,6 +25262,8 @@ async function centralStrip(player) {
 		let s = "";
 		if (idv && idv.claimed && idv.npub) s += "<div class=\"text-xs text-ink-muted mb-1\">" + esc$5(idLine(!!(pr && pr.offline), !!(pr && pr.xp != null))) + "</div>";
 		if (pr && pr.xp != null) s += "<div class=\"text-sm text-info-text mb-2\">⭐ Level " + esc$5(pr.level) + " · 🔥 " + esc$5(pr.streak) + "-day streak</div>";
+		const avg = matchAverageLine(pr && pr.match_average);
+		if (avg) s += "<div class=\"text-sm text-info-text mb-2\">" + esc$5(avg) + "</div>";
 		return s;
 	} catch {
 		return "";
@@ -26330,6 +26308,20 @@ function init$3() {
 	$("fb-quick").onclick = () => submit(true);
 	init$5();
 }
+                                                                                                   
+                                
+function showNoServer(url) {
+	const msg = $("fb-msg");
+	msg.textContent = "This board is not connected to a server, so the report stays here.";
+	if (!url || !url.startsWith("https://")) return;
+	const a = document.createElement("a");
+	a.href = url;
+	a.target = "_blank";
+	a.rel = "noopener noreferrer";
+	a.className = "underline";
+	a.textContent = url.slice(8);
+	msg.append(" You can post it at ", a, ".");
+}
 async function submit(quick) {
 	const text = $("fb-text").value.trim();
 	const voice = await voiceForReport();
@@ -26391,7 +26383,7 @@ async function submit(quick) {
 	} else if (v && v.ok) {
 		hideFb();
 		$(_SAY).textContent = "✓ thanks — feedback sent" + tag;
-	} else if (v && v.no_central) $("fb-msg").textContent = "this board is not connected to ocdarts.com, so the report cannot be sent from here.";
+	} else if (v && v.no_central) showNoServer(v.report_url);
 	else $("fb-msg").textContent = isHostedSession() ? "could not reach your board through ocdarts.com — try again, or send from the tablet at the board" : "could not send — it will retry when the rig is back online";
 }
             
@@ -27134,10 +27126,11 @@ function init$2() {
 	$("lb").onclick = () => showLeaderboard(st.MODE);
 	$("lb-close").onclick = hideLeaderboard;
 	$("lb-newgame").onclick = () => {
+		const left = st.MODE ? st.VIEW : null;
 		__vitePreload(() => Promise.resolve().then(() => (init_start(), start_exports)).then((m) => {
 			m.confirmAbandonIfPlaying(() => {
 				hideLeaderboard();
-				m.showStartPicker("");
+				m.showStartPicker("", left);
 			});
 		}), void 0, import.meta.url);
 	};
@@ -27607,8 +27600,8 @@ init_online();
 init_theme();
 init_colors();
 init_views();
-init_play();
 init_rematch();
+init_play();
 init_icons();
 init_users();
 init_sharing();
@@ -27717,7 +27710,7 @@ function pickDefaultPlayer(body, s) {
 	const keys = (body.players || []).map((p) => p.name);
 	if (!keys.length) return null;
 	const v = st.LAST_VIEW;
-	if (/^online-/.test(String(v && v.run_id || s && s.run_id || ""))) {
+	if (isOnlineRun(v && v.run_id || s && s.run_id)) {
 		const me = String(isHostedSession() && hostedPlayer() || v && v.player || "").trim().toLowerCase();
 		if (me && keys.indexOf(me) >= 0) return me;
 	}
@@ -27975,7 +27968,9 @@ function renderLegFilter(coords) {
 	box.innerHTML = "";
 	const mk = (label, leg) => {
 		const b = document.createElement("button");
-		b.className = "px-2.5 py-1 rounded-theme text-xs font-semibold " + (RECAP_LEG === leg ? "bg-accent text-accent-contrast" : "bg-surface-2 text-ink-muted");
+		const on = RECAP_LEG === leg;
+		b.setAttribute("aria-pressed", String(on));
+		b.className = "px-2.5 py-1 rounded-theme text-xs font-semibold " + (on ? "bg-accent text-accent-contrast" : "bg-surface-2 text-ink-muted");
 		b.textContent = label;
 		b.onclick = () => {
 			RECAP_LEG = leg;
@@ -27999,7 +27994,9 @@ function renderRecap() {
 		const p = plist[i];
 		const b = document.createElement("button");
 		const blk = body.by_player[p.name] || {};
-		b.className = "px-3 py-1.5 rounded-theme text-sm font-semibold " + (p.name === RECAP_PLAYER ? "bg-accent text-accent-contrast" : "bg-surface-2 text-ink-muted");
+		const on = p.name === RECAP_PLAYER;
+		b.setAttribute("aria-pressed", String(on));
+		b.className = "px-3 py-1.5 rounded-theme text-sm font-semibold " + (on ? "bg-accent text-accent-contrast" : "bg-surface-2 text-ink-muted");
 		b.textContent = (p.display || p.name) + (blk.hero && blk.hero.value != null ? " · " + blk.hero.value : "");
 		if (seatNotSaved(i, tracked, statsOff)) {
 			const pill = document.createElement("span");
@@ -28031,17 +28028,21 @@ function paintNotSavedOnHero(body) {
 	pill.textContent = "not saved to stats";
 	first.appendChild(pill);
 }
-                                                                                                    
+                                                                                                   
+                                                                                         
+function resultIsPlays() {
+	return (gameOwner(st.LAST_VIEW) || getLaunchedFromView()) === "play";
+}
+                                                     
+var resultAgain = () => repeatOf(st.LAST_VIEW);
+                                                                                                 
 function paintPlayLoop() {
-	const fromPlay = getLaunchedFromView() === "play";
-	const mayPick = fromPlay || canStartFromHere();
 	const actions = $("summary-play-actions");
-	if (actions) actions.classList.toggle("hidden", !mayPick);
+	if (actions) actions.classList.toggle("hidden", !(resultIsPlays() || canStartFromHere()));
+	const again = resultAgain();
+	$("summary-play-again").classList.toggle("hidden", !again);
 	const swapKey = $("summary-play-swap");
-	if (swapKey) swapKey.classList.toggle("hidden", !fromPlay);
-	const fromTrainer = getLaunchedFromView() === "trainer";
-	const shown = shownGame(st.LAST_VIEW);
-	$("summary-play-again").classList.toggle("hidden", !(fromPlay || fromTrainer && canRepeatLastGame(shown)));
+	if (swapKey) swapKey.classList.toggle("hidden", !(again && again.game.players.length > 1));
 }
                                                                                                     
                                                                             
@@ -28093,7 +28094,7 @@ async function paintIdNudges(body) {
 		strong: (body.by_player[p.name] || {}).strong,
 		statsOff: seatNotSaved(i, body.tracked, statsOff)
 	}));
-	const fromPlay = getLaunchedFromView() === "play";
+	const fromPlay = resultIsPlays();
 	if (!fromPlay && !seats.some((s) => s.strong && !s.statsOff)) return;
 	const status = {};
 	await Promise.all(plist.map(async (p) => {
@@ -28568,32 +28569,28 @@ function init$1() {
 	if (s1) s1.onclick = onShare;
 	const s2 = $("share");
 	if (s2) s2.onclick = onShare;
+	const startFromResult = (rotate) => {
+		const again = resultAgain();
+		if (!again) return;
+		confirmAbandonIfPlaying(async () => {
+			hideScreen("summary-pane");
+			await startAgain(again, rotate);
+		});
+	};
 	const again = $("summary-play-again");
-	if (again) again.onclick = () => {
-		const fromPlay = getLaunchedFromView() === "play";
-		confirmAbandonIfPlaying(async () => {
-			hideScreen("summary-pane");
-			if (fromPlay) await rematchFromPlay(false);
-			else await repeatLastGame();
-		});
-	};
+	if (again) again.onclick = () => startFromResult(false);
 	const swap = $("summary-play-swap");
-	if (swap) swap.onclick = () => {
-		confirmAbandonIfPlaying(async () => {
-			hideScreen("summary-pane");
-			await rematchFromPlay(true);
-		});
-	};
+	if (swap) swap.onclick = () => startFromResult(true);
 	const pick = $("summary-play-pick");
 	if (pick) pick.onclick = () => {
-		const fromPlay = getLaunchedFromView() === "play";
+		const left = st.LAST_VIEW, toPlay = resultIsPlays();
 		confirmAbandonIfPlaying(() => {
-			if (fromPlay) {
+			if (toPlay) {
 				returnToPlayHome();
 				return;
 			}
 			hideScreen("summary-pane");
-			showStartPicker("");
+			showStartPicker("", left);
 		});
 	};
 }
@@ -29021,7 +29018,8 @@ wireCrosshairHooks({
 });
 bindRenderHooks({
 	tournamentView: onGameView,
-	refreshResumable
+	refreshResumable,
+	gameOwner
 });
 wireDrawHooks({ setVisitTotal: (s) => setVisitTotal(s) });
 wirePanHooks({
@@ -29058,7 +29056,11 @@ function initScreens() {
 	init$10();
 	init$11();
 	init();
-	bindSetupHooks({ renderStartMsg });
+	bindSetupHooks({
+		renderStartMsg,
+		canStartFromHere,
+		openPlay: () => st.MODE ? confirmAbandonIfPlaying(returnToPlayHome) : setView("play")
+	});
 	init$12();
 	init$20();
 	init$14();
@@ -30500,6 +30502,9 @@ video {
 }
 .whitespace-nowrap {
   white-space: nowrap;
+}
+.whitespace-pre-line {
+  white-space: pre-line;
 }
 .break-all {
   word-break: break-all;
@@ -32275,7 +32280,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-note{font-size:.875rem;line-height:1.35;color:rgb(var(--c-ink-muted))}
 .su-note:empty{display:none}
 .su-note b{color:rgb(var(--c-accent-text));font-weight:600}
-.su-note.is-ok{color:rgb(var(--c-ok-text))}
                                                                         
 .su-seg{flex:1;min-width:0;border:1px solid rgb(var(--c-ink-faint));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:var(--radius);background:rgb(var(--c-surface-2))}
                                                                           
@@ -32303,7 +32307,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-text>input{height:46px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-2));padding:0 12px;font-size:.875rem;min-width:0}
                                                                              
 .su-player{background:rgb(var(--c-surface-2));border:2px solid transparent;border-radius:var(--radius);padding:10px;display:grid;gap:10px;min-width:0}
-.su-player.is-active{border-color:rgb(var(--c-accent-text))}
 .su-pl-top{display:flex;align-items:center;gap:10px;min-width:0}
 .su-sw{width:48px;height:48px;border-radius:var(--radius);flex:none}
 .su-name::-moz-placeholder, .su-text>input::-moz-placeholder{color:rgb(var(--c-ink-muted));opacity:1}
@@ -32449,7 +32452,6 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-roster:not(.hidden){display:flex}
 .su-roster>div{flex:0 0 100%;font-size:.875rem;color:rgb(var(--c-ink-muted))}
 .su-roster>button{min-height:44px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));padding:0 12px;font-size:1rem;display:inline-flex;align-items:center;gap:8px}
-.su-roster>button.is-used{opacity:.5;border-style:dashed;cursor:not-allowed}
 .su-roster>button.is-cur{border-color:rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
 .su-roster>button>i{width:10px;height:10px;border-radius:50%}
 .su-msg{min-height:1.4em;padding-top:8px;text-align:center;font-size:1rem;color:rgb(var(--c-ink))}
@@ -33540,6 +33542,14 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
       
       <button id="firstrun-calib" type="button" class="home-step hidden"><i data-icon="target"></i> Calibrate<span class="block text-xs font-normal opacity-90">The cameras learn where your board is. Pull the darts and switch the board light on.</span></button>
       <button id="show-guide" type="button" class="home-step"><i data-icon="book"></i> How to train<span class="block text-xs font-normal opacity-90">2 minutes — what makes your throws count</span></button>
+      <label id="home-photos-row" class="hidden flex items-start gap-3 py-1">
+        <input id="home-photos" type="checkbox" class="w-5 h-5 rounded-theme mt-0.5" checked>
+        <span class="text-sm text-ink">Help improve detection (send dart photos)</span>
+      </label>
+      <p id="home-photos-hint" class="hidden whitespace-pre-line text-xs text-ink-faint">Dart photos train the vision model and attach board photos to 180s.</p>
+      <p id="home-photos-note" class="hidden text-xs text-ink-faint"></p>
+      <p id="home-photos-msg" class="text-xs text-ink-faint"></p>
+      <p id="home-photos-none" class="hidden text-xs text-ink-faint">No dart photos are sent.</p>
     </div>
     <div id="home-recents" class="contents"></div>
   </section>
@@ -34436,6 +34446,17 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     </label>
     <div id="model-note" class="text-xs text-ink-faint min-h-[1em]"></div>
   </div>
+  <div id="photos-section" class="su-card hidden w-full max-w-md text-left">
+    <h3 class="su-h">Detection</h3>
+    <label id="set-photos-row" class="flex items-start gap-3 py-1">
+      <input id="set-photos" type="checkbox" class="w-5 h-5 rounded-theme mt-0.5">
+      <span class="text-sm text-ink">Help improve detection (send dart photos)</span>
+    </label>
+    <p id="set-photos-hint" class="whitespace-pre-line text-xs text-ink-faint">Dart photos train the vision model and attach board photos to 180s.</p>
+    <p id="set-photos-note" class="text-xs text-ink-faint"></p>
+    <p id="set-photos-msg" class="text-xs text-ink-faint"></p>
+  </div>
+  <p id="photos-none" class="hidden text-xs text-ink-faint">No dart photos are sent.</p>
   
   <div id="admins-section" class="su-card w-full max-w-md text-left hidden">
     <h3 class="su-h">Admins</h3>
@@ -34562,29 +34583,19 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     </div>
     <div class="su-body" id="setup-body">
       <section class="su-card" id="setup-players">
-        <h3 class="su-h" id="setup-h-players">Players</h3>
-        <div class="su-row" id="setup-count-row">
-          <span class="su-lbl">How many</span>
-          <div class="su-seg" id="setup-count" role="radiogroup" aria-label="How many players">
-            <button type="button" role="radio" aria-checked="false" data-n="1" class="setup-n">1</button>
-            <button type="button" role="radio" aria-checked="false" data-n="2" class="setup-n">2</button>
-            <button type="button" role="radio" aria-checked="false" data-n="3" class="setup-n">3</button>
-            <button type="button" role="radio" aria-checked="false" data-n="4" class="setup-n">4</button>
-          </div>
-        </div>
+        <h3 class="su-h" id="setup-h-players">Player</h3>
         <div id="setup-slots" class="su-slots"></div>
         
         <div id="setup-roster" class="su-roster"></div>
+        <div class="su-row hidden" id="setup-open-play">
+          <span class="su-note">Playing with others?</span>
+          <button type="button" id="setup-to-play" class="su-change">Open Play</button>
+        </div>
       </section>
       <div class="su-col" id="setup-side">
         <section class="su-card hidden" id="setup-game">
           <h3 class="su-h">Game</h3>
           <div id="setup-game-opts" class="su-opts"></div>
-        </section>
-        <section class="su-card hidden" id="setup-match">
-          <h3 class="su-h">Match</h3>
-          <div id="setup-match-opts" class="su-opts"></div>
-          <div id="setup-rank-state" class="su-note hidden" role="status"></div>
         </section>
       </div>
     </div>

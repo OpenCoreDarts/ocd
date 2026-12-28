@@ -158,6 +158,32 @@ def test_what_is_not_copied(boards, tmp_path):
     assert identity.load(str(tmp_path / "b"), "tester") is None
 
 
+def test_copy_carries_the_photo_switch(boards):
+    src, dst, _owner, _second, h, _seen = boards
+    off = src.post("/settings/photos", json={"send_dart_photos": False}, headers=h)
+    assert off.status_code == 200, off.text
+    c = _code(src, h)
+    r = dst.post(A + "/copy/from", json={"address": LAN, "code": c["code"]})
+    assert r.status_code == 200, r.text
+    applied = dst.post(A + "/copy/apply", json={"preview_id": r.json()["preview_id"]})
+    assert applied.status_code == 200, applied.text
+    assert dst.get("/settings/photos").json()["send_dart_photos"] is False
+    assert "Dart photos: off" in r.json()["words"]
+
+
+def test_copy_never_turns_sending_back_on(boards):
+    src, dst, _owner, _second, h, _seen = boards
+    off = dst.post("/settings/photos", json={"send_dart_photos": False})
+    assert off.status_code == 200, off.text
+    c = _code(src, h)
+    r = dst.post(A + "/copy/from", json={"address": LAN, "code": c["code"]})
+    assert r.status_code == 200, r.text
+    assert "Dart photos" not in r.json()["words"]
+    applied = dst.post(A + "/copy/apply", json={"preview_id": r.json()["preview_id"]})
+    assert applied.status_code == 200, applied.text
+    assert dst.get("/settings/photos").json()["send_dart_photos"] is False
+
+
 def test_a_code_is_used_once_and_expires(boards, monkeypatch):
     src, dst, _owner, _second, h, _seen = boards
     c = _code(src, h)

@@ -99,17 +99,21 @@ def _stats_player(ui):
 
 def open_result(ui, from_play=False, player="tourann"):
     """A 170 checkout finished in one visit, its result opened from the game panel's See results.
-    `from_play`: the game was started from the Play view (its result offers the rematch keys)."""
+    `from_play`: a two-player game started in Play (its result offers Play again and Swap order)."""
     from trainer.tests.ui.test_id_nudges import _checkout_170
     from trainer.tests.ui.test_summary import _open_recap
+    players = [player, "tourbob"] if from_play else [player]
     if from_play:
-        _ensure_players(ui, [player])
-        ui.evaluate("p => { localStorage.setItem('dt_play_lineup', JSON.stringify([p]));"
-                    " localStorage.setItem('ocd-view', 'play') }", player)
+        _ensure_players(ui, players)
+        ui.evaluate("ps => { localStorage.setItem('dt_play_lineup', JSON.stringify(ps));"
+                    " localStorage.setItem('dt_play_last', JSON.stringify({mode: 'x01', players: ps,"
+                    " cfg: {players: ps, start: 170, double_out: false, catch_up: false,"
+                    " origin: 'play'}}));"
+                    " localStorage.setItem('ocd-view', 'play') }", players)
     else:   # the tablet started it (setup / the home's Play again write it): the game to repeat
         ui.evaluate("p => localStorage.setItem('dt_last_game', JSON.stringify({mode: 'x01', players: [p],"
                     " cfg: {players: [p], start: 170, double_out: false}}))", player)
-    _checkout_170(ui, player)
+    _checkout_170(ui, *players)
     _open_recap(ui)
     expect(ui.locator("#summary-recap")).to_be_visible(timeout=10_000)
     expect(ui.locator("#summary-id-nudge")).to_be_visible(timeout=10_000)

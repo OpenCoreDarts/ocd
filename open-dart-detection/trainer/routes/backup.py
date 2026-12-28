@@ -153,6 +153,11 @@ def mount(app, ctx, pipe):
                   flush=True)
             ctx.elog("backup_left_out", members=int(left.get("members") or 0),
                      keys=bool(left.get("keys")), household=int(left.get("household") or 0))
+        if getattr(ctx, "photo_pref", None) is not None:
+            ctx.photo_pref.reload()
+            if not ctx.photo_pref.sending():
+                from trainer.photo_pref import sending_turned_off
+                sending_turned_off(ctx)
         try:
             admins.settle_after_restore(ctx)              # a new card picks its owner
         except Exception as e:  # noqa: BLE001 — the restore itself is done

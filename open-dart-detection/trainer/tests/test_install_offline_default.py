@@ -27,11 +27,12 @@ def test_install_pins_the_apt_signing_key_before_the_keyring():
     assert PIN in text
     assert "mktemp" in text
     assert "gpg --show-keys --with-colons" in text
-    download = text.index("https://ocdarts.com/apt/gpg.key")
+    assert 'PROJECT_URL="https://ocdarts.com/apt"\n' in text
+    download = text.index('curl -fsSL "$APT_URL/gpg.key" -o "$KEY_TMP"')
     check = text.index("gpg --show-keys --with-colons")
     keyring = text.index("/usr/share/keyrings/ocdarts.gpg")
     assert download < check < keyring
-    assert "curl -fsSL https://ocdarts.com/apt/gpg.key |" not in text
+    assert not re.search(r"gpg\.key\"? *\|", text)
     mismatch = text[check:keyring]
     assert "does not match the expected fingerprint" in mismatch
     assert "exit 1" in mismatch
@@ -50,7 +51,8 @@ def test_install_installs_the_board_and_the_switch_by_name():
     installs = [l for l in code if l.startswith("apt-get install")]
     assert installs == ["apt-get install -y -qq gnupg", 'apt-get install -y --only-upgrade "$p"',
                         "apt-get install -y ocd-core ocd-dartswitch"]
-    assert [l for l in code if "apt-cache" in l] == ["ours=$(apt-cache policy $manual \\"]
+    asks = [re.findall(r"apt-cache.*?(madison ocd-core|policy \$manual)", l) for l in code if "apt-cache" in l]
+    assert asks == [["madison ocd-core"], ["policy $manual"]]
     assert re.findall(r"\b[A-Z]+_PKG\b", SCRIPT.read_text()) == []
 
 
@@ -58,9 +60,10 @@ def test_install_writes_one_source_file_and_one_keyring():
     text = SCRIPT.read_text()
     assert set(re.findall(r"/etc/apt/sources\.list\.d/([\w.-]+)", text)) == {"ocdarts.list"}
     assert set(re.findall(r"/usr/share/keyrings/([\w.-]+)", text)) == {"ocdarts.gpg"}
-    assert "cat > /etc/apt/sources.list.d/ocdarts.list <<EOF\n" in text
+    assert "LIST=/etc/apt/sources.list.d/ocdarts.list\n" in text
+    assert text.count('cat > "$LIST" <<EOF\n') == 1
     assert ("deb [arch=${ARCH} signed-by=/usr/share/keyrings/ocdarts.gpg] "
-            "https://ocdarts.com/apt ${CODENAME} ${COMPONENTS}\n") in text
+            "${APT_URL} ${CODENAME} ${COMPONENTS}\n") in text
 
 
 def test_install_reads_no_other_settings_file():
@@ -150,16 +153,18 @@ def test_install_refuses_a_key_file_with_two_primary_keys(tmp_path):
 TOOLS = ("awk", "bash", "cat", "grep", "mkdir", "mktemp", "rm", "sed", "tr")
 STUBS = {
     "dpkg": "echo arm64",
-    "curl": 'while [ "$1" != -o ]; do shift; done; echo key > "$2"',
+    "curl": '[ -z "${NO_KEY:-}" ] || exit 22; echo "$*" >> "$LOG.curl"\n'
+            'while [ "$1" != -o ]; do shift; done; echo key > "$2"',
     "gpg": f"""case "$*" in
         *--show-keys*) printf 'pub:u:\\nfpr:::::::::{PIN}:\\n' ;;
         *) while [ "$1" != -o ]; do shift; done; echo keyring > "$2" ;;
     esac""",
     "apt-mark": '[ "$1" = showhold ] && echo "${HELD:-}" || echo "${MANUAL-tool-a}"',
     "systemctl": 'echo "$*" >> "$LOG.systemctl"; [ "$1" != is-active ] || exit "${RUNNING:-3}"',
-    # Without a name, `policy` lists the package files instead.
-    "apt-cache": """[ $# -gt 1 ] && echo tool-a: || echo "Package files:"
-    echo "     500 https://ocdarts.com/apt trixie/main all Packages"
+    # Without a name, `policy` lists the package files instead. apt shows file:///x as file:/x.
+    "apt-cache": """case "$*" in *madison*) [ -n "${NO_PACKAGE:-}" ] || echo "ocd-core | 1.0.0 | here"; exit ;; esac
+    [ $# -gt 1 ] && echo tool-a: || echo "Package files:"
+    echo "     500 ${SHOWN:-https://ocdarts.com/apt} trixie/main all Packages"
     """,
     # It reads its input like a package that asks a question, and fails for the calls in $FAILING.
     "apt-get": """echo "$*" >> "$LOG"; cat >> "$LOG.input"
@@ -179,13 +184,16 @@ def _install(tmp_path, sources=None, failing="", without_gpg=False, args=("--off
         (etc / "ocd-core/config.env").write_text(config)
     for name, text in (sources or {}).items():
         (etc / "apt" / name).write_bytes(text.encode())
-    bin_.mkdir()
+    bin_.mkdir(exist_ok=True)
     for name in (*TOOLS, "mv"):
-        (bin_ / name).symlink_to(shutil.which(name))
+        if not (bin_ / name).exists():
+            (bin_ / name).symlink_to(shutil.which(name))
     for name, body in STUBS.items():
         stub = tmp_path / "log.gpg" if name == "gpg" and without_gpg else bin_ / name
         stub.write_text("#!/bin/bash\n%s\n" % body)
         stub.chmod(0o755)
+    for written in (log, tmp_path / "log.input"):
+        written.touch()
     script = SCRIPT.read_text().replace("/etc/", "%s/" % etc).replace(
         "/usr/share/keyrings", "%s/keyrings" % tmp_path)
     ran = subprocess.run(["bash", "-s", "--", *args], input=script, capture_output=True, text=True,
@@ -220,7 +228,7 @@ def test_no_command_reads_the_rest_of_the_piped_script(tmp_path):
 def test_a_download_that_breaks_off_runs_nothing():
     """bash runs a piped script line by line, so half a script would do half an install."""
     text = SCRIPT.read_text()
-    half = text[:text.index("# --- add the ocdarts.com APT repo ---")]
+    half = text[:text.index("# --- add the APT repo ---")]
     r = subprocess.run(["bash"], input=half, capture_output=True, text=True)
     assert r.returncode != 0 and r.stdout == ""
 
@@ -348,8 +356,120 @@ def test_a_failed_update_puts_the_sources_back(tmp_path, failing, own):
     assert INSTALLED not in ran.stdout
     assert not [c for c in ran.calls if " install " in f" {c} "]
     assert ran.stderr.splitlines() == [
-        "Error: apt could not use the ocdarts.com package list, so your apt settings are back as "
-        "they were and nothing was installed."]
+        "Error: apt could not use the package list for trixie (arm64) at https://ocdarts.com/apt, "
+        "so your apt settings are as they were and nothing was installed."]
+
+
+def test_a_source_file_that_cannot_be_changed_leaves_the_others_alone(tmp_path):
+    """The file with our own line is the last one the installer comes to."""
+    before = {**BEFORE, OWN: OWN_LINE % "main beta"}
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/sed").write_text('#!/bin/bash\n[ "$1" != -i ] || exit 4\nexec %s "$@"\n' % shutil.which("sed"))
+    (tmp_path / "bin/sed").chmod(0o755)
+    ran = _install(tmp_path, before)
+    assert ran.returncode != 0
+    assert ran.sources == before
+
+
+# --- another copy of the repository --------------------------------------------------------------
+
+NORMAL, COPY = "https://ocdarts.com/apt", "https://darts.example.org/apt"
+SIGNED = "deb [arch=arm64 signed-by=/usr/share/keyrings/ocdarts.gpg] %s trixie %s\n"
+
+
+def _line(address, components="main"):
+    return OWN_LINE.replace(NORMAL, address) % components
+
+
+@pytest.mark.parametrize("given", [COPY, COPY + "/", "http://192.168.0.10:8080/apt", "file:///media/usb/apt"])
+def test_install_from_a_mirror_writes_the_mirror_and_keeps_our_key(tmp_path, given):
+    address = given.rstrip("/")
+    ran = _install(tmp_path, args=("--offline", "--mirror", given), SHOWN=address.replace("file:///", "file:/"))
+    assert ran.returncode == 0, ran.stderr
+    assert ran.sources == {OWN: _line(address)}
+    assert (tmp_path / "log.curl").read_text().split()[1] == address + "/gpg.key"
+    assert [c.split()[-1] for c in ran.calls if "--only-upgrade" in c] == ["tool-a"], "what is here is updated first"
+
+
+@pytest.mark.parametrize("args, before, address", [
+    ((), COPY, COPY), ((), NORMAL, NORMAL), (("--mirror", NORMAL), COPY, NORMAL), (("--mirror", COPY), NORMAL, COPY)])
+@pytest.mark.parametrize("channel", ["main", "main beta"])
+def test_a_second_run_keeps_beta_and_the_mirror_unless_told_otherwise(tmp_path, args, before, address, channel):
+    ran = _install(tmp_path, {OWN: SIGNED % (before, channel)}, args=("--offline", *args))
+    assert ran.returncode == 0, ran.stderr
+    assert ran.sources == {OWN: _line(address, channel)}
+
+
+@pytest.mark.parametrize("given", [
+    "", "darts.example.org/apt", "ftp://darts.example.org/apt", "https://a.example/apt evil",
+    "https://a.example/apt\ndeb [trusted=yes] http://b.example/ ./", "https://a.example/$(id)", "https://", None])
+def test_a_mirror_that_is_not_one_plain_address_is_refused(given):
+    """The address goes into an apt source file as root: a space or a line break would add words or
+    a second source to it."""
+    args = ["--mirror"] if given is None else ["--mirror", given]
+    ran = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, env={"PATH": ""},
+                         executable=shutil.which("bash"))
+    assert ran.returncode == 1
+    assert ran.stderr == "--mirror needs one address that starts with https://, http:// or file:///\n"
+
+
+@pytest.mark.parametrize("trouble, says", [
+    ({"NO_KEY": "1"}, "%s/gpg.key could not be read" % COPY),
+    ({"failing": "Error-Mode=any"}, "apt could not use the package list for trixie (arm64) at %s" % COPY),
+    ({"NO_PACKAGE": "1"}, "%s has no ocd-core package for trixie (arm64)" % COPY)],
+    ids=["no key", "no list", "no package"])
+@pytest.mark.parametrize("own", [None, SIGNED % (NORMAL, "main beta")], ids=["new", "second run"])
+def test_an_address_that_does_not_work_changes_nothing(tmp_path, own, trouble, says):
+    """A board that keeps a dead address gets no update from any repository: apt stops at it."""
+    before = {**BEFORE, **({} if own is None else {OWN: own})}
+    ran = _install(tmp_path, before, args=("--offline", "--mirror", COPY), **trouble)
+    assert ran.returncode != 0
+    assert ran.sources == before
+    said = ran.stderr.splitlines()
+    assert said[0] == "Error: %s, so your apt settings are as they were and nothing was installed." % says
+    assert said[-1] == "To use the project's own address again, run this script with --mirror %s" % NORMAL
+    assert ("main and beta" in ran.stderr) is ("NO_KEY" not in trouble)
+
+
+def test_a_folder_that_apt_cannot_read_is_explained(tmp_path):
+    ran = _install(tmp_path, args=("--mirror", "file:///media/usb/apt"), failing="Error-Mode=any")
+    assert ran.returncode != 0 and ran.sources == {}
+    assert "open to all users" in ran.stderr
+
+
+def test_a_kept_copy_that_is_gone_names_the_way_back(tmp_path):
+    kept = {OWN: SIGNED % (COPY, "main")}
+    ran = _install(tmp_path, kept, NO_KEY="1")
+    assert ran.returncode != 0 and ran.sources == kept
+    assert COPY in ran.stderr and "--mirror %s" % NORMAL in ran.stderr
+
+
+@pytest.mark.parametrize("before, address, components", [
+    ("deb  [arch=arm64]  https://ocdarts.com/apt  trixie  main  beta\r\n", NORMAL, "main beta"),
+    ("deb https://ocdarts.com/apt trixie main\ndeb https://ocdarts.com/apt trixie beta\n", NORMAL, "main beta"),
+    ("deb http://deb.example.org/debian trixie main beta\n" + SIGNED % (COPY, "main"), COPY, "main"),
+    ("deb http://deb.example.org/debian trixie main beta\n", NORMAL, "main"),
+    ("# " + SIGNED % (COPY, "main beta"), NORMAL, "main"),
+    (SIGNED % (COPY, "main # beta"), COPY, "main"),
+    (SIGNED % (COPY + "/", "main"), COPY, "main"),
+])
+def test_only_our_own_line_decides_address_and_channel(tmp_path, before, address, components):
+    ran = _install(tmp_path, {OWN: before})
+    assert ran.returncode == 0, ran.stderr
+    assert ran.sources == {OWN: _line(address, components)}
+
+
+@pytest.mark.parametrize("address", [NORMAL, COPY, COPY + "/"])
+def test_a_mirror_switches_off_every_other_entry_for_this_repository(tmp_path, address):
+    """Two entries with different keyrings stop apt, and a board that is told to use a copy does not
+    go on asking the project's address."""
+    line = "deb [signed-by=/usr/share/keyrings/earlier.gpg] %s trixie main\n" % address
+    shared = "Types: deb\nURIs:%s https://darts.example.net/apt https://example.net\nSuites: trixie\n"
+    ran = _install(tmp_path, {"sources.list.d/a.list": OTHER + "\n" + line,
+                              "sources.list.d/b.sources": shared % (" " + address)}, args=("--mirror", COPY))
+    assert ran.returncode == 0, ran.stderr
+    assert ran.sources == {"sources.list.d/a.list": OTHER + "\n" + _off(line),
+                           "sources.list.d/b.sources": shared % "", OWN: _line(COPY)}
 
 
 def test_a_failing_source_of_someone_else_does_not_stop_the_install(tmp_path):

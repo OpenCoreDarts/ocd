@@ -7,13 +7,16 @@ Submitter is what the server uses; it duck-types `client`, so tests inject a fak
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import stat
 import time
 import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from trainer.outbox import write_atomic
 from trainer.params import env_num
 from trainer.perf import lower_thread_priority
 from trainer import frames_io
@@ -278,11 +281,39 @@ def _pipeline_backoff(e: Exception) -> float | None:
 NEW_REMOVED_REASONS = frozenset({"undone", "cleared", "superseded", "refused"})
 
 
+def _whole(n) -> bool:
+    return type(n) is int and n >= 0
+
+
+def match_average_of(body, player_key: str) -> dict | None:
+    """The asked player's row, ranked first, else provisional. Anything else is None."""
+    if type(body) is not dict or type(player_key) is not str or player_key == "":
+        return None
+    min_legs = body.get("min_legs")
+    ranked = body.get("ranked")
+    provisional = body.get("provisional")
+    if not _whole(min_legs) or min_legs < 1:
+        return None
+    if type(ranked) is not list or type(provisional) is not list:
+        return None
+    for is_ranked, rows in ((True, ranked), (False, provisional)):
+        for row in rows:
+            if type(row) is not dict or row.get("player_key") != player_key:
+                continue
+            avg = row.get("avg_x100")
+            legs = row.get("legs")
+            if not _whole(avg) or not _whole(legs) or legs < 1:
+                return None
+            return {"avg_x100": avg, "legs": legs, "min_legs": min_legs, "ranked": is_ranked}
+    return None
+
+
 class CentralClient:
     """Real HTTP client to the dataset service (extended with /v1/highscores,
     /v1/leaderboard, /v1/throws)."""
 
-    def __init__(self, base_url: str, token: str, timeout: float = 10.0):
+    def __init__(self, base_url: str, token: str, timeout: float = 10.0,
+                 caps_path: str | None = None):
         self.base = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
@@ -290,105 +321,174 @@ class CentralClient:
         self.photo_resolver = None          # tests pass a resolver; production uses DNS
         self.last_big_photo_reason = None   # short reason when the last photo fetch returned nothing
         self._caps: dict | None = None      # GET /v1/caps, once it answered
-        self._caps_at = 0.0                 # when to ask again after "this central has no such route"
+        self._caps_asked = float("-inf")    # when it was last asked for (monotonic), answered or not
+        self._caps_absent = False           # the last first read was 404 / 405
+        self._caps_answered = False         # the last ask got an answer
+        self._caps_path = caps_path         # last answer on disk, for known_capability only
+        self._caps_kept: dict | None = None
+        self._caps_kept_read = False
 
+    CAPS_FILE_MAX = 64 * 1024
+
+    CAPS_FIRST_S = 60.0                     # none held yet: the outbox asks this often
     CAPS_REASK_S = 600.0                    # an older central may be updated while we run
+    CAPS_REFRESH_S = 3600.0                 # the outbox re-reads a document this old: it says what this board may promise
 
-    def takes_jpeg3(self) -> bool:
-        """Does this central store a camera's original JPEGs? Asked once; "no such route" (an older
-        central) is remembered for ten minutes, a failure to ask is not remembered at all — and
-        either way the answer is the safe one: send the picture."""
-        import httpx
+    def caps_document(self) -> dict | None:
+        """The held ``/v1/caps`` body. Fetches only when none is held.
+
+        A held document is returned as it is, however old: the askers run on threads
+        that must not wait, and the outbox is what re-reads. None means the ask
+        failed and nothing is held. A 404 / 405 with nothing held is an empty
+        document, so every asker reads a no.
+        """
         if self._caps is not None:
-            return "jpeg3" in (self._caps.get("frames") or [])
-        if time.time() < self._caps_at:
-            return False
+            return self._caps
+        return self._read_caps(keep=False)
+
+    def refresh_caps(self) -> bool:
+        """Re-read ``/v1/caps``. True when central answered. A failed re-read keeps the
+        document already held."""
+        return self._read_caps(keep=True) is not None and self._caps_answered
+
+    def caps_due(self, *, outage: bool = False) -> bool:
+        """Is it time for the outbox to read ``/v1/caps``?
+
+        None held, or central was away since: at once, then every minute while nothing
+        answers. A central without the route: after ten minutes. A held document: after
+        an hour.
+        """
+        if self._caps is None or outage:
+            wait = self.CAPS_FIRST_S
+        elif self._caps_absent:
+            wait = self.CAPS_REASK_S
+        else:
+            wait = self.CAPS_REFRESH_S
+        return time.monotonic() - self._caps_asked >= wait
+
+    def _read_caps(self, *, keep: bool) -> dict | None:
+        import httpx
+        held = self._caps
+        self._caps_answered = False
+        self._caps_asked = time.monotonic()
         try:
             r = httpx.get("%s/v1/caps" % self.base, headers=self._headers(), timeout=self.timeout)
             if r.status_code in (404, 405):
-                self._caps_at = time.time() + self.CAPS_REASK_S
-                return False
+                self._caps_answered = True
+                if keep and held is not None:
+                    return held
+                self._caps = {}
+                self._caps_absent = True
+                self._store_caps(self._caps)
+                return self._caps
             r.raise_for_status()
-            self._caps = r.json() or {}
-        except Exception:  # noqa: BLE001 — offline, a 5xx: send the picture, ask again next time
+            raw = r.json()
+            body = raw if type(raw) is dict else {}
+            self._caps = body
+            self._caps_absent = False
+            self._caps_answered = True
+            if type(raw) is dict:
+                self._store_caps(self._caps)
+            return self._caps
+        except Exception:  # noqa: BLE001 — offline or a 5xx
+            if keep and held is not None:
+                return held
+            return None
+
+    def takes_jpeg3(self) -> bool:
+        """Does this central store a camera's original JPEGs? A held document is read
+        as it is. "No such route" (an older central) is a no, a failure to ask is
+        not remembered — and either way the answer is the safe one: send the picture."""
+        caps = self.caps_document()
+        if caps is None:
             return False
-        return "jpeg3" in (self._caps.get("frames") or [])
+        return "jpeg3" in (caps.get("frames") or [])
 
     def takes_removed(self) -> bool | None:
         """Does this central have POST /v1/removed-darts (its /v1/caps lists "removed_dart" under
-        "records")? None = could not ask. The cached caps of a central from before it are re-asked
-        after CAPS_REASK_S, so a deploy is noticed without a rig restart."""
-        import httpx
-        if self._caps is not None and "removed_dart" in (self._caps.get("records") or []):
-            return True
-        if time.time() < getattr(self, "_rm_caps_at", 0.0):
-            return False
-        try:
-            r = httpx.get("%s/v1/caps" % self.base, headers=self._headers(), timeout=self.timeout)
-            if r.status_code in (404, 405):
-                self._rm_caps_at = time.time() + self.CAPS_REASK_S
-                return False
-            r.raise_for_status()
-            self._caps = r.json() or {}
-        except Exception:  # noqa: BLE001
+        "records")? None = could not ask. A held document is read as it is."""
+        caps = self.caps_document()
+        if caps is None:
             return None
-        if "removed_dart" in (self._caps.get("records") or []):
-            return True
-        self._rm_caps_at = time.time() + self.CAPS_REASK_S
-        return False
+        return "removed_dart" in (caps.get("records") or [])
 
     def takes_removed_reason(self, reason) -> bool | None:
         """May a removed dart with this `reason` go to this central? The three reasons it was built
         with need only the endpoint (takes_removed). A later reason needs a central that lists it
         under "removed_reasons" in /v1/caps: one that does not would count it as a phantom.
-        None = could not ask. A "no" is asked again after CAPS_REASK_S."""
+        None = could not ask. A held document is read as it is."""
         if reason not in NEW_REMOVED_REASONS:
             return self.takes_removed()
-        import httpx
-        if self._caps is not None and reason in (self._caps.get("removed_reasons") or []):
-            return True
-        if time.time() < getattr(self, "_rr_caps_at", 0.0):
-            return False
-        try:
-            r = httpx.get("%s/v1/caps" % self.base, headers=self._headers(), timeout=self.timeout)
-            if r.status_code in (404, 405):
-                self._rr_caps_at = time.time() + self.CAPS_REASK_S
-                return False
-            r.raise_for_status()
-            self._caps = r.json() or {}
-        except Exception:  # noqa: BLE001
+        caps = self.caps_document()
+        if caps is None:
             return None
-        if reason in (self._caps.get("removed_reasons") or []):
-            return True
-        self._rr_caps_at = time.time() + self.CAPS_REASK_S
-        return False
+        return reason in (caps.get("removed_reasons") or [])
 
     def has_capability(self, name: str) -> bool | None:
         """Does ``/v1/caps`` list ``name`` under ``capabilities``?
 
-        True is cached with the caps document. A document that lacks it, or a 404 /
-        405, is False for ``CAPS_REASK_S``. A failure to ask is None and is not
-        remembered: the job stays queued and the next flush asks again.
+        A held document is read as it is. A document that lacks the name, or a 404 /
+        405, is False. A failure to ask is None and is not remembered: the job stays
+        queued and the next flush asks again.
         """
-        import httpx
-        caps = self._caps
-        if caps is not None and name in (caps.get("capabilities") or []):
-            return True
-        if time.time() < getattr(self, "_cap_miss_at", 0.0):
-            return False
-        try:
-            r = httpx.get("%s/v1/caps" % self.base, headers=self._headers(), timeout=self.timeout)
-            if r.status_code in (404, 405):
-                self._cap_miss_at = time.time() + self.CAPS_REASK_S
-                return False
-            r.raise_for_status()
-            self._caps = r.json() or {}
-        except Exception:  # noqa: BLE001 — offline or a 5xx: ask again, do not remember a no
+        caps = self.caps_document()
+        if caps is None:
             return None
-        if name in (self._caps.get("capabilities") or []):
-            return True
-        self._cap_miss_at = time.time() + self.CAPS_REASK_S
-        return False
+        return name in (caps.get("capabilities") or [])
+
+    def known_capability(self, name: str) -> bool | None:
+        """``has_capability`` from the held document only. Never waits for the network,
+        so the game may ask it. None when nothing is held yet. A stored answer from
+        the last start may answer while this process holds none of its own."""
+        caps = self._caps
+        if caps is None:
+            caps = self._kept_caps()
+        if caps is None:
+            return None
+        return name in (caps.get("capabilities") or [])
+
+    def _kept_caps(self) -> dict | None:
+        """The last stored ``/v1/caps`` body, or None. Read once. Only ``known_capability`` uses it."""
+        if self._caps_kept_read:
+            return self._caps_kept
+        self._caps_kept_read = True
+        path = self._caps_path
+        if not path:
+            return None
+        try:
+            info = os.lstat(path)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > self.CAPS_FILE_MAX:
+                return None
+            held = json.loads(Path(path).read_text())
+        except Exception:  # noqa: BLE001 — a damaged file is as if nothing were stored
+            return None
+        if type(held) is not dict or held.get("base") != self.base:
+            return None
+        doc = held.get("document")
+        if type(doc) is not dict:
+            return None
+        self._caps_kept = doc
+        return doc
+
+    def _store_caps(self, document: dict) -> None:
+        """Keep the answer central just gave. A write that fails is not an error."""
+        path = self._caps_path
+        if not path or type(document) is not dict:
+            return
+        try:
+            text = json.dumps({"base": self.base, "document": document},
+                              separators=(",", ":"), sort_keys=True)
+            dest = Path(path)
+            try:
+                if dest.is_file() and not dest.is_symlink() and dest.read_text() == text:
+                    os.chmod(dest, 0o600)
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+            write_atomic(dest, text)
+            os.chmod(dest, 0o600)
+        except Exception:  # noqa: BLE001 — keeping the answer must not fail the ask
+            return
 
     def _headers(self) -> dict:
         return {"Authorization": "Bearer %s" % self.token}
@@ -430,7 +530,7 @@ class CentralClient:
         return r.json()
 
     def post_result(self, payload: dict) -> dict:
-        """POST ``/v1/results``. The body is exactly ``{"result_event": <1701|1706>}``."""
+        """POST ``/v1/results``. The body carries ``result_event`` and, when stored, ``result_scope``."""
         import httpx
         r = httpx.post("%s/v1/results" % self.base, json=payload,
                        headers=self._headers(), timeout=self.timeout)
@@ -668,19 +768,6 @@ class CentralClient:
                         return r.status_code, location, False
                 return r.status_code, location, bytes(buf)
 
-    def get_insights(self, player: str, mode: str | None = None, player_key: str | None = None) -> dict:
-        """Fetch a player's aggregated CV stats (optionally scoped to one mode)."""
-        import httpx
-        params = {"player": player}
-        if mode:
-            params["mode"] = mode
-        if player_key is not None:
-            params["player_key"] = player_key
-        r = httpx.get("%s/v1/insights" % self.base, params=params,
-                      headers=self._headers(), timeout=self.timeout)
-        r.raise_for_status()
-        return r.json()
-
     def get_profile(self, player: str, player_key: str | None = None) -> dict:
         """Fetch a player's gamification profile (XP/level, streak, badges)."""
         import httpx
@@ -688,6 +775,15 @@ class CentralClient:
         if player_key is not None:
             params["player_key"] = player_key
         r = httpx.get("%s/v1/profile" % self.base, params=params,
+                      headers=self._headers(), timeout=self.timeout)
+        r.raise_for_status()
+        return r.json()
+
+    def get_match_average(self, player_key: str) -> dict:
+        """Fetch one player's match 3-dart average. Same reach as ``/v1/profile``."""
+        import httpx
+        r = httpx.get("%s/v1/match-3da" % self.base,
+                      params={"algo": "ppr30", "player_key": player_key},
                       headers=self._headers(), timeout=self.timeout)
         r.raise_for_status()
         return r.json()
@@ -741,6 +837,17 @@ _SLOW_LINK_BPS = 50_000.0
 
 
 ORPHAN_AFTER_S = 600.0     # a throw job whose frames are gone, or never finished saving, this long after queueing can never send
+
+
+def _free_update_folder(td) -> None:
+    """An update owns no pictures. Drop a folder that only held the label for the send."""
+    d = Path(td)
+    if not d.is_dir():
+        return
+    from trainer.photo_pref import pictures_left
+    if pictures_left(d):
+        return
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def _row_of(job: dict) -> dict | None:
@@ -861,6 +968,7 @@ class Submitter:
         self._wake = threading.Event()
         self._stats = None
         self._elog = None
+        self._caps_outage = False
         self._feedback_history = None
         if auto_flush:                      # background uploader (daemon; drains on wake or every 5s)
             threading.Thread(target=self._worker, daemon=True).start()
@@ -871,7 +979,7 @@ class Submitter:
         self._stats = store
 
     def attach_elog(self, elog) -> None:
-        """The decision log. An upload refused for want of a yes is named there."""
+        """The decision log. An upload refused for want of a yes, and a scope central never stores, are named there."""
         self._elog = elog
 
     def attach_feedback_history(self, history) -> None:
@@ -1292,7 +1400,10 @@ class Submitter:
         """Queue a throw (metadata + staged frames) for background upload (returns immediately)."""
         if self._kept_here("throw", meta.get("player_id")):
             return None
-        meta = self._stamp(meta, "player_npub", meta.get("player_id"))
+        meta = dict(self._stamp(meta, "player_npub", meta.get("player_id")))
+        # Local stamps stay on the board. The queued job is the throw itself.
+        meta.pop("central_queued", None)
+        meta.pop("central_skipped", None)
         if self.without_names is not None:
             meta = self.without_names(meta)
         self._queue("throw", {"meta": meta, "throw_dir": str(throw_dir)})
@@ -1393,6 +1504,11 @@ class Submitter:
         except Exception:
             return None
 
+    def known_capability(self, name: str) -> bool | None:
+        """What central last said it can do. Never waits for the network."""
+        ask = getattr(self.client, "known_capability", None)
+        return ask(name) if callable(ask) else None
+
     def list_models(self) -> list | None:
         """The registry list, or None when central cannot be reached.
 
@@ -1405,19 +1521,9 @@ class Submitter:
         except Exception:
             return None
 
-    def get_insights(self, player: str, mode: str | None = None) -> dict:
-        """Fetch a player's insights; empty dict if central is unreachable. An ID holder is asked
-        for by key, everyone else with player_key="" (read only what was filed without an ID)."""
-        k = self._key_param(player)
-        try:
-            if k is None:
-                return self.client.get_insights(player, mode)
-            return self.client.get_insights(player, mode, player_key=k)
-        except Exception:
-            return {}
-
     def get_profile(self, player: str) -> dict:
-        """Fetch a player's profile; empty dict if central is unreachable (key: as get_insights)."""
+        """Fetch a player's profile; empty dict if central is unreachable. An ID holder is asked
+        for by key, everyone else with player_key="" (read only what was filed without an ID)."""
         k = self._key_param(player)
         try:
             if k is None:
@@ -1425,6 +1531,28 @@ class Submitter:
             return self.client.get_profile(player, player_key=k)
         except Exception:
             return {}
+
+    def get_match_average(self, player: str) -> dict | None:
+        """One player's match average, or None. Asks only with a key and a held capability."""
+        k = self._key_param(player)
+        if not k:
+            return None
+        ask = getattr(self.client, "known_capability", None)
+        if not callable(ask):
+            return None
+        try:
+            if ask("plane_a_v2") is not True:
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        fetch = getattr(self.client, "get_match_average", None)
+        if not callable(fetch):
+            return None
+        try:
+            body = fetch(k)
+        except Exception:  # noqa: BLE001 — a miss is no line
+            return None
+        return match_average_of(body, k)
 
     def get_elo(self, limit: int = 20) -> list:
         """Fetch the Elo rankings; empty list if central is unreachable."""
@@ -1722,20 +1850,33 @@ class Submitter:
                 return 0
             self._note_ends(event)
             body = {"result_event": event}
+            ready = self._scope_ready(body, gid)
+            if ready is None:
+                return 0
+            body = ready
             send = self.client.post_result
         try:
-            send(body)
+            resp = send(body)
         except Exception as err:
             status = _http_status(err)
             if status in (404, 405, 410):
                 self._defer_cap(job, path, now)
                 return 0
             if status in (400, 422):
+                if "result_scope" in body:
+                    takes = self._still_takes_scope()
+                    if takes is None:
+                        self._defer_cap(job, path, now)
+                        return 0
+                    if takes is False:
+                        return self._send_result_job(job, path, now, kind=kind)
                 why = _http_reason(err) or "bad_event"
                 self._aside(path, why)
                 return 0
             raise
         self.outbox.remove(path)
+        if kind != "delegation_end":
+            self._note_scope(body, resp, now)
         return 1
 
     def _close_elo(self, payload: dict) -> None:
@@ -1779,17 +1920,160 @@ class Submitter:
                 body = with_noglobal(body)
         if type(body.get("result_event")) is dict:
             self._note_ends(body["result_event"])
+            ready = self._scope_ready(body, payload.get("run_id"))
+            if ready is None:
+                return 0
+            body = ready
         if kind == "elo":
             resp = self.client.post_elo(body)
             self._persist_elo(payload, resp)
             self.outbox.remove(path)
+            self._note_scope(body, resp, now)
             if isinstance(resp, dict) and resp.get("status") == "pending":
                 self.outbox.enqueue("elo_status", {"payload": payload, "first_ts": now,
                                                    "next_ts": now + self.ELO_RECHECK_S})
             return 1
-        self.client.post_highscore(body)
+        resp = self.client.post_highscore(body)
         self.outbox.remove(path)
+        self._note_scope(body, resp, now)
         return 1
+
+    def _scope_ready(self, body: dict, run_id: object) -> dict | None:
+        """The body to send. None keeps the job queued while ``result_scope`` cannot be asked.
+
+        A central that does not list the capability gets today's body. A run with no
+        stored scope is sent without the field.
+        """
+        from trainer.result_scope import SCOPE_CAP, attach_scope, stored_scope
+        ask = self._capability(SCOPE_CAP)
+        if ask is None:
+            return None
+        if ask is not True:
+            return body
+        if stored_scope(self._stats, run_id) is None:
+            return body
+        return attach_scope(body, self._stats, run_id)
+
+    def _still_takes_scope(self) -> bool | None:
+        """Ask central again after it refused a body with ``result_scope``.
+
+        A central put back to an older version refuses the field, and the held answer may be
+        hours old. None: it could not be asked.
+        """
+        from trainer.result_scope import SCOPE_CAP
+        refresh = getattr(self.client, "refresh_caps", None)
+        try:
+            if callable(refresh) and refresh() is not True:
+                return None
+        except Exception:  # noqa: BLE001 — not an answer
+            return None
+        return self._capability(SCOPE_CAP)
+
+    @staticmethod
+    def _body_gid(body: dict) -> str | None:
+        from trainer.m13_send import base_gid, content_body
+        event = body.get("result_event")
+        if type(event) is dict:
+            content = content_body(event.get("content"))
+            raw = content.get("gid") if content is not None else None
+            if type(raw) is str and raw:
+                return raw
+        return base_gid(body.get("run_id"))
+
+    def _queue_unsent_scopes(self) -> None:
+        """Results that went out before central took ``result_scope`` go once more with it."""
+        from trainer.result_scope import SCOPE_CAP
+        try:
+            ask = getattr(self._stats, "unsent_scopes", None)
+            mark = getattr(self._stats, "mark_scope_unsent", None)
+            gids = ask() if callable(ask) and callable(mark) else []
+            if not callable(mark) or not gids or self._capability(SCOPE_CAP) is not True:
+                return
+            for gid in gids:
+                if not self._result_queued(gid):
+                    self.outbox.enqueue("run_result", {"gid": gid})
+                mark(gid, False)
+        except Exception:  # noqa: BLE001 — the flags are still there for the next flush
+            return
+
+    def _note_scope(self, body: dict, resp: object, now: float) -> None:
+        """Central stored the result and not the scope: send the result again later."""
+        from trainer.m13_send import CAP_DEFER_S
+        from trainer.result_scope import SCOPE_TRIES, scope_answer, stored_scope
+        if type(body) is not dict or type(body.get("result_event")) is not dict:
+            return
+        gid = self._body_gid(body)
+        if gid is None:
+            return
+        store = self._stats
+        if "result_scope" not in body:
+            mark = getattr(store, "mark_scope_unsent", None)
+            if callable(mark) and stored_scope(store, gid) is not None:
+                try:
+                    mark(gid, True)
+                except Exception:  # noqa: BLE001 — the result itself was sent
+                    pass
+            return
+        if scope_answer(resp) != "failed":
+            return
+        tries = 0
+        bump = getattr(store, "bump_scope_tries", None) if store is not None else None
+        if callable(bump):
+            try:
+                tries = int(bump(gid))
+            except Exception:
+                tries = SCOPE_TRIES
+        else:
+            tries = SCOPE_TRIES
+        if tries > SCOPE_TRIES:
+            return
+        if tries >= SCOPE_TRIES:
+            elog = self._elog
+            if callable(elog):
+                try:
+                    elog("result_scope_failed", gid=gid, tries=tries)
+                except Exception:
+                    pass
+            return
+        if self._result_queued(gid):
+            return
+        try:
+            self.outbox.enqueue("run_result", {"gid": gid, "defer_until": now + CAP_DEFER_S},
+                                at=now + CAP_DEFER_S)
+        except Exception:
+            return
+
+    def _result_queued(self, gid: str) -> bool:
+        try:
+            paths = self.outbox.pending()
+        except Exception:
+            return True
+        for path in paths:
+            try:
+                job = self.outbox.load(path)
+            except Exception:
+                continue
+            if type(job) is not dict or job.get("kind") != "run_result":
+                continue
+            payload = job.get("payload")
+            if type(payload) is dict and payload.get("gid") == gid:
+                return True
+        return False
+
+    def _refresh_caps(self) -> None:
+        """Read caps when it is time to, or after central could not be reached.
+
+        A board without a token asks nothing here.
+        """
+        client = self.client
+        due, refresh = getattr(client, "caps_due", None), getattr(client, "refresh_caps", None)
+        if not callable(due) or not callable(refresh) or not getattr(client, "token", ""):
+            return
+        try:
+            if due(outage=self._caps_outage) and refresh():
+                self._caps_outage = False
+        except Exception:
+            return
 
     def wake(self) -> None:
         """Ask the outbox loop to flush now. A signed result must not wait for the 5 s poll."""
@@ -1806,7 +2090,9 @@ class Submitter:
         failures = 0
         removed_route_missing = False      # latched for this pass by the first 404 on /v1/removed-darts
         self.relieve_ramdisk()
+        self._refresh_caps()
         self._ensure_key_bind()
+        self._queue_unsent_scopes()
         for path in self.outbox.pending():
             try:
                 job = self.outbox.load(path)
@@ -1920,7 +2206,7 @@ class Submitter:
                     sent += self._send_or_drop(
                         path, "throw job (capture_id=%s)" % meta.get("capture_id"),
                         lambda: self.client.submit_throw(job["payload"]["meta"], td),
-                        on_sent=None if is_update else (
+                        on_sent=(lambda td=td: _free_update_folder(td)) if is_update else (
                             lambda: shutil.rmtree(td, ignore_errors=True)))
                 elif job["kind"] == "calibration":
                     # Best-effort: snapshots must NEVER wall off the throw queue behind them.
@@ -2001,6 +2287,8 @@ class Submitter:
                 # logged (the worker's `except: pass` swallowed it).
                 self._spill_to_disk(job, path)
                 failures += 1
+                if _http_status(e) is None:
+                    self._caps_outage = True
                 print("[central] job %s failed (%s: %s) — %d consecutive"
                       % (job.get("id", "?"), type(e).__name__, str(e)[:120], failures), flush=True)
                 if failures >= _GIVE_UP_AFTER:
@@ -2324,9 +2612,10 @@ class NullCentral:
                        player: str | None = None, player_key: str | None = None,
                        limit: int = 50) -> list | None: return None
     def get_big_photo(self, capture_id: str, camera: str) -> bytes | None: return None
+    def known_capability(self, name: str) -> bool | None: return None
     def list_models(self) -> list | None: return None      # no central -> no registry to browse
-    def get_insights(self, player: str, mode: str | None = None) -> dict: return {}
     def get_profile(self, player: str) -> dict: return {}
+    def get_match_average(self, player: str) -> dict | None: return None
     def get_elo(self, limit: int = 20) -> list: return []
     def wake(self) -> None: return None
     def flush(self, now: float | None = None) -> int: return 0

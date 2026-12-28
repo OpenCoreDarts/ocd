@@ -127,6 +127,21 @@ For the board itself it sends:
 **Board orientation** sends one picture of the empty board per camera. The server has a vision service read
 the numbers and does not store the pictures.
 
+### Dart pictures
+
+The switch **Help improve detection (send dart photos)** in Settings is on by default. With it off:
+
+- no dart pictures leave the board, and no throw records, which carry them. Scores and signed results still go
+- games count for the player's stats and for the Board and Group lists
+- Global needs the pictures, except from a board the server counts without them. The line under the switch
+  says which it is
+
+A picture leaves only when the switch was on for the whole visit, up to the pull. Pictures already on their
+way when you switch it off are still sent.
+
+The switch appears as soon as the stats server can list a score without pictures. `DT_SEND_PHOTOS=0` or
+`DT_SEND_PHOTOS=1` in the settings file fixes it.
+
 ### What the Feedback button sends
 
 It works whenever `DT_CENTRAL_URL` is set, even with `DT_TELEMETRY=0`, and sends:

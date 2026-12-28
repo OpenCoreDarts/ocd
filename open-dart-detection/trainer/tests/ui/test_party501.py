@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from trainer.tests.ui.setup_helpers import game_is_on
 from trainer.tests.ui.test_invariants import _base_url
 
 NAMES = ["ann", "bob", "cat", "dan", "eve", "fay"]
@@ -78,6 +79,7 @@ def _start(ui, names, size):
     ui.click("#play-opts-start")
     ui.wait_for_function("() => getComputedStyle(document.getElementById('start')).display === 'none'")
     expect(ui.locator(".pcards[data-many='1'] .pcard")).to_have_count(len(names))
+    game_is_on(ui)
 
 
 def _visit(ui, nxt):
@@ -230,6 +232,7 @@ def _launch(ui):
     with ui.expect_request(lambda r: r.url.endswith("/game/new") and r.method == "POST") as req:
         ui.click("#play-opts-start")
     expect(ui.locator(".pcards .pcard").first).to_be_visible()
+    game_is_on(ui)
     return json.loads(req.value.post_data or "{}")["config"]
 
 

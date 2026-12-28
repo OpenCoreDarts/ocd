@@ -10,6 +10,7 @@ import { esc, renderSection, type Section } from '../lib/statblocks'
 import { boardFetch } from '../lib/transport'
 import { PERIODS, isPeriod, periodNote, windowQuery, type StatsWindow } from '../lib/stats_period.ts'
 import { idLine } from '../lib/detached_copy.ts'
+import { matchAverageLine } from '../lib/match_average.ts'
 
 type ModeEntry = { key: string; label: string; units: number; unit: string }
 type WindowInfo = {
@@ -150,6 +151,10 @@ async function centralStrip(player: string): Promise<string> {
     if (pr && pr.xp != null) {
       s += '<div class="text-sm text-info-text mb-2">⭐ Level ' + esc(pr.level)
         + ' · 🔥 ' + esc(pr.streak) + '-day streak</div>'
+    }
+    const avg = matchAverageLine(pr && pr.match_average)
+    if (avg) {
+      s += '<div class="text-sm text-info-text mb-2">' + esc(avg) + '</div>'
     }
     return s
   } catch {

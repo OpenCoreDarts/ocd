@@ -319,6 +319,10 @@ class RoundRobin:
         return _disjoint(open_, busy)
 
     def record_result(self, res: Result) -> None:
+        if res.slot_id.startswith("rr-tb"):
+            # read back from a journal nobody asked for the next match in between: make the
+            # deciding legs this one was picked from
+            self._maybe_schedule_tiebreaks()
         known = {("rr-m%d" % i) for i in range(len(self.schedule))} | {s.slot_id for s in self.tb_slots}
         if res.slot_id not in known:
             raise ValueError("unknown slot %s" % res.slot_id)

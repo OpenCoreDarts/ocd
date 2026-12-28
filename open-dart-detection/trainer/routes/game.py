@@ -10,6 +10,7 @@ from trainer.games.registry import honours_start_seat, pickable_modes
 from trainer.game_resume import find_resumable, resumable_public, family_run_ids, base_run_id
 from trainer.online_match_port import live_match_port, notify_match_port
 from trainer.schemas import GameNew, GameResume, GameAbandon
+from trainer.boards import X01_STARTS
 from trainer.central_client import RAMDISK_MIN_FREE
 from trainer import send_consent, stage_retention
 from trainer.throw_store import StageWriteError
@@ -147,17 +148,16 @@ def mount(app, ctx, pipe):
                 cfg["pressure_target"] = best if best is not None else DEFAULT_PRESSURE_TARGET
         if req.mode == "x01":
             start = cfg.get("start", 501)
-            allowed_starts = (170, 301, 501, 701)
             valid_start = (
-                type(start) is int and start in allowed_starts
+                type(start) is int and start in X01_STARTS
             ) or (
                 isinstance(start, list)
                 and len(start) == len(players)
-                and all(type(value) is int and value in allowed_starts for value in start)
+                and all(type(value) is int and value in X01_STARTS for value in start)
             )
             if not valid_start:
                 raise HTTPException(status_code=400,
-                                    detail="start must be one of 170/301/501/701")
+                                    detail="start must be one of " + "/".join(map(str, X01_STARTS)))
             do = cfg.get("double_out", True)
             configured_players = cfg.get("players") or []
             if isinstance(do, list) and configured_players and len(do) != len(configured_players):
@@ -468,6 +468,8 @@ def mount(app, ctx, pipe):
             st.empty_anchor = snap["empty_anchor"]     # pre-takeout emptiness judge
             st.held = list(snap["held"]) + post_takeout_held
             st.round_dir = snap["round_dir"]
+            from trainer.photo_pref import round_reopened
+            round_reopened(st, ctx)
             st.round_idx = snap["round_idx"]
             st.round_ref = snap.get("round_ref")
             st.visit_buf = snap["visit_buf"]

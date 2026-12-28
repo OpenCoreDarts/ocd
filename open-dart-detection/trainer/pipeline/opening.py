@@ -123,6 +123,9 @@ def handover_from_opening(p: HandoverHost):
     match_mode = pend["mode"]
     match_player = pend.get("player") or st.player
     p.flush_visit()
+    # The match goes on in the opening's round folder: its next dart may land here.
+    from trainer.photo_pref import round_reopened
+    round_reopened(st, ctx)
 
     if pend.get("kind") == "decider":
         # Bull-Off decider compatibility (level match point).

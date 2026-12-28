@@ -271,7 +271,7 @@ class TournamentRunner:
                     "in_flight": t.live_match is not None,
                     "mtime": mtime,
                 })
-            except JournalCorrupt:
+            except (JournalCorrupt, ValueError):     # unreadable, or facts that fit no match
                 rows.append({
                     "tournament_id": tid,
                     "name": "(corrupt journal)",
@@ -937,7 +937,7 @@ class TournamentRunner:
                     "completed": t.completed,
                     "in_flight": t.live_match is not None,
                 })
-            except JournalCorrupt:
+            except (JournalCorrupt, ValueError):     # unreadable, or facts that fit no match
                 rows.append({
                     "tournament_id": tid,
                     "name": "(corrupt journal)",

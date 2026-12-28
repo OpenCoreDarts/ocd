@@ -6,7 +6,7 @@ or go to user manager to create a new id". And: "Ranked can only work with authe
 from playwright.sync_api import expect
 
 from trainer.tests.ui.test_setup_roster import _ensure_plain_players as _ensure_players
-from trainer.tests.ui.setup_helpers import fill_slot
+from trainer.tests.ui.setup_helpers import fill_name, open_name, play_opt, play_options
 
 
 def _open_501(page):
@@ -17,59 +17,55 @@ def _open_501(page):
 def test_add_id_offers_scan_or_a_new_id_and_returns_to_setup(ui):
     _ensure_players(ui, ["idalice", "idbob"])
     _open_501(ui)
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, "idalice")
-    fill_slot(ui, 1, "idbob")
     default_player = ui.locator("#name").input_value()
+    assert default_player == "idbob"
+    fill_name(ui, "idalice")
 
-    btn = ui.locator(".slot-id[data-slot='1']")
+    btn = ui.locator("#slot-id")
     expect(btn).to_have_text("Add ID")
     btn.click()
-    pop = ui.locator("#idpop-1")
+    pop = ui.locator("#idpop")
     expect(pop.get_by_text("Scan my ID code")).to_be_visible()
     pop.get_by_text("Create a new ID").click()
 
     # the user manager's Player ID screen, for THIS player, on top of setup
     expect(ui.locator("#claim-pane")).to_be_visible()
-    expect(ui.locator("#name")).to_have_value("idbob")
+    expect(ui.locator("#name")).to_have_value("idalice")
     ui.click("#claim-new")
     expect(ui.locator("#claim-words")).to_be_visible()
     ui.click("#claim-done")
 
-    # back on setup: the names are still there, the button is a quiet status, and creating
-    # player 2's ID did not make player 2 this tablet's default player
+    # back on setup: the name is still there, the button is a quiet status, and creating this
+    # player's ID did not make them this tablet's default player
     expect(ui.locator("#claim-pane")).to_be_hidden()
     expect(ui.locator("#setup-pane")).to_be_visible()
-    expect(ui.locator("#slot-1")).to_have_value("idbob")
+    expect(ui.locator("#slot-0")).to_have_value("idalice")
     expect(btn).to_have_text("ID ✓")
     expect(ui.locator("#name")).to_have_value(default_player)
 
 
 def test_ranked_is_locked_until_both_players_have_an_id(ui):
     _ensure_players(ui, ["rkalice", "rkbob"])
-    _open_501(ui)
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, "rkalice")
-    fill_slot(ui, 1, "rkbob")
+    play_options(ui, "x01", ["rkalice", "rkbob"])
 
-    sw = ui.locator("#setup-ranked")
-    expect(sw).to_be_disabled()
-    expect(sw).not_to_be_checked()
-    expect(ui.locator("#setup-ranked-note")).to_contain_text("Player ID for both players")
-    # a plain game is on offer meanwhile: the starting score, no legs, no "who throws first"
-    expect(ui.locator("[data-opt='start']")).to_be_visible()
-    expect(ui.locator("[data-opt='legs']")).to_have_count(0)
-    expect(ui.locator("[data-opt='starter']")).to_have_count(0)
+    row = play_opt(ui, "ranked")
+    expect(row.get_by_role("button")).to_be_disabled()
+    expect(row.get_by_role("button")).to_have_attribute("aria-pressed", "false")
+    expect(row.locator("[data-lock-why]")).to_contain_text("Player ID for both players")
+    expect(row.locator("[data-promote]")).to_have_count(0)
+    # a plain game is on offer meanwhile: the starting score, no ranked legs, no ranked start
+    expect(play_opt(ui, "start")).to_be_visible()
+    expect(play_opt(ui, "legs")).to_have_count(0)
+    expect(play_opt(ui, "starter")).to_have_count(0)
 
 
 def _open_add_id(ui, names):
+    """Setup on the first of these players — the last one is the home's — with Add ID pressed."""
     _ensure_players(ui, names)
     _open_501(ui)
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, names[0])
-    fill_slot(ui, 1, names[1])
-    ui.locator(".slot-id[data-slot='1']").click()
-    return ui.locator("#idpop-1")
+    fill_name(ui, names[0])
+    ui.locator("#slot-id").click()
+    return ui.locator("#idpop")
 
 
 def test_add_id_offers_scan_type_or_create(ui):
@@ -84,12 +80,11 @@ def test_type_my_words_opens_the_import_box_and_returns_to_setup(ui):
     pop.get_by_text("⌨ Type my 12 words").click()
     expect(ui.locator("#claim-import")).to_be_visible()
     expect(ui.locator("#claim-phrase")).to_be_focused()
-    expect(ui.locator("#claim-who")).to_have_text("tybob")
+    expect(ui.locator("#claim-who")).to_have_text("tyalice")
     ui.click("#claim-import-back")
     ui.click("#claim-close")
     expect(ui.locator("#setup-pane")).to_be_visible()
     expect(ui.locator("#slot-0")).to_have_value("tyalice")
-    expect(ui.locator("#slot-1")).to_have_value("tybob")
 
 
 def test_a_setup_scan_error_survives_a_tap(ui, tmp_path):
@@ -145,7 +140,7 @@ def test_back_from_the_key_step_shows_the_right_player(ui, tmp_path, live_server
     expect(ui.locator("#claim-linked")).to_be_visible()
     ui.click("#claim-close")
     ui.click("#user-close")          # opened from the players list, it closed back to it
-    pop = _open_add_id(ui, ["bkalice", "bkbob"])
+    pop = _open_add_id(ui, ["bkbob", "bkalice"])
     ui.route("**/identity/scan", lambda route: route.fulfill(
         status=409, content_type="application/json",
         body='{"detail": "x", "code": "confirm_own_board", "npub": "npub1' + "a" * 54 + 'wxyz",'
@@ -167,16 +162,14 @@ def test_a_name_error_clears_once_the_name_is_typed(ui):
     """Errors stay through a tap, but typing in a field answers them."""
     _ensure_players(ui, ["nealice"])
     _open_501(ui)
-    ui.locator(".setup-n[data-n='2']").click()
-    fill_slot(ui, 0, "nealice")
-    from trainer.tests.ui.setup_helpers import open_slot
-    open_slot(ui, 1)
-    ui.locator(".slot-id[data-slot='1']").click()
+    open_name(ui)
+    ui.fill("#slot-0", "")
+    ui.locator("#slot-id").click()
     msg = ui.locator("#setup-msg")
     expect(msg).to_contain_text("Name this player first")
     ui.locator("#setup-title").click()
     expect(msg).to_contain_text("Name this player first")      # a tap does not wipe it
-    ui.locator("#slot-1").type("nebob")
+    ui.locator("#slot-0").type("nebob")
     expect(msg).to_have_text("")
 
 

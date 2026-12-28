@@ -291,7 +291,7 @@ def test_the_real_client_reads_removed_reasons_from_caps(monkeypatch):
     assert c.takes_removed_reason("undone") is False       # remembered, not re-asked at once
     n = len(calls)
     body["removed_reasons"] = ["phantom", "remove", "bounce", "undone", "cleared", "superseded", "refused"]
-    c._rr_caps_at = 0.0                                    # the re-ask time has come
+    c.refresh_caps()                                       # the outbox re-read
     assert c.takes_removed_reason("cleared") is True and len(calls) == n + 1
 
 

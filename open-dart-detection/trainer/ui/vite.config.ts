@@ -395,7 +395,7 @@ function hubExternalizeInlineScripts() {
 const PROXY = [
   '/poll', '/status', '/review', '/game', '/calibrate', '/lb', '/stats',
   '/users', '/groups', '/feedback', '/motion.jpg', '/modes', '/changelog', '/detect',
-  '/throw', '/correct', '/visit', '/roster', '/identity', '/insights',
+  '/throw', '/correct', '/visit', '/roster', '/identity',
   '/profile', '/settings', '/games', '/tournament', '/tournaments',
   // board geometry, the event stream, and the online/match routes.
   '/board-geometry', '/events', '/elo', '/leaderboard', '/models', '/client',

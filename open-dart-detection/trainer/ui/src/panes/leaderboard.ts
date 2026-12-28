@@ -340,10 +340,11 @@ export function init(): void {
   $('lb-close').onclick=hideLeaderboard;
   $('lb-newgame').onclick=()=>{
     // Same abandon gate as in-game New game (0.9.25).
+    const left=st.MODE ? st.VIEW : null;      // opened from a start screen, no game is being left
     import('./start').then(m=>{
       m.confirmAbandonIfPlaying(()=>{
         hideLeaderboard()
-        m.showStartPicker('')
+        m.showStartPicker('', left)
       })
     })
   };

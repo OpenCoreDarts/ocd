@@ -1293,6 +1293,45 @@ def test_a_manifest_without_a_trigger_stays_daily(tmp_path):
         store.close()
 
 
+def test_settings_json_goes_into_the_backup_and_the_restore(tmp_path):
+    out = tmp_path / "data"
+    dest = tmp_path / "backups"
+    out.mkdir()
+    dest.mkdir()
+    (out / "settings.json").write_text(json.dumps({"send_dart_photos": False}))
+    store = StatsStore(str(out))
+    try:
+        store.new_game("A", "501", {}, "Ann", "rig", 1.0)
+        info = backup.export_archive(str(out), str(dest))
+        with tarfile.open(dest / info["name"], "r:") as tar:
+            assert "settings.json" in tar.getnames()
+        (out / "settings.json").write_text(json.dumps({"send_dart_photos": True}))
+        backup.import_archive(str(out), str(dest), info["name"], store)
+        assert json.loads((out / "settings.json").read_text())["send_dart_photos"] is False
+    finally:
+        store.close()
+
+
+def test_a_restored_damaged_settings_file_reads_as_off(tmp_path):
+    from trainer.photo_pref import PhotoPref
+    out = tmp_path / "data"
+    dest = tmp_path / "backups"
+    out.mkdir()
+    dest.mkdir()
+    (out / "settings.json").write_text("{not json")
+    store = StatsStore(str(out))
+    try:
+        store.new_game("A", "501", {}, "Ann", "rig", 1.0)
+        info = backup.export_archive(str(out), str(dest))
+        (out / "settings.json").write_text(json.dumps({"send_dart_photos": True}))
+        backup.import_archive(str(out), str(dest), info["name"], store)
+        pref = PhotoPref(str(out))
+        assert pref.sending() is False
+        assert pref.damaged is True
+    finally:
+        store.close()
+
+
 def test_a_backup_is_not_restored_into_a_running_calibration(tmp_path, mk_app):
     dest = tmp_path / "backups"
     dest.mkdir()

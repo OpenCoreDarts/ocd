@@ -1,18 +1,19 @@
 /**
- * Game setup: the pane between picking a mode and /game/new.
+ * The Trainer's game setup: the pane between picking a mode and /game/new. It seats ONE player;
+ * a game for several starts in Play (panes/play).
  *
  * ONE renderer for every game mode.
- * What a mode asks is data in lib/setup_schema — players, per-player answers and rows, options
- * from four control kinds, and how the answers become the config. This file never names a mode:
- * it draws the Players card, the Game and Match cards from that data, and the Start bar. Play's
- * options sheet (panes/play) draws the same data; the two keep their own memory.
+ * What a mode asks is data in lib/setup_schema — per-player answers and rows, options from four
+ * control kinds, and how the answers become the config. This file draws the Player card and
+ * the Game card from that data, and the Start bar. Play's options sheet draws the same data; the two
+ * keep their own memory.
  *
  * Starting a game hands control back to the core loop (app/render, app/visit — plain
- * imports). renderStartMsg arrives through bindSetupHooks(): it lives in panes/start, which
- * imports this module.
+ * imports). What lives in panes/start and panes/play, which import this module, arrives through
+ * bindSetupHooks().
 */
 
-import { type IdStatus, closedName, signedIn, slotIdLabel, staysOffGlobal } from '../lib/player_status'
+import { type IdStatus, closedName, signedIn, slotIdLabel } from '../lib/player_status'
 import { guestClockAttrs, markGuestClock } from '../lib/guest_clock'
 import { openGuestPane } from './guest'
 import { $, esc } from '../lib/dom'
@@ -35,8 +36,8 @@ import { clearDarts } from '../app/visit'
 import { boardFetch } from '../lib/transport'
 import { liveScanAvailable, scanFailedText, scanLive } from '../lib/live_scan'
 import {
-  setupFor, allOpts, initialValues, shown, playerRows, coerce, presetValues, presetSeats, openAs,
-  seatOpts, seatAnswers, seatChoices, settle, shownChoices,
+  setupFor, allOpts, initialValues, shown, playerRows, coerce, presetValues, presetSeats,
+  seatOpts, seatAnswers, settle, shownChoices,
 } from '../lib/setup_schema'
 import type { ModeSetup, Opt, SeatOpt, SeatValues, Values, Ctx } from '../lib/setup_schema'
 import { withOrigin } from '../lib/play_lineup'
@@ -44,50 +45,37 @@ export { parseRoutes } from '../lib/setup_schema'
 
 export type SetupHooks = {
   renderStartMsg: (v: any, fallback: string) => void
+  /** panes/start: a game may start from this page.*/
+  canStartFromHere: () => boolean
+  /** Show Play's home (setup is hidden already).*/
+  openPlay: () => void
 }
 let hooks: SetupHooks | null = null
 export function bindSetupHooks(h: SetupHooks): void { hooks = h }
-function renderStartMsg(v: any, fallback: string): void {
+function hooksOrThrow(): SetupHooks {
   if (!hooks) throw new Error('panes/setup: bindSetupHooks() was not called')
-  hooks.renderStartMsg(v, fallback)
+  return hooks
 }
 
-// ── the pane's state: which mode, how many, the answers ──────────────────────────────────
+// ── the pane's state: which mode, who plays, the answers ─────────────────────────────────
 let SETUP_MODE = ''
 let SETUP: ModeSetup = setupFor('')
-let SETUP_N = 1
 let VALUES: Values = {}
-let SEATS: SeatValues = {}                // per-player answers (a handicap's starts, a Killer number)
-let ACTIVE_SLOT = 0
-/** Slots shown as the name field + roster chips. Every other slot with a name is the compact
- *  row "colour · name · from home · ID · Change" (home rework): the home
- *  already picked the player, so setup shows it instead of asking again.*/
-const EDITING = new Set<number>()
+let SEATS: SeatValues = {}                // the player's own answers (X01's Finish)
+/** The card shows the name field and the roster chips. Otherwise a valid name is the compact row
+ *  "colour · name · from home · ID · Change": the home already picked the player, so setup shows it
+ *  instead of asking again.*/
+let EDITING = false
 let ROSTER: any[] = []
-/** name (lower-case) -> signed in on this board. Filled by refreshClaims().*/
-// Each named player's ID status on this board.
-// signedIn() is the one rule: what unlocks Ranked and paints the slot (lib/player_status).
+/** name (lower-case) -> that player's ID status on this board. Filled by refreshClaims().*/
 const STATUS: Record<string, IdStatus> = {}
 const isSignedIn=(n:string)=>signedIn(STATUS[(n||'').trim().toLowerCase()])
-let RANKED_OK = false
-let LAST_RANKABLE = ''
-/** Every player named and signed in on this board — what Ranked depends on.*/
-function allSignedIn(): boolean {
-  for(let i=0;i<SETUP_N;i++){ const n=slotName(i).toLowerCase(); if(!n || !isSignedIn(n)) return false; }
-  return true;
-}
-/** The first named player who said no to sending or to Global: no ranked match with them.*/
-function offGlobal(): string | undefined {
-  return [...Array(SETUP_N).keys()].map(slotName).find(n=>staysOffGlobal(STATUS[n.toLowerCase()]));
-}
-/** What Ranked depends on, as one value to compare. '' = nobody is signed in yet.*/
-const rankable = (): string => allSignedIn() ? 'signed in/'+(offGlobal()||'') : '';
-const ctx = (): Ctx => ({ n: SETUP_N, values: VALUES, signedIn: allSignedIn(), offGlobal: offGlobal(), seats: SEATS })
+const ctx = (): Ctx => ({ n: 1, values: VALUES, seats: SEATS })
 const stored = (k: string): string | null => { try { return localStorage.getItem(k) } catch (e) { return null } }
 
 /** How the result screen's practice button opens setup.*/
 export type SetupOpts = {
-  /** Slot 0 opens on this player, not on the tablet's home player. Spelled as the roster
+  /** The card opens on this player, not on the tablet's home player. Spelled as the roster
    *  spells the name (stats keys are lower case, a typed name may not be).*/
   player?: string
   /** The screen setup is opened from. It goes away in the turn setup comes up, which is what
@@ -97,17 +85,19 @@ export type SetupOpts = {
   keepStored?: boolean
 }
 let OPENED: SetupOpts = {}
-/** The name slot 0 opens on.*/
+/** The name the card opens on.*/
 const firstName = (): string => (OPENED.player || ($('name') as HTMLInputElement).value || '').trim()
 
 export async function showSetup(mode, preset?: Record<string, unknown>, opts: SetupOpts = {}){
   OPENED=opts;
-  // An unranked legged 501 was set up on the x01 tile, and reopens there.
-  const played=(preset && Array.isArray(preset.players)) ? preset.players.length : 0;
-  if(preset){ const o=openAs(mode, preset); mode=o.mode; preset=o.preset; }
+  // A game of several players opens as the plain game for one: its own answers belong to a game
+  // that starts in Play, and so do its players. A 501 match is always one.
+  const match=mode==='match501';
+  if(match) mode='x01';
+  if(match || (preset && Array.isArray(preset.players) && preset.players.length>1)) preset=undefined;
   SETUP_MODE=mode; SETUP=setupFor(mode);
-  SETUP_N=played ? Math.max(SETUP.players.min, Math.min(SETUP.players.max, played)) : SETUP.players.def; ACTIVE_SLOT=0; SEATS=presetSeats(SETUP, preset); RANKED_OK=false; LAST_RANKABLE=''; EDITING.clear();
-  // Slot 0 re-seeds from the home's player: names left in the DOM from the previous setup
+  SEATS=presetSeats(SETUP, preset); EDITING=false;
+  // The name re-seeds from the home's player: one left in the DOM from the previous setup
   // showed as "the player from home".
   $('setup-slots').innerHTML='';
   // the starter's default is the one chosen in Settings, not a constant of the mode
@@ -121,14 +111,14 @@ export async function showSetup(mode, preset?: Record<string, unknown>, opts: Se
   // dropdown until a manual reload (three restarts that night).
   { const _r=(await rosterPlayers())||[]; if(_r.length){ ROSTER=_r; ingestCheckout(ROSTER); } }
   if(!ROSTER.length){ setTimeout(async()=>{ const _r=(await rosterPlayers())||[];
-    if(_r.length){ ROSTER=mergeHostedPlayer(_r); ingestCheckout(ROSTER); renderSetupSlots(); } }, 1500); }
+    if(_r.length){ ROSTER=mergeHostedPlayer(_r); ingestCheckout(ROSTER); renderSetup(); } }, 1500); }
   ROSTER=mergeHostedPlayer(ROSTER);
   if(opts.player){
     const k=opts.player.trim().toLowerCase();
     const hit=ROSTER.find(p=>String(p.name||'').trim().toLowerCase()===k);
     if(hit) OPENED={ ...opts, player: String(hit.name) };
   }
-  renderSetupSlots();
+  renderSetup();
   if(opts.from) hideScreen(opts.from);
   showScreen('setup-pane');
 }
@@ -196,37 +186,34 @@ function setValue(id: string, raw: unknown){
 function renderOpts(){
   Object.assign(VALUES, settle(SETUP, ctx()));   // a choice no longer offered falls back to its default
   const c=ctx();
-  for(const [card, box, opts] of [['setup-game','setup-game-opts',SETUP.game], ['setup-match','setup-match-opts',SETUP.match]] as const){
-    const vis=shown(opts as Opt[], c);
-    $(card).classList.toggle('hidden', !vis.length);
-    const el=$(box); el.innerHTML=vis.map(optHtml).join('');
-    for(const b of el.querySelectorAll<HTMLElement>('.su-seg[data-opt]>button'))
-      b.onclick=()=>{ setValue((b.parentElement as HTMLElement).dataset.opt!, b.dataset.v); renderSetupSlots(); };
-    for(const b of el.querySelectorAll<HTMLElement>('[data-step]'))
-      b.onclick=()=>{ const id=b.dataset.step!; setValue(id, Number(VALUES[id])+Number(b.dataset.d)); renderOpts(); };
-    for(const b of el.querySelectorAll<HTMLInputElement>('[data-toggle]'))
-      b.onchange=()=>{ setValue(b.dataset.toggle!, b.checked); renderSetupSlots(); };
-    // text: keep the answer, do not redraw — a redraw would drop the caret on every key
-    for(const b of el.querySelectorAll<HTMLInputElement>('[data-text]'))
-      b.oninput=()=>setValue(b.dataset.text!, b.value);
-  }
-  refreshRankState();
+  const vis=shown(allOpts(SETUP), c);
+  $('setup-game').classList.toggle('hidden', !vis.length);
+  const el=$('setup-game-opts'); el.innerHTML=vis.map(optHtml).join('');
+  for(const b of el.querySelectorAll<HTMLElement>('.su-seg[data-opt]>button'))
+    b.onclick=()=>{ setValue((b.parentElement as HTMLElement).dataset.opt!, b.dataset.v); renderSetup(); };
+  for(const b of el.querySelectorAll<HTMLElement>('[data-step]'))
+    b.onclick=()=>{ const id=b.dataset.step!; setValue(id, Number(VALUES[id])+Number(b.dataset.d)); renderOpts(); };
+  for(const b of el.querySelectorAll<HTMLInputElement>('[data-toggle]'))
+    b.onchange=()=>{ setValue(b.dataset.toggle!, b.checked); renderSetup(); };
+  // text: keep the answer, do not redraw — a redraw would drop the caret on every key
+  for(const b of el.querySelectorAll<HTMLInputElement>('[data-text]'))
+    b.oninput=()=>setValue(b.dataset.text!, b.value);
 }
 
 // ── players ──────────────────────────────────────────────────────────────────────────────
 const CHECKOUT_CHIPS: {id: 'd20'|'d16'|'aggressive', label: string}[] = [
   {id:'d20', label:'D20'}, {id:'d16', label:'D16'}, {id:'aggressive', label:'Aggressive'},
 ];
-function checkoutRowHtml(i: number, name: string): string {
+function checkoutRowHtml(name: string): string {
   const cur=checkoutStyle(name);
-  return '<div class="su-row" data-cout="'+i+'"><span class="su-lbl">Checkout tips</span>'
-    +'<div class="su-seg" role="radiogroup" aria-label="Checkout tips, player '+(i+1)+'">'
-    +CHECKOUT_CHIPS.map(c=>radio(c.label, 'data-cout-slot="'+i+'" data-cout-style="'+c.id+'"', cur===c.id)).join('')
+  return '<div class="su-row" data-cout="1"><span class="su-lbl">Checkout tips</span>'
+    +'<div class="su-seg" role="radiogroup" aria-label="Checkout tips">'
+    +CHECKOUT_CHIPS.map(c=>radio(c.label, 'data-cout-style="'+c.id+'"', cur===c.id)).join('')
     +'</div><button type="button" data-cout-help="1" class="su-q" title="checkout styles" aria-label="checkout styles">?</button></div>';
 }
 function wireCheckout(root: HTMLElement){
   for(const b of root.querySelectorAll<HTMLElement>('[data-cout-style]')){
-    b.onclick=()=>pickCheckout(+b.dataset.coutSlot!, b.dataset.coutStyle as 'd20'|'d16'|'aggressive');
+    b.onclick=()=>pickCheckout(b.dataset.coutStyle as 'd20'|'d16'|'aggressive');
   }
   for(const b of root.querySelectorAll<HTMLElement>('[data-cout-help]')){
     b.onclick=()=>showHelp('checkout_style');
@@ -238,303 +225,224 @@ function wireCheckout(root: HTMLElement){
  * linked opens two ways to get one (idPop). Linked: a quiet "ID ✓" that opens the
  * Player ID screen for this player.
 */
-/** A live guest's slot keeps its time left current.*/
+/** A live guest's card keeps its time left current.*/
 function slotClock(s: IdStatus | undefined): string {
   return s?.guest && !s.locked ? guestClockAttrs(s.exp, '🔑 ') : '';
 }
-function signHtml(i: number, name: string): string {
-  const ok=isSignedIn(name);
-  return '<button type="button" data-slot="'+i+'" class="slot-id su-sign'+(ok?' is-ok':'')
-    +'" aria-label="'+(ok?'Player '+(i+1)+' has a Player ID — manage it':'Add a Player ID for player '+(i+1))
-    +'"'+slotClock(STATUS[name.trim().toLowerCase()])+'>'+esc(slotIdLabel(STATUS[name.trim().toLowerCase()]))+'</button>';
+const signAria=(ok: boolean)=>ok ? 'This player has a Player ID — manage it' : 'Add a Player ID for this player';
+function signHtml(name: string): string {
+  const ok=isSignedIn(name), s=STATUS[name.trim().toLowerCase()];
+  return '<button type="button" id="slot-id" class="slot-id su-sign'+(ok?' is-ok':'')
+    +'" aria-label="'+signAria(ok)+'"'+slotClock(s)+'>'+esc(slotIdLabel(s))+'</button>';
 }
 /** Add ID → scan the code of an ID you already have, or create a new one in the user manager.*/
-function toggleIdPop(i:number){
-  const nm=slotName(i);
+function toggleIdPop(){
+  const nm=slotName();
   const named=validPlayer(nm);
   if(named && isSignedIn(nm)){ openPlayerIdFor(nm, refreshClaims); return; }
-  const pop=$('idpop-'+i); if(!pop) return;
+  const pop=$('idpop'); if(!pop) return;
   if(!pop.classList.contains('hidden')){ pop.classList.add('hidden'); return; }
-  // a guest pass works on an empty slot (the phone brings the name); the rest need one
+  // a guest pass works without a name (the phone brings it); the rest need one
   pop.innerHTML=idPopHtml(isHostedSession(), named);
   pop.classList.remove('hidden');
   if(isHostedSession()) return;                 // the hosted page never asks for words or a key
-  (pop.querySelector('[data-id-guest]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); guestInto(i); };
+  (pop.querySelector('[data-id-guest]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); openGuest(); };
   if(!named){ say('Name this player first to scan or create an ID — a guest pass needs no name', true); return; }
-  (pop.querySelector('[data-id-scan]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); scanSlot(i); };
-  (pop.querySelector('[data-id-type]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); openPlayerIdFor(slotName(i), refreshClaims, 'claim-import'); };
-  (pop.querySelector('[data-id-new]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); openPlayerIdFor(slotName(i), refreshClaims); };
+  (pop.querySelector('[data-id-scan]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); scanId(); };
+  (pop.querySelector('[data-id-type]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); openPlayerIdFor(slotName(), refreshClaims, 'claim-import'); };
+  (pop.querySelector('[data-id-new]') as HTMLElement).onclick=()=>{ pop.classList.add('hidden'); openPlayerIdFor(slotName(), refreshClaims); };
 }
-/** Redraw the whole pane from the state. Names typed so far survive (read back first).
+const nameField=()=>$('slot-0') as HTMLInputElement|null;
+/** Redraw the whole pane from the state. A name typed so far survives (read back first).
  *  `ask` = also ask the board who is signed in (false when the answer just arrived).*/
-function renderSetupSlots(ask=true){
+function renderSetup(ask=true){
   const box=$('setup-slots');
-  const typed=[...box.querySelectorAll<HTMLInputElement>('input[id^="slot-"]')].map(x=>x.value);
-  // a redraw while a name is being typed (sign-in state arriving) must not take the caret away
-  const focused=(document.activeElement as HTMLElement|null)?.id||'';
-  // A slot someone is typing into stays the name field, even once the text is a valid name —
-  // a redraw must not fold it into the compact row under the caret.
-  if(focused.startsWith('slot-')) EDITING.add(+focused.slice(5)||0);
-  const had=typed.length>0;
-  SETUP_N=Math.max(SETUP.players.min, Math.min(SETUP.players.max, SETUP_N));
-  if(ACTIVE_SLOT>=SETUP_N) ACTIVE_SLOT=0;      // 3 players → 1 must not leave the chips aimed at a dead slot
-  const rows=playerRows(SETUP, ctx());
-  const seats=seatOpts(SETUP, ctx()), answers=seatAnswers(SETUP, ctx());
-  // The chips aim at a slot that can take a name: a compact (picked) slot is not one when
-  // another slot is still empty or open ("2 players" left them aimed at the
-  // home player, and a tap replaced it unseen).
-  const seed=(i:number)=> had ? (typed[i]||'') : (i===0 ? firstName() : '');
-  const isOpen=(i:number)=> EDITING.has(i) || !validPlayer(seed(i));
-  if(!isOpen(ACTIVE_SLOT)){
-    const free=[...Array(SETUP_N).keys()].find(isOpen);
-    if(free!==undefined) ACTIVE_SLOT=free;
-  }
-  let html='';
-  for(let i=0;i<SETUP_N;i++){
-    const def = seed(i);
-    const compact=validPlayer(def) && !EDITING.has(i);
-    const home=(((($('name') as HTMLInputElement).value)||'').trim()).toLowerCase();
-    html+='<div class="su-player'+(i===ACTIVE_SLOT && SETUP_N>1?' is-active':'')+(compact?' is-compact':'')+'" data-pl="'+i+'"><div class="su-pl-top">'
-      +'<button type="button" data-cslot="'+i+'" class="slot-color su-sw" style="background:'+accent(def, i)
-      +'" title="player color" aria-label="Color of player '+(i+1)+'"></button>'
-      // compact: the name as text — the field stays in the page (hidden), it is what Start reads
-      +(compact ? '<span class="su-who"><b>'+esc(def)+'</b>'
-          +(i===0 && def.trim().toLowerCase()===home ? '<span class="su-from">from home</span>' : '')+'</span>' : '')
-      +'<input id="slot-'+i+'" class="su-name'+(compact?' hidden':'')+'" aria-label="Name of player '+(i+1)+'" placeholder="Player '+(i+1)+'" value="'+esc(def)+'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">'
-      +signHtml(i, def)
-      +(compact ? '<button type="button" class="su-change" data-change="'+i+'" aria-label="Change player '+(i+1)+'">Change</button>' : '')
-      +'</div>'
-      +'<div id="idpop-'+i+'" class="hidden su-idpop"></div>'
-      +'<div id="cpop-'+i+'" class="hidden su-cpop"></div>';
-    for(const o of seats) html+=seatHtml(o, i, answers[o.id]);
-    if(rows.includes('checkout')) html+=checkoutRowHtml(i, def);
-    html+='</div>';
-  }
-  box.innerHTML=html;
-  if(focused.startsWith('slot-')){
-    const f=$(focused) as HTMLInputElement|null;
-    if(f){ f.focus(); const n=f.value.length; try{ f.setSelectionRange(n,n); }catch(e){ /* not a text field*/ } }
-  }
-  // how many: only the counts this mode allows, and no row at all when there is one
-  $('setup-count-row').classList.toggle('hidden', SETUP.players.min===SETUP.players.max);
-  for(const b of document.querySelectorAll<HTMLElement>('.setup-n')){
-    const n=+b.dataset.n!;
-    b.classList.toggle('on', n===SETUP_N); b.setAttribute('aria-checked', String(n===SETUP_N));
-    b.classList.toggle('hidden', n<SETUP.players.min || n>SETUP.players.max);
-  }
-  for(const b of box.querySelectorAll<HTMLElement>('.slot-id')) b.onclick=()=>toggleIdPop(+b.dataset.slot!);
-  // Change: this slot opens as the name field + roster chips, aimed at it, name selected
-  for(const b of box.querySelectorAll<HTMLElement>('[data-change]')) b.onclick=()=>{
-    const i=+b.dataset.change!; EDITING.add(i); ACTIVE_SLOT=i; renderSetupSlots(false);
-    const f=$('slot-'+i) as HTMLInputElement|null; if(f){ f.focus(); f.select(); }
+  const before=nameField();
+  // A field someone is typing into stays the name field, even once the text is a valid name:
+  // a redraw must not fold it into the compact row under the caret, nor take the caret away.
+  const typing=!!before && document.activeElement===before;
+  if(typing) EDITING=true;
+  const name=before ? before.value : firstName();
+  const compact=validPlayer(name) && !EDITING;
+  const home=(($('name') as HTMLInputElement).value||'').trim().toLowerCase();
+  const rows=playerRows(SETUP, ctx()), answers=seatAnswers(SETUP, ctx());
+  box.innerHTML='<div class="su-player'+(compact?' is-compact':'')+'"><div class="su-pl-top">'
+    +'<button type="button" id="slot-color" class="su-sw" style="background:'+accent(name, 0)
+    +'" title="player color" aria-label="Player color"></button>'
+    // compact: the name as text — the field stays in the page (hidden), it is what Start reads
+    +(compact ? '<span class="su-who"><b>'+esc(name)+'</b>'
+        +(name.trim().toLowerCase()===home ? '<span class="su-from">from home</span>' : '')+'</span>' : '')
+    +'<input id="slot-0" class="su-name'+(compact?' hidden':'')+'" aria-label="Player name" placeholder="Player 1" value="'+esc(name)+'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">'
+    +signHtml(name)
+    +(compact ? '<button type="button" class="su-change" data-change="0" aria-label="Change player">Change</button>' : '')
+    +'</div>'
+    +'<div id="idpop" class="hidden su-idpop"></div>'
+    +'<div id="cpop" class="hidden su-cpop"></div>'
+    +seatOpts(SETUP, ctx()).map(o=>seatHtml(o, answers[o.id][0])).join('')
+    +(rows.includes('checkout') ? checkoutRowHtml(name) : '')
+    +'</div>';
+  const field=nameField()!;
+  if(typing){ field.focus(); const n=field.value.length; try{ field.setSelectionRange(n,n); }catch(e){ /* not a text field*/ } }
+  $('setup-open-play').classList.toggle('hidden', !hooksOrThrow().canStartFromHere());
+  $('slot-id').onclick=toggleIdPop;
+  // Change: the card opens as the name field + roster chips, name selected
+  const change=box.querySelector<HTMLElement>('[data-change]');
+  if(change) change.onclick=()=>{
+    EDITING=true; renderSetup(false);
+    const f=nameField(); if(f){ f.focus(); f.select(); }
   };
-  for(const b of box.querySelectorAll<HTMLElement>('[data-seat]>button')){
-    const g=b.parentElement as HTMLElement;
-    b.onclick=()=>{ setSeat(g.dataset.seat!, +g.dataset.i!, b.dataset.v!); renderSetupSlots(); };
-  }
-  for(const sel of box.querySelectorAll<HTMLSelectElement>('select[data-seat-pick]'))
-    sel.onchange=()=>{ setSeat(sel.dataset.seatPick!, +sel.dataset.i!, sel.value); renderSetupSlots(); };
-  for(const b of box.querySelectorAll<HTMLElement>('.slot-color'))
-    b.onclick=()=>toggleColorPop(+b.dataset.cslot!);
+  for(const b of box.querySelectorAll<HTMLElement>('[data-seat]>button'))
+    b.onclick=()=>{ setSeat((b.parentElement as HTMLElement).dataset.seat!, b.dataset.v!); renderSetup(); };
+  $('slot-color').onclick=toggleColorPop;
   wireCheckout(box);
-  for(const inp of box.querySelectorAll<HTMLInputElement>('input[id^="slot-"]')){
-    const i=+inp.id.slice(5)||0;
-    inp.oninput=()=>{ renderRoster(); updateSwatch(i); refreshCheckoutRow(i); refreshSign(i); queueClaims(); };
-    // Focus aims the chips at THIS slot, and selects what is there so typing replaces the
-    // prefilled name instead of appending to it.
-    inp.onfocus=()=>{ ACTIVE_SLOT=i; inp.select(); markActive(); renderRoster(); };
-  }
+  field.oninput=()=>{ renderRoster(); updateSwatch(); refreshCheckoutRow(); refreshSign(); queueClaims(); };
+  // Focus selects what is there, so typing replaces the prefilled name instead of appending to it.
+  field.onfocus=()=>field.select();
   renderRoster();
   renderOpts();
   paintTitle();
   if(ask) refreshClaims();
 }
-/** One per-player answer on a player card: a row of buttons, or a list for long choices.*/
-function seatHtml(o: SeatOpt, i: number, answers: (string|number)[]): string {
-  const cur=String(answers[i]), aria=esc(o.label)+', player '+(i+1);
-  const choices=seatChoices(o, answers, i);
-  if(o.kind==='pick'){
-    return '<label class="su-row"><span class="su-lbl">'+esc(o.label)+'</span>'
-      +'<select class="min-h-[44px] px-3 rounded-theme bg-surface-2 text-base font-bold" data-seat-pick="'+o.id+'" data-i="'+i+'" aria-label="'+aria+'">'
-      +choices.map(ch=>'<option value="'+esc(String(ch.v))+'"'+(String(ch.v)===cur?' selected':'')+'>'+esc(ch.label)+'</option>').join('')
-      +'</select></label>';
-  }
+/** One of the player's own answers on the card: a row of buttons.*/
+function seatHtml(o: SeatOpt, answer: string|number): string {
   return '<div class="su-row"><span class="su-lbl">'+esc(o.label)+'</span>'
-    +'<div class="su-seg" role="radiogroup" aria-label="'+aria+'" data-seat="'+o.id+'" data-i="'+i+'">'
-    +choices.map(ch=>radio(esc(ch.label), 'data-v="'+esc(String(ch.v))+'"', String(ch.v)===cur)).join('')+'</div></div>';
+    +'<div class="su-seg" role="radiogroup" aria-label="'+esc(o.label)+'" data-seat="'+o.id+'">'
+    +o.choices.map(ch=>radio(esc(ch.label), 'data-v="'+esc(String(ch.v))+'"', ch.v===answer)).join('')+'</div></div>';
 }
-/** Seat i's answer to one per-player option (kept as the whole row, so the defaults stay put).*/
-function setSeat(id: string, i: number, raw: string){
-  const o=SETUP.seat.find(x=>x.id===id); if(!o) return;
-  const hit=o.choices.find(ch=>String(ch.v)===raw); if(!hit) return;
-  const row=[...seatAnswers(SETUP, ctx())[id]]; row[i]=hit.v; SEATS[id]=row;
+function setSeat(id: string, raw: string){
+  const hit=SETUP.seat.find(x=>x.id===id)?.choices.find(ch=>String(ch.v)===raw);
+  if(hit) SEATS[id]=[hit.v];
 }
-function markActive(){
-  for(const el of document.querySelectorAll<HTMLElement>('#setup-slots .su-player'))
-    el.classList.toggle('is-active', SETUP_N>1 && Number(el.dataset.pl)===ACTIVE_SLOT);
-}
-/**
- * The roster as tappable chips, filling ACTIVE_SLOT — the picker that always shows everyone.
- * (A datalist on the input filtered itself by the name already in the box, so a prefilled
- * slot offered exactly the one name you wanted to change..)
-*/
-/** A guest pass for slot i: the visitor's phone signs it, the host says yes, the slot gets the name.*/
-function guestInto(i:number, renew?:string){
+/** A guest pass: the visitor's phone signs it, the host says yes, the card gets the name.*/
+function openGuest(renew?:string){
   // `renew`: a closed row tapped — its Renew code, bound to that row's Player ID
   openGuestPane((display)=>{
-    const inp=$('slot-'+i) as HTMLInputElement|null;
-    if(inp) inp.value=display;
-    EDITING.delete(i);
-    renderSetupSlots(false);
+    const f=nameField(); if(f) f.value=display;
+    EDITING=false;
+    renderSetup(false);
     void refreshClaims();
   }, renew ? { renew } : {});
 }
 
+/**
+ * The roster as tappable chips — the picker that always shows everyone.
+ * (A datalist on the input filtered itself by the name already in the box, so a prefilled
+ * field offered exactly the one name you wanted to change.)
+*/
 function renderRoster(){
   const box=$('setup-roster'); if(!box) return;
   box.innerHTML='';
-  const open=[...Array(SETUP_N).keys()].some(i=>EDITING.has(i) || !validPlayer(slotName(i)));
-  if(!ROSTER.length || !open){ box.classList.add('hidden'); return; }
+  if(!ROSTER.length || !(EDITING || !validPlayer(slotName()))){ box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  const val=(i)=>slotName(i).toLowerCase();
-  const cur=val(ACTIVE_SLOT);
-  const taken=new Set<string>();
-  for(let i=0;i<SETUP_N;i++) if(i!==ACTIVE_SLOT && val(i)) taken.add(val(i));
+  const cur=slotName().toLowerCase();
   const head=document.createElement('div');
-  head.textContent = SETUP_N>1 ? 'Tap a name to fill player '+(ACTIVE_SLOT+1) : 'Tap a name to change the player';
+  head.textContent='Tap a name to change the player';
   box.appendChild(head);
   for(const p of ROSTER){
-    const k=(p.name||'').toLowerCase(), used=taken.has(k);
+    const k=(p.name||'').toLowerCase();
     const b=document.createElement('button');
     b.type='button';
     // textContent, not innerHTML: a player name is user input and lands in the DOM verbatim.
     // an ended guest is never a local player — shown locked, and a tap opens a new pass
     const lockedGuest=closedName(p);   // an ended guest or any closed name
-    if(used){ b.className='is-used'; b.disabled=true; } else if(k===cur) b.className='is-cur';
+    if(k===cur) b.className='is-cur';
     if(lockedGuest){ b.classList.add('is-locked'); b.style.opacity='0.5'; b.appendChild(document.createTextNode('🔒 ')); }
     const pc=st.PLAYER_COLORS[k];
     if(pc){ const dot=document.createElement('i'); dot.style.background=pc; b.appendChild(dot); }
     b.appendChild(document.createTextNode(p.name));
-    if(used) b.title='already player '+([...Array(SETUP_N).keys()].find(i=>val(i)===k)+1);
-    else if(lockedGuest){ b.title=(p as any).guest ? 'guest pass ended — open a new one' : 'needs their Player ID — open a guest pass'; b.onclick=()=>guestInto(ACTIVE_SLOT, p.name); }
+    if(lockedGuest){ b.title=(p as any).guest ? 'guest pass ended — open a new one' : 'needs their Player ID — open a guest pass'; b.onclick=()=>openGuest(p.name); }
     else b.onclick=()=>{
-      const inp=$('slot-'+ACTIVE_SLOT) as HTMLInputElement; if(!inp) return;
-      inp.value=p.name; EDITING.delete(ACTIVE_SLOT);
-      // the picked player shows as the compact row; the next empty slot gets the chips
-      const nextEmpty=[...Array(SETUP_N).keys()].find(i=>i!==ACTIVE_SLOT && !validPlayer(slotName(i)));
-      if(nextEmpty!==undefined) ACTIVE_SLOT=nextEmpty;
-      renderSetupSlots(false); refreshClaims();
+      const f=nameField(); if(!f) return;
+      f.value=p.name; EDITING=false;      // the picked player shows as the compact row
+      renderSetup(false); refreshClaims();
     };
     box.appendChild(b);
   }
 }
 
 /** Point at the name that blocks the start: focus it and mark it until it is edited.*/
-function flagName(i:number){
-  if(!EDITING.has(i)){ EDITING.add(i); renderSetupSlots(false); }   // the mark needs a visible field
-  const inp=$('slot-'+i) as HTMLInputElement|null; if(!inp) return;
-  inp.setAttribute('aria-invalid','true'); inp.focus();
-  inp.addEventListener('input', ()=>inp.removeAttribute('aria-invalid'), { once: true });
+function flagName(){
+  if(!EDITING){ EDITING=true; renderSetup(false); }   // the mark needs a visible field
+  const f=nameField(); if(!f) return;
+  f.setAttribute('aria-invalid','true'); f.focus();
+  f.addEventListener('input', ()=>f.removeAttribute('aria-invalid'), { once: true });
 }
-function slotName(i:number){ return ((($('slot-'+i) as HTMLInputElement)||{value:''}).value||'').trim(); }
+function slotName(){ return (nameField()?.value||'').trim(); }
 
-function updateSwatch(i:number){
-  const b=document.querySelector<HTMLElement>('.slot-color[data-cslot="'+i+'"]');
-  if(b) b.style.background=accent(slotName(i), i);
+function updateSwatch(){
+  const b=$('slot-color'); if(b) b.style.background=accent(slotName(), 0);
 }
-function refreshCheckoutRow(i:number){
-  const wrap=document.querySelector<HTMLElement>('[data-cout="'+i+'"]');
-  if(!wrap || !wrap.parentElement) return;
-  wrap.outerHTML=checkoutRowHtml(i, slotName(i));
-  const next=document.querySelector<HTMLElement>('[data-cout="'+i+'"]');
-  if(next) wireCheckout(next);
+function refreshCheckoutRow(){
+  const row=()=>$('setup-slots').querySelector<HTMLElement>('[data-cout]');
+  const old=row(); if(!old) return;
+  old.outerHTML=checkoutRowHtml(slotName());
+  wireCheckout(row()!);
 }
-function refreshSign(i:number){
-  const b=document.querySelector<HTMLElement>('.slot-id[data-slot="'+i+'"]');
-  if(!b) return;
-  const ok=isSignedIn(slotName(i));
-  const st=STATUS[slotName(i).toLowerCase()];
+function refreshSign(){
+  const b=$('slot-id'); if(!b) return;
+  const ok=isSignedIn(slotName());
+  const st=STATUS[slotName().toLowerCase()];
   b.classList.toggle('is-ok', ok); b.textContent = slotIdLabel(st);
   if(st?.guest && !st.locked && st.exp) markGuestClock(b, st.exp, '🔑 ');
   else { delete b.dataset.guestExp; delete b.dataset.guestPre; }
-  b.setAttribute('aria-label', ok?'Player '+(i+1)+' has a Player ID — manage it':'Add a Player ID for player '+(i+1));
-  if(ok){ const pop=$('idpop-'+i); if(pop) pop.classList.add('hidden'); }
+  b.setAttribute('aria-label', signAria(ok));
+  if(ok) $('idpop').classList.add('hidden');
 }
-async function pickCheckout(i:number, style:'d20'|'d16'|'aggressive'){
-  const nm=slotName(i);
+async function pickCheckout(style:'d20'|'d16'|'aggressive'){
+  const nm=slotName();
   if(!validPlayer(nm)){ say('name this player first, then pick a checkout style', true); return; }
   try{
     const r=await boardFetch('/roster/checkout',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({player:nm,checkout:style})});
     if(!r.ok){ say('could not save that checkout style', true); return; }
     st.PLAYER_CHECKOUT[normName(nm)]=style;
-    refreshCheckoutRow(i);
+    refreshCheckoutRow();
   }catch(e){ say('could not save that checkout style', true); }
 }
 
-function toggleColorPop(i:number){
-  const pop=$('cpop-'+i); if(!pop) return;
+function toggleColorPop(){
+  const pop=$('cpop'); if(!pop) return;
   if(!pop.classList.contains('hidden')){ pop.classList.add('hidden'); return; }
-  const nm=slotName(i);
+  const nm=slotName();
   if(!validPlayer(nm)){ say('name this player first, then pick a color', true); return; }
   pop.classList.remove('hidden'); pop.innerHTML='';
   for(const c of PICKER_COLORS){
     const b=document.createElement('button');
-    b.type='button'; b.className='su-swatch'+(accent(nm,i)===c?' on':'');
-    b.setAttribute('aria-label','color '+c+(accent(nm,i)===c?' (current)':''));
+    b.type='button'; b.className='su-swatch'+(accent(nm,0)===c?' on':'');
+    b.setAttribute('aria-label','color '+c+(accent(nm,0)===c?' (current)':''));
     b.style.background=c;
-    b.onclick=()=>pickColor(i, nm, c);
+    b.onclick=()=>pickColor(nm, c);
     pop.appendChild(b);
   }
   const custom=document.createElement('input');   // native wheel for anything custom
-  custom.type='color'; custom.value=accent(nm,i);
+  custom.type='color'; custom.value=accent(nm,0);
   custom.className='su-swatch'; custom.setAttribute('aria-label','any other color'); custom.title='any other color';
-  custom.onchange=()=>pickColor(i, nm, custom.value);
+  custom.onchange=()=>pickColor(nm, custom.value);
   pop.appendChild(custom);
 }
 
-async function pickColor(i:number, nm:string, color:string){
+async function pickColor(nm:string, color:string){
   try{
     const r=await boardFetch('/roster/color',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({player:nm,color})});
     if(!r.ok){ say('could not save that color', true); return; }
     st.PLAYER_COLORS[normName(nm)]=color.toLowerCase();
-    const pop=$('cpop-'+i); if(pop) pop.classList.add('hidden');
-    updateSwatch(i); renderRoster();
+    const pop=$('cpop'); if(pop) pop.classList.add('hidden');
+    updateSwatch(); renderRoster();
   }catch(e){ say('could not save that color', true); }
 }
 
-// ── sign-in and the ranked requirement ───────────────────────────────────────────────────
+// ── sign-in ──────────────────────────────────────────────────────────────────────────────
 let claimsTimer: ReturnType<typeof setTimeout> | null = null
 function queueClaims(){ if(claimsTimer) clearTimeout(claimsTimer); claimsTimer=setTimeout(refreshClaims, 350); }
-/** Ask the board which of the named players are signed in; repaint the buttons and the ranked line.*/
+/** Ask the board whether the named player is signed in, then repaint the ID button.*/
 async function refreshClaims(){
-  const names=[...Array(SETUP_N).keys()].map(slotName).filter(Boolean);
-  await Promise.all(names.map(async n=>{
+  const n=slotName();
+  if(n){
     try{ STATUS[n.toLowerCase()]=await (await boardFetch('/identity/status?player='+encodeURIComponent(n))).json() as IdStatus; }
-    catch(e){ STATUS[n.toLowerCase()]={claimed:false}; }}));
-  for(let i=0;i<SETUP_N;i++) refreshSign(i);
-  // sign-in and the answer about Global decide what Ranked can be, and with it which rows and options show
-  const now=rankable();
-  if(now!==LAST_RANKABLE){ LAST_RANKABLE=now; renderSetupSlots(false); }
-  else refreshRankState();
-}
-/**
- * Ranked is a REQUIREMENT, not a preference: no silent FRIENDLY
- * downgrade — an unsigned player blocks the start (gate in the setup-start handler). This
- * line says, before the tap, whether the match will start and who is missing.
-*/
-function refreshRankState(){
-  const box=$('setup-rank-state');
-  if(!SETUP.ranked(ctx())){ box.classList.add('hidden'); RANKED_OK=false; return; }
-  const names=[...Array(SETUP_N).keys()].map(slotName);
-  const missing=names.map((n,i)=>(!n || !isSignedIn(n)) ? (n||'Player '+(i+1)) : '').filter(Boolean);
-  RANKED_OK = names.length===2 && !missing.length;
-  box.classList.remove('hidden'); box.classList.toggle('is-ok', RANKED_OK);
-  box.innerHTML = RANKED_OK
-    ? 'Both players have a Player ID — this match counts for the Elo ranking.'
-    : '<b>'+esc(missing.join(' and '))+(missing.length>1?' have':' has')+' no Player ID yet.</b> '
-      +'A ranked match needs one for both players — tap “Add ID” next to the name.';
+    catch(e){ STATUS[n.toLowerCase()]={claimed:false}; }
+  }
+  refreshSign();
 }
 
 /**
@@ -609,23 +517,23 @@ export async function startGame(mode: string, players: string[], cfg: any,
   } else {
     msg = (st.AUTO? '' : (st.HAS_MODEL? 'throw → Detect → Save (tap to fix)' : 'throw 3 darts, tap each, Save'));
   }
-  renderStartMsg(v, msg);
+  hooksOrThrow().renderStartMsg(v, msg);
   return true;
 }
 
-/** A slot's ID is on the board. An ID this board knows goes under its own name, so
- *  the slot takes the name the board answered with.*/
-async function slotLinked(i: number, nm: string, r: Response){
+/** The player's ID is on the board. An ID this board knows goes under its own name, so
+ *  the card takes the name the board answered with.*/
+async function idLinked(nm: string, r: Response){
   const body: any = await r.json().catch(()=>({}));
   const to=String(body.player||nm);
   if(to.toLowerCase()!==nm.toLowerCase()){
-    const inp=$('slot-'+i) as HTMLInputElement|null; if(inp) inp.value=to;
+    const f=nameField(); if(f) f.value=to;
   }
   say('✓ '+to+'’s Player ID is linked'); refreshClaims();
 }
 
-async function scanSlot(i){
-  const nm=(($('slot-'+i) as HTMLInputElement).value||'').trim();
+async function scanId(){
+  const nm=slotName();
   if(!nm){ say('Name this player first, then scan', true); return; }
   // In the OCD Board app: its live scanner, the code's TEXT to the board
   if(liveScanAvailable()){
@@ -635,7 +543,7 @@ async function scanSlot(i){
     try{
       const r=await adminFetch('/identity/scan-text',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({player:nm,text:got.text})});
-      if(r.ok){ await slotLinked(i, nm, r); return; }
+      if(r.ok){ await idLinked(nm, r); return; }
       const body=await r.json().catch(()=>({}));
       if(body.code==='confirm_own_board'){ say(''); openKeyConfirmFor(nm, body, {words:got.text}, refreshClaims); return; }
       if(body.code==='resident_approval'){ say(''); openResidentApprovalFor(nm, body, refreshClaims); return; }
@@ -643,7 +551,7 @@ async function scanSlot(i){
     }catch(err){ say('Network problem — try again', true); }
     return;
   }
-  // reuse the shipped scan file-input flow, bound to THIS slot's name
+  // reuse the shipped scan file-input flow, bound to this player's name
   // No `capture`: a wall-mounted tablet's rear camera faces the wall — let the system offer both.
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
   inp.onchange=async(e)=>{
@@ -653,7 +561,7 @@ async function scanSlot(i){
       const b64=await photoToJpegBase64(file);
       const r=await adminFetch('/identity/scan',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({player:nm,image_b64:b64})});
-      if(r.ok){ await slotLinked(i, nm, r); return; }
+      if(r.ok){ await idLinked(nm, r); return; }
       const body=await r.json().catch(()=>({}));
       // A key on a board with no ID yet: the same confirmation step the Player ID screen has.
       if(body.code==='confirm_own_board'){ say(''); openKeyConfirmFor(nm, body, {image_b64:b64}, refreshClaims); return; }
@@ -666,8 +574,8 @@ async function scanSlot(i){
 }
 
 export function init(): void {
-  for(const b of document.querySelectorAll<HTMLElement>('.setup-n'))
-    b.onclick=()=>{ SETUP_N=+b.dataset.n!; renderSetupSlots(); };
+  // Only hide: Cancel would bring the result back that setup was opened from (app/pane_nav).
+  $('setup-to-play').onclick=()=>{ hideScreen('setup-pane'); hooksOrThrow().openPlay(); };
   // Any new answer retires the last message — it described the screen before that tap.
   // Capture phase: this runs BEFORE the control's own handler, which may then say something new.
   for(const ev of ['click','input'] as const)
@@ -679,27 +587,9 @@ export function init(): void {
   $('setup-cancel').onclick=()=>{ hideScreen('setup-pane'); };
 
   $('setup-start').onclick=async()=>{
-    const players: string[]=[]; const seen=new Set();
-    for(let i=0;i<SETUP_N;i++){
-      const v=slotName(i);
-      if(!validPlayer(v)){ say('Player '+(i+1)+' needs a real name (3+ letters, not "player")', true); flagName(i); return; }
-      const k=v.toLowerCase();
-      if(seen.has(k)){ say('Two players can\u2019t share a name', true); flagName(i); return; }
-      seen.add(k); players.push(v);
-    }
-    // Ranked is a REQUIREMENT: re-check sign-in NOW (the line above could be stale if Start is
-    // tapped before the identity fetches resolve), then block with the how-to instead of
-    // degrading. The server re-validates anyway (routes/game.py 409s) — this is the friendly layer.
-    if(SETUP_N===2) await refreshClaims();      // a stale answer must not start the wrong kind of game
-    if(SETUP.ranked(ctx())){
-      if(!RANKED_OK){
-        const canSwitch=shown(SETUP.match, ctx()).some(o=>o.id==='ranked');
-        say('A ranked match needs a Player ID for both players — tap “Add ID” next to each name'
-          +(canSwitch?' (or switch Ranked off)':''), true);
-        return;
-      }
-    }
-    const built=SETUP.build(SETUP_MODE, players, ctx());
+    const name=slotName();
+    if(!validPlayer(name)){ say('Player 1 needs a real name (3+ letters, not "player")', true); flagName(); return; }
+    const built=SETUP.build(SETUP_MODE, [name], ctx());
     if('error' in built){ say(built.error, true); return; }
     // remember what this tablet chose (an emptied text answer forgets it)
     for(const o of allOpts(SETUP)) if(o.persist && !OPENED.keepStored){
@@ -708,6 +598,6 @@ export function init(): void {
         if(v) localStorage.setItem(o.persist, v); else localStorage.removeItem(o.persist);
       }catch(e){ /* storage blocked: the choice still applies to this game*/ }
     }
-    await startGame(built.mode, players, built.cfg);
+    await startGame(built.mode, [name], built.cfg);
   };
 }

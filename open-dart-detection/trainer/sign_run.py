@@ -199,6 +199,7 @@ def _sign_live(ctx: object, st: object, trigger: str) -> None:
     outcome = "finished" if over else "abandoned"
     created = _created(stats, gid)
     frozen = copy.deepcopy(game)
+    _keep_scope(ctx, stats, gid, names, throws, st=st, game=game)
     job = _Job(stats, frozen, gid, throws, seats, played, ended, outcome,
                clock_start, clock_now, created, _rig_id(ctx), key)
     if trigger != "correction":
@@ -282,8 +283,11 @@ def _sign_family(ctx: object, stats: StatsStore, key: object, family: list[_Row]
     ended = _latest_end(family, played)
     frozen = copy.deepcopy(game)
     created = _created(stats, gid)
+    clock_start = stored_clock_start(cfg_row.config)
+    _keep_scope(ctx, stats, gid, names, throws, st=None, game=game, config=cfg_row.config,
+                played=played, clock_start=clock_start)
     job = _Job(stats, frozen, gid, throws, seats, played, ended, outcome,
-               stored_clock_start(cfg_row.config), bool(clock_synced()),
+               clock_start, bool(clock_synced()),
                created, _rig_id(ctx), key)
     _submit(ctx, job)
 
@@ -321,6 +325,39 @@ def _finish_family(stats: StatsStore, family: list[_Row], game: object) -> None:
                     target = subs[index]
         summary = _state(target)
         finish(row.run_id, ended, _metric(target), _kind(target), summary)
+
+
+def _keep_scope(ctx: object, stats: StatsStore, gid: str, names: list[str],
+                throws: list[dict[str, object]], *, st: object | None, game: object,
+                config: dict[str, object] | None = None,
+                played: int | None = None, clock_start: bool | None = None) -> None:
+    """Store who may be shown, on this thread, before the signing thread starts.
+
+    A later game may already be on the session by the time that thread runs.
+    """
+    try:
+        from trainer.result_scope import PlayView, keep_scope, recorded_ids
+        live = st is not None and _gid_of(getattr(st, "run_id", "")) == gid
+        if live:
+            cfg = getattr(st, "config", None)
+            if type(cfg) is not dict:
+                cfg = getattr(game, "config", None)
+            keep_scope(ctx, stats, gid, names, cfg if type(cfg) is dict else {},
+                       game=game, throws=throws)
+            return
+        cfg = config if type(config) is dict else {}
+        if not cfg:
+            for row in _game_rows(stats):
+                if _base(row.run_id) == gid:
+                    cfg = row.config
+                    break
+        ids = recorded_ids(ctx, cfg)
+        started = played if played is not None else _row_started(stats, gid)
+        reliable = clock_start is True and bool(clock_synced())
+        view = PlayView(ctx, ids, started, reliable, gid)
+        keep_scope(ctx, stats, gid, names, cfg, view=view, game=game, throws=throws)
+    except Exception:
+        return
 
 
 def _submit(ctx: object, job: _Job) -> None:

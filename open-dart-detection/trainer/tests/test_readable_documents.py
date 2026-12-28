@@ -16,7 +16,7 @@ DOCUMENTS = (
     "README.md", "INSTALL.md", "HARDWARE.md", "SUPPORT.md", "SECURITY.md", "CONTRIBUTING.md",
     "docs/TROUBLESHOOTING.md", "docs/BUILD_ON_THE_BOARD.md", "docs/PERFORMANCE_PI.md",
     "packaging/README.md", "packaging/pydeps/README.md", "ocd-sfx/README.md", "ocd-wled/README.md",
-    "android/README.md",
+    "android/README.md", "docs/INDEX_FORMAT.md", "docs/WITHOUT_OCDARTS.md",
 )
 COMMAND = re.compile(
     r"^(sudo|apt|apt-get|curl|wget|ssh|scp|rsync|systemctl|journalctl|pip3?|pipx|git|docker|python3?|npm|nano|cat|cd"

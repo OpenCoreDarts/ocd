@@ -6,22 +6,41 @@ DT_CONF="${DT_CONF:-/etc/ocd-core/config.env}"
 DT_SUDO="${DT_SUDO-sudo}"
 read_port() { $DT_SUDO sh -c '[ -r "$1" ] && sed -n "s/^DT_PORT=//p" "$1" | tail -n1' _ "$1" 2>/dev/null || true; }
 read_rig() { $DT_SUDO sh -c '[ -r "$1" ] && sed -n "s/^DT_RIG_ID=//p" "$1" | tail -n1' _ "$1" 2>/dev/null || true; }
-# sudo ocd-core admin-reset --show | --clear-pins | --owner <name|npub> | --clear
-# Recovery on the Pi only. Runs as opendarts on the data dir with the unit's PYTHONPATH
-# (pydeps included: without the identity module the owner pick would read "no owner").
-if [ "${1:-}" = "admin-reset" ]; then
-  shift
+# Runs one of the board's own modules as opendarts with the unit's PYTHONPATH (pydeps included:
+# without the identity module the owner pick would read "no owner").
+# python -m puts the working directory ahead of PYTHONPATH. Start in the install tree
+# so a trainer package in the caller's directory cannot be imported as opendarts.
+as_board() {
+  exec sudo -u opendarts env -C /opt/ocd-core PYTHONPATH=/opt/ocd-core:/opt/ocd-core/plugins:/usr/lib/ocd-core/pydeps "$@"
+}
+need_root() {
   if [ "$(id -u)" != "0" ]; then
-    echo "Run it as root: sudo ocd-core admin-reset $*" >&2
+    echo "Run it as root: sudo ocd-core $*" >&2
     exit 1
   fi
-  # the board id, as the unit sees it
-  rig=$(read_rig "$DT_CONF")
-  # python -m puts the working directory ahead of PYTHONPATH. Start in the install tree
-  # so a trainer package in the caller's directory cannot be imported as opendarts.
-  exec sudo -u opendarts env -C /opt/ocd-core PYTHONPATH=/opt/ocd-core:/opt/ocd-core/plugins:/usr/lib/ocd-core/pydeps \
-    python3 -m trainer.admin_reset --out-dir /var/lib/ocd-core ${rig:+--rig-id "$rig"} "$@"
-fi
+}
+case "${1:-}" in
+  "") ;;
+  # sudo ocd-core admin-reset --show | --clear-pins | --owner <name|npub> | --clear
+  # Recovery on the Pi only, on the data dir.
+  admin-reset)
+    need_root "$@"
+    shift
+    # the board id, as the unit sees it
+    rig=$(read_rig "$DT_CONF")
+    as_board python3 -m trainer.admin_reset --out-dir /var/lib/ocd-core ${rig:+--rig-id "$rig"} "$@"
+    ;;
+  # sudo ocd-core export-results > results.jsonl
+  # The signed results of this board, for lists somebody builds from them (docs/INDEX_FORMAT.md).
+  export-results)
+    need_root "export-results > results.jsonl"
+    as_board python3 -m trainer.indexer export --data /var/lib/ocd-core
+    ;;
+  *)
+    echo "ocd-core starts the board software. It also knows: admin-reset, export-results" >&2
+    exit 2
+    ;;
+esac
 sudo systemctl start ocd-core
 ip=$(hostname -I | awk '{print $1}')
 port=$(read_port "$DT_CONF")

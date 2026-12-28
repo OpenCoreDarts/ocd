@@ -137,9 +137,7 @@ export function renderHome(v: HomeView, on: HomeActions, desc: Record<string, st
     el('home-again-title').textContent = q.title
     el('home-again-sub').textContent = q.sub
     el('home-again-past').textContent = q.past
-    // nothing exact to replay (a multi-player game with nothing stored): open its setup
-    // …with its own settings: a 3-player friendly reopens on the x01 tile (setup's openAs)
-    el('home-again-go').onclick = () => (q.last ? on.again(q.last) : on.play(q.mode, q.config))
+    el('home-again-go').onclick = () => on.again(q.last)
   }
 
   const rec = el('home-recents')

@@ -28,6 +28,19 @@ def test_a_finished_game_is_listed_with_its_result_and_settings(tmp_path):
     assert e["best"] == 412.0 and e["config"]["players"] == ["ann"]
 
 
+def test_home_recent_drops_a_two_player_game_marked_trainer_and_keeps_a_one_player_one(tmp_path):
+    s = StatsStore(str(tmp_path))
+    s.new_game("r2", "x01", {"players": ["ann", "bob"], "start": 501, "origin": "trainer"},
+               "ann", "rig", 100.0)
+    s.finish_game("r2", 200.0, 21.0, "lower_better", {"players": ["ann", "bob"], "winner": "ann"})
+    s.new_game("r1", "x01", {"players": ["ann"], "start": 501, "origin": "trainer"},
+               "ann", "rig", 300.0)
+    s.finish_game("r1", 400.0, 18.0, "lower_better", {"players": ["ann"]})
+    s.close()
+    body = _app(tmp_path).get("/home/recent?player=ann").json()
+    assert [e["config"]["players"] for e in body["recent"]] == [["ann"]]
+
+
 def test_the_practice_tile_rides_the_same_request(tmp_path):
     """Home stays one request: the tile is in /home/recent's answer."""
     import time

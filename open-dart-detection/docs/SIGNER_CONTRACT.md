@@ -284,7 +284,8 @@ served on the local network only, never through a hosted tunnel.
 - A result the board uploads for a pass player carries `player_npub` (the signer's npub), `player`
   (the pass's signed `name`), `name_ts` (the pass's `created_at`) and `player_pass` (the signed pass
   event, unchanged; it holds no key). A dart carries `player_npub`, `player_name` and `name_ts`.
-- The board signs a **1701** (and a **1706** when a result is corrected) for a finished run. It
+- The board signs a **1701** (and a **1706** when a result is corrected) for a finished run
+  ([`RESULT_FORMAT.md`](RESULT_FORMAT.md)). It
   signs **when the commit that ends it lands** (trigger `over`): with batch review off, the winning
   dart; with batch review on, the pull that commits the held winning card. The 60 s quiet timer is
   only the fallback for a held winning card that is never pulled. End game, New game, and a
@@ -301,6 +302,12 @@ served on the local network only, never through a hosted tunnel.
   `elo_status: "local"`, even when central advertises `delegation`.
 - A player without any ID is sent with `player_npub: ""` and their results are tagged `noglobal`:
   global lists need an ID.
+- A signed result sent to a central that lists `result_scope` also carries `result_scope`: for every
+  seat of that event, whether the seat may be shown (`seen`), stays off Global (`noglobal`), has
+  stats off (`stats_off`), and which groups it counts for (`group:` hashes). A seat may be shown
+  only where every one of its darts may be shown: one dart thrown with Global off keeps the seat off
+  Global, and a group counts only if the seat was in it for every dart. The map is stored when the
+  run is handed to signing. A game that is reopened and played on can be restricted further, never less.
 
 ### 5.5 Consent
 

@@ -1,7 +1,7 @@
 """One player's windowed stats for one mode.
 
 Offline-first by construction: everything comes from the rig's own stats.db.
-Distinct from /insights + /profile, which are central-backed and therefore
+Distinct from /profile, which is central-backed and therefore
 empty with the network unplugged — those stay a bonus strip, never the view.
 """
 from __future__ import annotations
