@@ -1,6 +1,6 @@
 # Open Core Darts (OCD)
 
-<p align="center"><img src="open-dart-detection/docs/img/header.webp" width="860" alt="OCDarts — open source dart scoring: three USB cameras, Raspberry Pi 5 or Linux PC, 25 game modes, offline, no account. Beside it a lit dartboard with darts in it"></p>
+<p align="center"><img src="open-dart-detection/docs/img/header.webp" width="860" alt="OCDarts — open source dart scoring: three USB cameras, Raspberry Pi 5 or Linux PC, 25 game modes, offline, no account. Beside it a drawn dartboard"></p>
 
 Open-source, offline-first automatic dart scoring from three USB cameras — on a Raspberry Pi 5,
 existing 3-camera Autodarts hardware, or a Linux PC. Measures every dart to the millimetre across
