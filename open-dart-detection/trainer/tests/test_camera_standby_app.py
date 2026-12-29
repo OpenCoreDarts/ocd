@@ -163,6 +163,20 @@ def test_status_reports_the_state_and_keeps_the_per_camera_dict(tmp_path):
     assert cl.post("/cameras/wake", headers=JSON).json()["camera_state"] == "waking"
 
 
+@pytest.mark.parametrize("path", ["/camera/0.jpg", "/camera/0/overlay.jpg"])
+def test_a_missing_picture_says_what_the_cameras_are_doing(tmp_path, path):
+    """The Cameras page tells a sleeping camera from a dead one by this."""
+    cl, st, pipe, mon, clk, _ = _app(tmp_path)
+    _end_game(cl, st)
+    mon.latest = lambda cam=None: {}
+    cl.post("/cameras/sleep", headers=JSON)
+    r = cl.get(path)
+    assert r.status_code == 503 and r.headers["x-camera-state"] == "asleep"
+    mon.auto_ready = False
+    cl.post("/cameras/wake", headers=JSON)
+    assert cl.get(path).headers["x-camera-state"] == "waking"
+
+
 @pytest.mark.parametrize("busy", ["game", "held", "online"])
 def test_the_button_is_refused_while_a_game_is_on(tmp_path, busy):
     cl, st, pipe, mon, clk, _ = _app(tmp_path)

@@ -140,7 +140,7 @@ def test_every_inline_onclick_target_is_reachable(ui):
 
         onclick="hideCalib();openOrient()"   -> "openOrient is not defined"
 
-    That is the 🧭 Confirm orientation path — the one a turned board needs, where skipping it
+    That is the Find the 20 path — the one a turned board needs, where skipping it
     means every score is a sector off. Neither the type checker nor the rest of the suite can
     see it: the name lives in a STRING, and blank-frame tests never reach a successful
     calibration.

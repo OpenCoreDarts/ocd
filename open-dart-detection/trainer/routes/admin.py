@@ -95,13 +95,14 @@ def mount(app, ctx, pipe):
             r["name"] = adm.shown_name(ctx, r)
         you = a.token_admin(adm.token_of(request)) if request is not None else None
         v.update({"players": players(ctx), "lines": lines(),
+                  "pin_keep_s": adm.TOKEN_IDLE_S,
                   "you": {"npub": you["npub"], "name": adm.shown_name(ctx, you), "owner": you["owner"]} if you else None})
         return v
 
-    def owner_gate(request: Request, action: str):
+    def owner_gate(request: Request, action: str, *, fresh: bool = False):
         """Owner-only actions: the owner's PIN on a protected board; a tap on the board's own screen
         on an open one."""
-        who = adm.require_admin(request, ctx, action)
+        who = adm.require_admin(request, ctx, action, fresh=fresh)
         if who is not None and not who["owner"]:
             return _err(403, "owner_only", "Only the owner can do this.")
         return None
@@ -180,8 +181,9 @@ def mount(app, ctx, pipe):
 
     @app.post(A + "/unlock", dependencies=LAN)
     async def admin_unlock(request: Request):
-        """{npub, pin, for: "admin" | "leave_play"} → a token (in memory, sliding 2 min, at most 10);
-        a `leave_play` unlock answers ok and no token: it approves nothing."""
+        """{npub, pin, for: "admin" | "leave_play", action} → a token (in memory, trainer.admins.TOKEN_IDLE_S from its
+        last use); a `leave_play` unlock answers ok and no token: it approves nothing. `action`: what the refusal
+        named; what asks every time takes only a PIN typed for it."""
         b = await _body(request)
         if store().damaged():
             return adm.damaged_store_response()
@@ -198,7 +200,8 @@ def mount(app, ctx, pipe):
         if purpose == "leave_play":
             ctx.elog("admin_unlock", purpose="leave_play")
             return {"ok": True}
-        tok, exp = store().issue(str(npub))
+        action = b.get("action")
+        tok, exp = store().issue(str(npub), action if isinstance(action, str) else "")
         who = store().admin(npub) or {"npub": npub, "name": ""}
         return {"token": tok, "expires_s": exp,
                 "admin": {"npub": npub, "name": adm.shown_name(ctx, who), "owner": who.get("owner", False)}}
@@ -246,7 +249,7 @@ def mount(app, ctx, pipe):
             if not row["owner"]:
                 return _err(409, "owner_first", "The owner sets the first PIN.")
         else:
-            who = adm.require_admin(request, ctx, "admin_pin")
+            who = adm.require_admin(request, ctx, "admin_pin", fresh=row["has_pin"])
             assert who is not None
             if row["has_pin"] and who["npub"] != row["npub"]:
                 return _err(403, "not_yours", "Reset another admin's PIN with Reset PIN.")
@@ -262,7 +265,7 @@ def mount(app, ctx, pipe):
         a = store()
         if not a.protected():
             return _err(409, "no_pin", "No admin has a PIN on this board.")
-        who = adm.require_admin(request, ctx, "admin_pin_reset")
+        who = adm.require_admin(request, ctx, "admin_pin_reset", fresh=True)
         assert who is not None
         row = a.admin(b.get("npub") if isinstance(b.get("npub"), str) else None)
         if row is None:
@@ -325,7 +328,7 @@ def mount(app, ctx, pipe):
     @app.post(A + "/protection/off", dependencies=LAN)
     def admin_protection_off(request: Request):
         """Turn off PIN protection (the owner): every PIN is cleared, the owner and the list stay."""
-        refused = owner_gate(request, "protection_off")
+        refused = owner_gate(request, "protection_off", fresh=True)
         if refused is not None:
             return refused
         if store().protected():

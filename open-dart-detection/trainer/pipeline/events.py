@@ -534,6 +534,8 @@ def game_view(p: GameViewHost, *, score_parts: Callable) -> dict:
         # Derived from the held darts, so a commit, an added dart or removing the dart ends it.
         "multi_dart_hint": multi_dart_hint(st.held),
         "free_gb": round(shutil.disk_usage(ctx.out_dir).free / 1e9, 1),
+        # every camera this board has, also one that is not calibrated or gives no picture
+        "camera_ids": list(ctx.cams),
         "fps": (monitor.fps() if monitor is not None else {}),
         # Per-camera half-rate watchdog (observe-only): a "half_rate" status means one camera
         # has latched at ~half its peers' rate and a restart would clear it — the latch used

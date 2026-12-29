@@ -7,6 +7,7 @@ Only depends on numpy, cv2, calibration.*, and trainer.field_mass — zero torch
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from typing import Sequence
 
 import cv2
@@ -232,6 +233,13 @@ def _undistorted_rgb_patch(img_bgr: np.ndarray, spec: dict, u0: int, v0: int, si
     return out
 
 
+def _cams_of(H_boards, cams: Sequence[int] | None) -> tuple[int, ...]:
+    """The cameras asked for, else every camera the geometry has."""
+    if cams is not None:
+        return tuple(int(c) for c in cams)
+    return tuple(sorted(H_boards)) if isinstance(H_boards, dict) else tuple(range(len(H_boards)))
+
+
 def extract_native_crops(
     cur_frames: dict[int, np.ndarray],
     prev_frames: dict[int, np.ndarray],
@@ -239,23 +247,27 @@ def extract_native_crops(
     p0_board_mm: Sequence[float] | np.ndarray,
     ud_specs: dict[int, dict | None] | None = None,
     crop_size: int = CROP_STORE_SIZE,
-    cams: Sequence[int] = (0, 1, 2),
+    cams: Sequence[int] | None = None,
 ) -> dict:
-    """Extract native-resolution RGB crops around projected board point `p0_board_mm` for all 3 cameras.
+    """Extract native-resolution RGB crops around projected board point `p0_board_mm`, one per camera.
 
-    Returns dict with:
-      cur_crops:   (3, crop_size, crop_size, 3) uint8 RGB
-      prev_crops:  (3, crop_size, crop_size, 3) uint8 RGB
-      origins:     (3, 2) int32 top-left (u0, v0) in native (or undistorted) camera pixels
-      cam_meta:    (3, 3) float32 [cam_valid, board_ward_du, board_ward_dv]
-      H_boards:    (3, 3, 3) float64 pixel->board_mm homographies aligned to `cams` order
+    `cams` defaults to every camera in `H_boards`, by number. Row i of every array is camera
+    `cams[i]`: a row is a place in the arrays, not a camera number. V = len(cams):
+      cams:        the camera numbers, row by row
+      cur_crops:   (V, crop_size, crop_size, 3) uint8 RGB
+      prev_crops:  (V, crop_size, crop_size, 3) uint8 RGB
+      origins:     (V, 2) int32 top-left (u0, v0) in native (or undistorted) camera pixels
+      cam_meta:    (V, 3) float32 [cam_valid, board_ward_du, board_ward_dv]
+      H_boards:    (V, 3, 3) float64 pixel->board_mm homographies
     """
+    cams = _cams_of(H_boards, cams)
+    n = len(cams)
     half = crop_size // 2
-    cur_crops = np.zeros((3, crop_size, crop_size, 3), dtype=np.uint8)
-    prev_crops = np.zeros((3, crop_size, crop_size, 3), dtype=np.uint8)
-    origins = np.zeros((3, 2), dtype=np.int32)
-    cam_meta = np.zeros((3, CAM_META_DIM), dtype=np.float32)
-    Hs = np.zeros((3, 3, 3), dtype=np.float64)
+    cur_crops = np.zeros((n, crop_size, crop_size, 3), dtype=np.uint8)
+    prev_crops = np.zeros((n, crop_size, crop_size, 3), dtype=np.uint8)
+    origins = np.zeros((n, 2), dtype=np.int32)
+    cam_meta = np.zeros((n, CAM_META_DIM), dtype=np.float32)
+    Hs = np.zeros((n, 3, 3), dtype=np.float64)
 
     for idx, c in enumerate(cams):
         H = np.asarray(H_boards[c], dtype=np.float64).reshape(3, 3)
@@ -294,6 +306,7 @@ def extract_native_crops(
         cam_meta[idx, 2] = bw[1]
 
     return {
+        "cams": cams,
         "cur_crops": cur_crops,
         "prev_crops": prev_crops,
         "origins": origins,
@@ -441,19 +454,20 @@ def build_refiner_inputs(
 ) -> dict[str, np.ndarray]:
     """Assemble the exact numpy inputs for one throw -> WireRefiner / ONNX Runtime (unbatched).
 
-    `cur_crops` / `prev_crops`: (3, S, S, 3) uint8 RGB where S >= out_size (e.g. 128).
-    `crop_offsets`: optional (3, 2) int (du, dv) sub-crop offset inside the stored SxS crop;
+    `cur_crops` / `prev_crops`: (V, S, S, 3) uint8 RGB where S >= out_size (e.g. 128).
+    `crop_offsets`: optional (V, 2) int (du, dv) sub-crop offset inside the stored SxS crop;
                     defaults to centered ((S - out_size) // 2).
     """
     store_size = int(cur_crops.shape[1])
     margin = (store_size - out_size) // 2
     k = len(cands)
 
-    img = np.zeros((3, IMG_CHANNELS, out_size, out_size), dtype=np.float32)
-    cand_masks = np.zeros((3, k, mask_size, mask_size), dtype=np.float32)
+    n = int(cur_crops.shape[0])
+    img = np.zeros((n, IMG_CHANNELS, out_size, out_size), dtype=np.float32)
+    cand_masks = np.zeros((n, k, mask_size, mask_size), dtype=np.float32)
     meta = cam_meta.astype(np.float32).copy()
 
-    for c in range(3):
+    for c in range(n):
         if cam_dropout_mask is not None and cam_dropout_mask[c]:
             meta[c, 0] = 0.0
         if meta[c, 0] <= 0.5:
@@ -552,8 +566,9 @@ def stage1_summary(
     g3 = bool(ga and getattr(est, "rule", None) == "three")
     sp = getattr(est, "spread_mm", None)
     gsp = float(sp) if (sp is not None and math.isfinite(sp)) else 99.0
-    tfids = np.array([-1, -1, -1], dtype=np.int16)
-    for ti, tp in enumerate(list(tips)[:3]):
+    tips = list(tips)
+    tfids = np.full(max(3, len(tips)), -1, dtype=np.int16)      # stored rows are three wide
+    for ti, tp in enumerate(tips):
         tfids[ti] = field_of(float(tp["x"]), float(tp["y"]))
     return {
         "p0_mm": np.array(p0, dtype=np.float32),
@@ -641,7 +656,7 @@ def extract_cam_vert_crops(
     ud_specs: dict[int, dict | None] | None = None,
     *,
     crop_size: int = PERCAM_IN_SIZE,
-    cams: Sequence[int] = (0, 1, 2),
+    cams: Sequence[int] | None = None,
     enabled: bool = True,
     deadzone_deg: float = CAM_VERT_DEADZONE_DEG,
 ) -> dict:
@@ -659,6 +674,7 @@ def extract_cam_vert_crops(
     `cam_meta` are bit-identical."""
     cur_f = cur_frames if cur_frames is not None else {}
     prv_f = prev_frames if prev_frames is not None else {}
+    cams = _cams_of(H_boards, cams)
     H_dict = H_boards if isinstance(H_boards, dict) else {c: H_boards[c] for c in cams}
     angles = np.zeros(len(cams), dtype=np.float64)
     if enabled:
@@ -754,7 +770,10 @@ def percam_point(
     agree within `split_mm`, returns their median (exact baseline on calibrated rigs). When strong
     views disagree (e.g. one camera bumped), rejects the outlier via 2-view consensus (allowing a
     corroborating view with `conf >= soft_conf`), falling back to multi-view `p0` tie-break when a
-    2-view split has no 3rd corroborator."""
+    2-view split has no 3rd corroborator. With more than three views the largest agreeing group
+    decides (`_largest_group`), since the closest pair may be the two that are wrong.
+
+    `views` are rows of `origins` and `H_boards`, not camera numbers."""
     proj = []
     for k, c in enumerate(views):
         u = np.asarray(tip_uv[k], float) + np.asarray(origins[c], float)
@@ -781,6 +800,8 @@ def percam_point(
 
     strong_cams = {c for c, _, _ in strong}
     pool = [(c, q, w) for c, q, w in proj if w >= soft_conf]
+    if len(pool) > 3:
+        return _largest_group(pool, strong_cams, p0 if p0_multiview else None, agree_mm)
     best_pair = None
     best_d = float("inf")
     for i in range(len(pool)):
@@ -790,9 +811,7 @@ def percam_point(
             if (ci_ not in strong_cams) and (cj_ not in strong_cams):
                 continue
             d = float(np.linalg.norm(qi - qj))
-            r_mid = 0.5 * (float(np.hypot(*qi)) + float(np.hypot(*qj)))
-            lim = max(agree_mm, 0.095 * r_mid)
-            if d <= lim and d < best_d:
+            if d <= _agree_limit_mm(qi, qj, agree_mm) and d < best_d:
                 best_d = d
                 best_pair = (pool[i], pool[j])
 
@@ -806,11 +825,48 @@ def percam_point(
         p0_arr = np.asarray(p0, float)
         d0 = float(np.linalg.norm(strong[0][1] - p0_arr))
         d1 = float(np.linalg.norm(strong[1][1] - p0_arr))
-        d_lo, d_hi = (d0, d1) if d0 <= d1 else (d1, d0)
-        if d_lo <= 12.0 and d_hi >= max(18.0, 2.0 * d_lo):
+        if _start_decides(min(d0, d1), max(d0, d1)):
             return strong[0][1] if d0 <= d1 else strong[1][1]
 
     return np.median(np.array(s_pts), axis=0)
+
+
+def _agree_limit_mm(qa: np.ndarray, qb: np.ndarray, agree_mm: float) -> float:
+    """How far two views of one dart may lie apart: calibrations are looser toward the rim."""
+    r_mid = 0.5 * (float(np.hypot(*qa)) + float(np.hypot(*qb)))
+    return max(agree_mm, 0.095 * r_mid)
+
+
+def _start_decides(d_near: float, d_far: float) -> bool:
+    """The start point tells two answers apart: right beside one, clearly away from the other."""
+    return d_near <= 12.0 and d_far >= max(18.0, 2.0 * d_near)
+
+
+def _largest_group(pool: list, strong: set, p0, agree_mm: float) -> np.ndarray:
+    """The point of the largest group of agreeing views (four or more that do not all agree).
+
+    A group is one view and every view within the agreement limit of it, with at least one sure
+    view. Most sure views first, then most views, then the tightest. Two groups of the same size
+    that share no view (two cameras against two) are told apart by the start point `p0` where it
+    is clearly on one side. Unsure views back a group but are not averaged in."""
+    groups = []
+    for i, (_, qi, _) in enumerate(pool):
+        d = [float(np.linalg.norm(qi - q)) for _, q, _ in pool]
+        rows = [j for j, (_, q, _) in enumerate(pool) if d[j] <= _agree_limit_mm(qi, q, agree_mm)]
+        sure = [j for j in rows if pool[j][0] in strong]
+        if len(rows) > 1 and sure:
+            pt = np.median(np.array([pool[j][1] for j in sure]), axis=0)
+            groups.append(((-len(sure), -len(rows), float(np.mean([d[j] for j in rows]))), set(rows), pt))
+    if not groups:
+        return np.median(np.array([q for c, q, _ in pool if c in strong]), axis=0)
+    groups.sort(key=lambda g: g[0])
+    best = groups[0]
+    rival = next((g for g in groups[1:] if g[0][:2] == best[0][:2] and not (g[1] & best[1])), None)
+    if rival is not None and p0 is not None:
+        d_best, d_rival = (float(np.linalg.norm(g[2] - np.asarray(p0, float))) for g in (best, rival))
+        if _start_decides(d_rival, d_best):
+            return rival[2]
+    return best[2]
 
 
 class PerCamORT:
@@ -835,11 +891,13 @@ _COARSE_K9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
 
 
 class CoarseVoteFinder:
-    """Torch-free ~8 ms 3-view board-plane diff voting start-point finder (TipNet v2 Stage 3).
+    """Torch-free ~8 ms multi-view board-plane diff voting start-point finder (TipNet v2 Stage 3).
 
     Precomputes a per-calibration (G x G) board-grid -> half-res camera-pixel LUT once, then at dart
     time samples dilated max-RGB |cur - prev| across all views and scores each board cell by
-    `second_largest + 0.8 * min_3 + 0.1 * max_3` (only the tip on z=0 aligns across >=2 cameras).
+    `second + 0.8 * third + 0.1 * largest` of the views' values (only the tip on z=0 aligns across
+    >=2 cameras). A view that is not there counts as 0; from four cameras on the weakest do not count,
+    so a covered camera costs nothing and a score means the same on every board.
     Shared verbatim between offline benchmark (`model.eval_coarse_start`) and live `Step3Shadow`.
     """
 
@@ -849,22 +907,24 @@ class CoarseVoteFinder:
         self.grid = int(grid)
         self.extent_mm = float(extent_mm)
         self.ds = int(ds)
-        h, w = frame_hw
+        h, w = self.frame_hw = (int(frame_hw[0]), int(frame_hw[1]))
+        self.cams = _cams_of(H_boards, None)
+        rows = max(3, len(self.cams))
         hd, wd = h // ds, w // ds
         xs = np.linspace(-extent_mm, extent_mm, grid, dtype=np.float64)
         ys = np.linspace(extent_mm, -extent_mm, grid, dtype=np.float64)
         self.gx, self.gy = np.meshgrid(xs, ys)
         self.inside = (self.gx * self.gx + self.gy * self.gy) <= (extent_mm * extent_mm)
 
-        self.u_idx = np.zeros((3, grid, grid), np.int32)
-        self.v_idx = np.zeros((3, grid, grid), np.int32)
-        self.valid = np.zeros((3, grid, grid), bool)
+        self.u_idx = np.zeros((rows, grid, grid), np.int32)
+        self.v_idx = np.zeros((rows, grid, grid), np.int32)
+        self.valid = np.zeros((rows, grid, grid), bool)
         pts_flat = np.stack([self.gx.ravel(), self.gy.ravel()], axis=1)
         ones = np.ones((len(pts_flat), 1), np.float64)
         hom = np.hstack([pts_flat, ones])
 
-        for c in (0, 1, 2):
-            if c not in H_boards or H_boards[c] is None:
+        for i, c in enumerate(self.cams):
+            if H_boards[c] is None:
                 continue
             H = np.asarray(H_boards[c], np.float64).reshape(3, 3)
             spec = ud_specs.get(c) if ud_specs else None
@@ -889,9 +949,9 @@ class CoarseVoteFinder:
             ui = np.rint(uv[:, 0] / ds).astype(np.int32).reshape(grid, grid)
             vi = np.rint(uv[:, 1] / ds).astype(np.int32).reshape(grid, grid)
             ok = (ui >= 0) & (ui < wd) & (vi >= 0) & (vi < hd) & self.inside
-            self.valid[c] = ok
-            self.u_idx[c] = np.clip(ui, 0, max(0, wd - 1))
-            self.v_idx[c] = np.clip(vi, 0, max(0, hd - 1))
+            self.valid[i] = ok
+            self.u_idx[i] = np.clip(ui, 0, max(0, wd - 1))
+            self.v_idx[i] = np.clip(vi, 0, max(0, hd - 1))
 
     def _peak_at(self, score: np.ndarray, iy: int, ix: int) -> np.ndarray:
         y0, y1 = max(0, iy - 1), min(self.grid, iy + 2)
@@ -907,16 +967,18 @@ class CoarseVoteFinder:
 
     def score_map(self, cur_frames: dict[int, np.ndarray], prev_frames: dict[int, np.ndarray]) -> np.ndarray:
         ds = self.ds
-        maps = np.zeros((3, self.grid, self.grid), np.float32)
-        for c in (0, 1, 2):
+        maps = np.zeros((len(self.valid), self.grid, self.grid), np.float32)
+        for i, c in enumerate(self.cams):
             cur, prv = cur_frames.get(c), prev_frames.get(c)
-            if cur is None or prv is None or cur.shape != prv.shape or not self.valid[c].any():
+            if cur is None or prv is None or cur.shape != prv.shape or not self.valid[i].any():
+                continue
+            if cur.shape[:2] != self.frame_hw:      # the lookup was built for another picture size
                 continue
             dc = cv2.absdiff(cur[::ds, ::ds], prv[::ds, ::ds])
             dm = np.maximum(np.maximum(dc[:, :, 0], dc[:, :, 1]), dc[:, :, 2])
             dm = cv2.dilate(dm, _COARSE_K9)
-            vals = dm[self.v_idx[c], self.u_idx[c]].astype(np.float32)
-            ok = self.valid[c]
+            vals = dm[self.v_idx[i], self.u_idx[i]].astype(np.float32)
+            ok = self.valid[i]
             v_ok = vals[ok]
             if v_ok.size == 0:
                 continue
@@ -925,9 +987,9 @@ class CoarseVoteFinder:
             thr = max(8.0, med + 3.0 * max(mad, 1.0))
             clean = np.maximum(0.0, vals - thr)
             clean[~ok] = 0.0
-            maps[c] = np.minimum(clean, 40.0)
-        part = np.partition(maps, 1, axis=0)
-        score = part[1] + 0.8 * part[0] + 0.1 * part[2]
+            maps[i] = np.minimum(clean, 40.0)
+        maps.sort(axis=0)
+        score = maps[-2] + 0.8 * maps[-3] + 0.1 * maps[-1]
         return cv2.GaussianBlur(score, (3, 3), 0.8)
 
     def locate_topk(self, cur_frames: dict[int, np.ndarray], prev_frames: dict[int, np.ndarray],
@@ -957,6 +1019,27 @@ class CoarseVoteFinder:
         return cands[0] if cands else (None, 0.0)
 
 
+_PER_VIEW = ("img", "cand_masks", "cam_meta")
+
+
+def fit_views(inputs: dict[str, np.ndarray], n: int, clarity: Iterable[float] | None = None) -> dict[str, np.ndarray]:
+    """The refiner inputs with exactly `n` views, the number the installed model was trained on.
+
+    Fewer: the missing places stay empty, which is what a board of `n` cameras feeds when one of them
+    has no picture. More: the `n` clearest usable views, in camera order. `clarity` is one number per
+    view (the per-camera model's certainty); without it the first views count as the clearest."""
+    v = int(inputs["img"].shape[0])
+    if v == n:
+        return inputs
+    if v < n:
+        return {**inputs, **{k: np.concatenate([inputs[k], np.zeros((n - v, *inputs[k].shape[1:]), inputs[k].dtype)])
+                             for k in _PER_VIEW}}
+    clear = [0.0] * v if clarity is None else [float(c) for c in clarity]
+    usable = inputs["cam_meta"][:, 0] > 0.5
+    keep = sorted(sorted(range(v), key=lambda i: (not usable[i], -clear[i], i))[:n])
+    return {**inputs, **{k: inputs[k][keep] for k in _PER_VIEW}}
+
+
 class WireRefinerORT:
     """Torch-free ONNX Runtime wrapper for Pi 5 and offline field_replay serving."""
 
@@ -968,8 +1051,12 @@ class WireRefinerORT:
         opts.inter_op_num_threads = 1
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.sess = ort.InferenceSession(onnx_path, opts, providers=["CPUExecutionProvider"])
+        views = next(i.shape[1] for i in self.sess.get_inputs() if i.name == "img")
+        self.n_views = views if isinstance(views, int) else None       # None: takes any number
 
     def predict(self, inputs: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        if self.n_views is not None:
+            inputs = fit_views(inputs, self.n_views)
         feed = {
             "img": inputs["img"][None],
             "cand_masks": inputs["cand_masks"][None],

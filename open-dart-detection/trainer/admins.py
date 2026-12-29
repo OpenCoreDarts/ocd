@@ -16,8 +16,9 @@ not hide the board from a device that is already on the network.
   does no scrypt work. A guess that is checked verifies every admin who has a PIN
   and is not locked out for this device. A PIN that matches only a locked admin is
   counted as a wrong guess against the unlocked ones.
-- An unlock gives a token (in memory only): it slides two minutes from its last use and never lives
-  longer than ten minutes. The screen sends it as `X-OCD-Admin`.
+- An unlock gives a token (in memory only), sent as `X-OCD-Admin`. It serves the screen that typed the
+  PIN until TOKEN_IDLE_S pass without a use, like sudo. What hands out a secret, removes a Player ID
+  or changes a PIN takes only a token that was typed for exactly that: just now, and used for nothing yet.
 
 File: <data dir>/admins.json, mode 0600, written atomically, read again when it changes on disk (the
 reset on the Pi writes it). Its absence means "never settled": the owner rule runs once
@@ -46,6 +47,8 @@ import secrets
 import threading
 import time
 
+from trainer.params import _env_s
+
 FILE = "admins.json"
 FAILS_FILE = "admins.fails.json"          # wrong-PIN counts, beside the admins file, never a PIN
 RESET_MARKER = "admin-reset.marker"
@@ -59,8 +62,9 @@ WAIT_SCHEDULE_S = (60, 300, 900, 3600)  # escalating backoff: 1m -> 5m -> 15m ->
 CEILING_WRONG_MAX = 50  # wrong PINs for one admin in CEILING_WINDOW_S, every device together
 CEILING_WINDOW_S = 3600
 CEILING_WAIT_S = 3600   # then that admin waits an hour for every device
-TOKEN_IDLE_S = 120      # a token slides two minutes from its last use
-TOKEN_CAP_S = 600       # and never lives longer than ten
+TOKEN_IDLE_S = int(_env_s("DT_ADMIN_PIN_KEEP_S", 900))     # a token slides this long from its last use
+TOKEN_CAP_S = max(TOKEN_IDLE_S, 12 * 3600)      # and a screen that is never left alone asks again after half a day
+FRESH_S = 120           # a PIN typed for one thing counts as just typed for this long
 HEADER = "x-ocd-admin"
 
 
@@ -772,21 +776,23 @@ class Admins:
             return None
         return self.issue(str(npub))
 
-    def issue(self, npub: str) -> tuple[str, int]:
+    def issue(self, npub: str, action: str = "") -> tuple[str, int]:
+        """`action`: what the PIN was typed for, "" when the caller does not say."""
         now = self.clock()
         tok = secrets.token_urlsafe(24)
         with self._lock:
             for t in [t for t, d in self._tokens.items() if not self._alive(d, now)]:
                 del self._tokens[t]
-            self._tokens[tok] = {"npub": npub, "made": now, "used": now}
+            self._tokens[tok] = {"npub": npub, "made": now, "used": now, "spent": False, "for": action}
         return tok, TOKEN_IDLE_S
 
     def _alive(self, d: dict, now: float) -> bool:
         return now - d["used"] <= TOKEN_IDLE_S and now - d["made"] <= TOKEN_CAP_S
 
-    def token_admin(self, tok: str | None) -> dict | None:
+    def token_admin(self, tok: str | None, *, approve: bool = False, fresh_for: str | None = None) -> dict | None:
         """The admin a live token belongs to (and the token slides), else None. A token dies with
-        its admin's PIN."""
+        its admin's PIN. `approve`: it approves something now, and is not a new one any more. `fresh_for`:
+        only a token that was typed just now, for this action, and has approved nothing yet; any other stays as it is."""
         if not tok:
             return None
         now = self.clock()
@@ -799,7 +805,10 @@ class Admins:
             if not self._alive(d, now) or row is None or row["pin"] is None:
                 self._tokens.pop(tok, None)
                 return None
+            if fresh_for and (d["spent"] or now - d["made"] > FRESH_S or d["for"] not in ("", fresh_for)):
+                return None
             d["used"] = now
+            d["spent"] = d["spent"] or approve
             return self._public(row)
 
     def lock(self, tok: str | None) -> None:
@@ -1149,13 +1158,14 @@ def token_of(request) -> str | None:
     return (request.headers.get(HEADER) or "").strip() or None if request is not None else None
 
 
-def require_admin(request, ctx, action: str, *, hosted_when_open: bool = False) -> dict | None:
+def require_admin(request, ctx, action: str, *, hosted_when_open: bool = False, fresh: bool = False) -> dict | None:
     """The gate every gated route calls first. A hosted request gets 403 `at_board`, PIN or not,
     except the two routes that pass hosted_when_open: on a board with no PIN those still answer.
     An OPEN board (no admin has a PIN): None, and the caller keeps today's path, residents'
     taps included. A PIN-protected board: no or a dead token gets 409 `admin_pin` with the
     admins who may approve; a live token's admin is returned and the approval logged (never a
-    PIN, never a token). Raises AdminRefusal with the answer."""
+    PIN, never a token). `fresh`: the PIN is typed for this action, every time; a screen whose token is
+    still good for the rest is told so (`again`). Raises AdminRefusal with the answer."""
     a = getattr(ctx, "admins", None)
     if a is None:
         return None
@@ -1165,9 +1175,10 @@ def require_admin(request, ctx, action: str, *, hosted_when_open: bool = False) 
         raise AdminRefusal(at_board())
     if not a.protected():
         return None
-    who = a.token_admin(token_of(request))
+    who = a.token_admin(token_of(request), approve=True, fresh_for=action if fresh else None)
     if who is None:
-        raise AdminRefusal(admin_pin_response(ctx, action))
+        again = {"again": True} if fresh and a.token_admin(token_of(request)) else {}
+        raise AdminRefusal(admin_pin_response(ctx, action, **again))
     ctx.elog("admin_approved", action=action, admin=shown_name(ctx, who), method="pin")
     return who
 

@@ -12,9 +12,9 @@ import { boardFetch } from '../lib/transport'
 import {
   type AdminRow, type AdminState, askPin, adminHeaders, adminState, boardLockOn, currentToken, leavePlayOpen,
   lock as lockSession,
-  sessionAdmin, setAdminState, setLockCall, useToken,
+  pinKeepMs, sessionAdmin, setAdminState, setLockCall, touch,
 } from '../lib/admin_session'
-import { addable, codeInWords, ownerLine, parseCopyUrl, pinWord, protectionLine, rowActions, ROW_WORDS } from '../lib/admin_view'
+import { addable, codeInWords, openLine, ownerLine, parseCopyUrl, pinWord, protectionLine, rowActions, ROW_WORDS } from '../lib/admin_view'
 import { liveScanAvailable, scanFailedText, scanLive } from '../lib/live_scan'
 import { askNewPin } from './pin'
 import { getView, setView } from '../app/views'
@@ -64,8 +64,8 @@ function pinAdmins(s: AdminState, except?: string): AdminRow[] {
   return s.admins.filter(a => a.has_pin && a.npub !== except).map(a => ({ npub: a.npub, name: a.name }))
 }
 
-/** An admin session for this Settings visit: the one there is, or a PIN now.*/
-async function session(action: string, except?: string): Promise<string | null> {
+/** This screen's admin session: the one there is, or a PIN now. `fresh`: a PIN now in any case. */
+async function session(action: string, opts: { except?: string, fresh?: boolean } = {}): Promise<string | null> {
   const s = adminState()
   if (s && s.damaged) {
     msg(s.damaged_detail || 'The admins file is damaged. On the Pi run: sudo ocd-core admin-reset --clear')
@@ -73,14 +73,10 @@ async function session(action: string, except?: string): Promise<string | null> 
   }
   if (!s || !s.protected) return null
   const have = currentToken()
-  const me = sessionAdmin()
-  if (have && (!except || !me || me.npub !== except)) return have
-  const tok = await askPin(pinAdmins(s, except), action)
+  if (have && !opts.fresh) return have
+  const tok = await askPin(pinAdmins(s, opts.except), action, !!have)
   if (!tok) return null
-  useToken(tok)
   await refreshAdmins()
-  const who = adminState() && adminState()!.you
-  if (who) useToken(tok, who)
   return tok
 }
 
@@ -133,7 +129,7 @@ async function setPinFor(row: AdminState['admins'][number]): Promise<void> {
 }
 
 async function resetPinFor(row: AdminState['admins'][number]): Promise<void> {
-  if (!(await session('admin_pin_reset', row.npub))) return
+  if (!(await session('admin_pin_reset', { except: row.npub, fresh: true }))) return
   const pin = await askNewPin(row.name)
   if (!pin) return
   const r = await post('/pin/reset', { npub: row.npub, pin })
@@ -144,9 +140,8 @@ async function resetPinFor(row: AdminState['admins'][number]): Promise<void> {
 async function changeMyPin(): Promise<void> {
   const s = adminState()
   if (!s || !s.protected) return
-  // the old PIN opens the session: whoever types it changes their own
-  lockSession()
-  if (!(await session('admin_pin'))) return
+  // the old PIN is typed first: whoever types it changes their own
+  if (!(await session('admin_pin', { fresh: true }))) return
   const me = adminState() && adminState()!.you
   if (!me) return
   const pin = await askNewPin(me.name)
@@ -351,7 +346,12 @@ export function paint(): void {
   show('admins-add', !!s.owner)
   show('admins-mypin', s.protected)
   show('admins-off', s.protected)
-  show('admins-lock', s.protected && !!currentToken())
+  const open = s.protected && !!currentToken()
+  show('admins-lock', open)
+  show('admins-open', open)
+  const who = sessionAdmin()
+  const line = $('admins-open')
+  if (line && open) line.textContent = openLine(who ? who.name : '', pinKeepMs())
   show('admins-copy-to', !!s.owner)          // a fresh board has nothing to copy, but takes a copy
 }
 
@@ -372,6 +372,8 @@ export function init(opts: { onChange?: () => void } = {}): void {
   on('admins-copy-show', () => { void copyFetch() })
   on('admins-copy-scan', () => { void copyScan() })
   on('admins-copy-go', () => { void copyApply() })
+  // a tap keeps this screen's PIN; in a running game it does not (Settings counts its own taps)
+  document.addEventListener('pointerdown', () => { if (!st.MODE) touch() }, { capture: true })
   void refreshAdmins()
   // every screen of the board learns a change (Lock on Play, a PIN set elsewhere) without a reload
   setInterval(() => { if (!document.hidden) void refreshAdmins() }, 30_000)

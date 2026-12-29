@@ -95,12 +95,16 @@ export function attemptLine(labels: CamLabels | null | undefined,
     + left.map(c => camLabel(labels, c.cam)).join(', ') + '.'
 }
 
-/** The live view's one line: when to stop adjusting, else what is still wrong. `retry` = a rejected attempt waits
- *  behind it.*/
+/** The live view's status cell: when to stop adjusting, else what is still wrong and what to do.*/
 export function liveLine(name: string, r: { ok: boolean, why?: string | null, hint?: string | null,
-  wires?: string | null, reproj?: string | null, rings?: string | null }, retry = false): { text: string, ok: boolean } {
-  if (r.ok) return { text: name + ' fits ✓' + (retry ? ' Close this and press Try again.' : ''), ok: true }
-  if (!r.why && r.reproj) return { text: name + ': ' + r.reproj + ' mm · ' + (r.rings || ''), ok: false }
+  wires?: string | null, reproj?: string | null, rings?: string | null }): { line: string, note: string, ok: boolean } {
+  if (r.ok) return { line: '✓ ' + name + ' fits', note: 'Leave it just like that.', ok: true }
+  if (!r.why && r.reproj) return { line: 'Not yet: ' + r.reproj + ' mm · ' + (r.rings || ''), note: OTHER.todo, ok: false }
   const t = cameraTrouble({ code: r.why || 'no_board', hint: r.hint || undefined, wires: r.wires || undefined })
-  return { text: name + ': ' + t.what + '. ' + t.todo, ok: false }
+  return { line: t.what.charAt(0).toUpperCase() + t.what.slice(1), note: t.todo, ok: false }
+}
+
+/** The words around the Send feedback link, once the board was refused twice with nothing saved in between. */
+export function stuckHint(rejects: number): { lead: string, action: string, tail: string } | null {
+  return rejects < 2 ? null : { lead: 'Still not working?', action: 'Send feedback', tail: 'so we can help.' }
 }

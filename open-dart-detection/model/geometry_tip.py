@@ -1,4 +1,4 @@
-"""Classical tip estimation from three camera views — pure functions, no model, no I/O.
+"""Classical tip estimation from two or more camera views — pure functions, no model, no I/O.
 
 Every camera sees the dart as a straight line. The tip is on the board plane, so the board-plane
 homography carries each camera's line to a line THROUGH the tip; three correct lines meet at the
@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass, field
+from itertools import combinations
 
 import cv2
 import numpy as np
@@ -81,7 +82,7 @@ class GeomEstimate:
     cams: list = field(default_factory=list)
     pairs: dict = field(default_factory=dict)   # (cam_i, cam_j) -> intersection (2)
     answered: bool = False           # estimate_hybrid's verdict (estimate_tip leaves the rule to its caller)
-    rule: str | None = None          # "three" | "two" | None
+    rule: str | None = None          # "three" (three or more lines) | "two" | None
     guided: bool = False             # the third line came from the guided search (vision "guided")
     tolerant: bool = False           # answered by the shift-tolerant pass after the plain one did not
     tolerant_skipped: bool = False   # the second pass was not started: it could not finish by the deadline
@@ -510,6 +511,8 @@ def estimate_arbiter(cur: dict, prev: dict, Hc: dict, Ud: dict | None, cams=(0, 
     d_mm of the crossing (both tip ends and 15 mm until 0.9.135; model.geom.candidates' C1 keeps the old two-line
     check for reading the exports). A camera whose line fails the gate still carries that line's tip end in
     raw_line_mm / raw_tip_end_mm (never a vote): the arbiter's third source is built from every fitted line.
+    With more than three cameras "three lines" is the largest set of three or more that meet and
+    confirm each other (_largest_crossing).
     Otherwise identical to model.geom.candidates (C1, or C2 then C1 with both
     fitters) — a parity test runs the offline rule on this function's own lines.
 
@@ -548,8 +551,52 @@ def estimate_arbiter(cur: dict, prev: dict, Hc: dict, Ud: dict | None, cams=(0, 
                                   False, False)
 
 
-_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="geom-cam")
+_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="geom-cam")
 PARALLEL_CAMS: bool = True     # a test whose stand-in fitters keep state across cameras turns this off
+
+
+def _crossing_sin(a: CamLine, b: CamLine) -> float:
+    """Sine of the angle between two cameras' lines; 0 where one has none."""
+    if a.line_mm is None or b.line_mm is None:
+        return 0.0
+    d1, d2 = a.line_mm[1], b.line_mm[1]
+    return abs(d1[0] * d2[1] - d1[1] * d2[0])
+
+
+def _backed(lines: list, tip: np.ndarray, min_sin: float, d_mm: float) -> bool:
+    """Whether every line of a tight crossing is confirmed by the others.
+
+    Cameras that face each other see a dart along the same line. Any third line crosses that pair in
+    one point, wherever it lies, so the tight crossing says nothing about the third line. A line
+    counts as confirmed when the others still cross without it, or when another camera's tip end
+    lies at the crossing (the two-line rule's evidence). The tip end of a line that was searched for
+    at the crossing is no evidence: it lies there by construction."""
+    for c in lines:
+        rest = [o for o in lines if o is not c]
+        if any(_crossing_sin(a, b) >= min_sin for a, b in combinations(rest, 2)):
+            continue
+        if not any(o.tip_end_mm is not None and o.fitter != "guided_3rd"
+                   and np.linalg.norm(o.tip_end_mm - tip) <= d_mm for o in rest):
+            return False
+    return True
+
+
+def _largest_crossing(lines: list, theta_deg: float, d_mm: float):
+    """(tip_mm, spread_mm, lines) of the largest set of three or more lines that meet and confirm each
+    other, or None. Boards with more than three cameras: one bad line is dropped, not averaged in.
+    Two sets of the same size that name different points answer nothing."""
+    min_sin = float(np.sin(np.radians(theta_deg)))
+    for size in range(len(lines), 2, -1):
+        found = []
+        for sub in combinations(lines, size):
+            r = intersect_lines_mm([c.line_mm for c in sub])
+            if r is not None and r[1] < TIGHT_MM and _backed(list(sub), r[0], min_sin, d_mm):
+                found.append((r[0], float(r[1]), list(sub)))
+        if found:
+            best = min(found, key=lambda f: f[1])
+            same = all(np.linalg.norm(f[0] - best[0]) <= TIGHT_MM for f in found)
+            return best if same else None
+    return None
 
 
 def _cam_line(n, cur_n, prev_n, H, U, fitters, min_conf, blob, tolerant):
@@ -595,13 +642,25 @@ def _cam_line(n, cur_n, prev_n, H, U, fitters, min_conf, blob, tolerant):
     return CamLine(n, n_blob, best_conf, None, None, raw_lm, raw_te), False
 
 
+def _guided_lines(cur, prev, Hc, Ud, missing, tip_mm) -> list:
+    """guided_third_line for every camera without a line."""
+    out = []
+    for k in missing:
+        H = np.asarray(Hc[k], dtype=np.float64).reshape(3, 3)
+        g = guided_third_line(cur[k], prev[k], tip_mm, Hc[k], np.linalg.inv(H), Ud.get(k))
+        if g is not None and g.line_mm is not None:
+            g.cam = k
+            out.append(g)
+    return out
+
+
 def _estimate_arbiter_pass(cur, prev, Hc, Ud, cams, min_conf, theta_deg, d_mm, fitters, blob, guided,
                            tolerant) -> GeomEstimate:
     """One reading of the frames: `guided` adds the squat fit (in `fitters`) and the third-line search;
     `tolerant` builds the blobs from the shift-tolerant difference."""
     Ud = Ud or {}
     out = GeomEstimate(None, None, 0)
-    # The cameras are independent: OpenCV and NumPy release the GIL, so three threads run them at once
+    # The cameras are independent: OpenCV and NumPy release the GIL, so the threads run them at once
     # (speed-up; the result is the same objects in the same camera order).
     lines = list(_POOL.map(lambda n: _cam_line(n, cur[n], prev[n], Hc[n], Ud.get(n), fitters, min_conf,
                                                blob, tolerant), cams)) if PARALLEL_CAMS and len(cams) > 1 else \
@@ -615,8 +674,20 @@ def _estimate_arbiter_pass(cur, prev, Hc, Ud, cams, min_conf, theta_deg, d_mm, f
     if r is None:
         return out
     out.tip_mm, out.spread_mm = r[0], r[1]
-    if guided and len(usable) == 2 and float(np.hypot(r[0][0], r[0][1])) <= GUIDED_MAX_TIP_MM:
-        missing = [c.cam for c in out.cams if c.line_mm is None]
+    missing = [c.cam for c in out.cams if c.line_mm is None]
+    if len(out.cams) > 3 and (len(usable) > 2 or guided):
+        near = float(np.hypot(r[0][0], r[0][1])) <= GUIDED_MAX_TIP_MM
+        extra = _guided_lines(cur, prev, Hc, Ud, missing, r[0]) if guided and near and len(usable) == 2 else []
+        hit = _largest_crossing(usable + extra, theta_deg, d_mm)
+        if hit is not None:
+            out.tip_mm, out.spread_mm, used = hit
+            searched = {c.cam: c for c in used if c.fitter == "guided_3rd"}
+            out.cams = [searched.get(c.cam, c) for c in out.cams]
+            out.n_lines, out.answered, out.rule, out.guided = len(used), True, "three", bool(searched)
+            return out
+        if len(usable) > 2:
+            return out
+    elif guided and len(usable) == 2 and float(np.hypot(r[0][0], r[0][1])) <= GUIDED_MAX_TIP_MM:
         if len(missing) == 1:
             k = missing[0]
             Hk = np.asarray(Hc[k], dtype=np.float64).reshape(3, 3)

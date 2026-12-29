@@ -8,6 +8,7 @@ the board's tablet in portrait (800 × 1280) and landscape (1280 × 800).
 Standing rule: HTTP, DOM ids, user-visible text only.
 """
 import re
+from typing import Any
 
 import pytest
 from playwright.sync_api import expect
@@ -95,7 +96,7 @@ def test_the_severe_state_is_said_once_with_its_steps_at_the_top(ui, size):
     status = ui.locator("#cam-status")
     expect(status).to_contain_text("Camera 1 (top) is not used for scoring since")
     expect(status).to_contain_text("Check its mount")
-    expect(status).to_contain_text("Tap 🎯 Recalibrate, then Confirm orientation.")
+    expect(status).to_contain_text("Tap 🎯 Recalibrate, then find the 20.")
     m = ui.evaluate(_LAYOUT)
     assert m["statuses"] == ["cam-status"], m["statuses"]
     assert m["statusTop"] < m["firstFeedTop"], m
@@ -204,6 +205,45 @@ def test_all_three_feeds_fit_on_the_tablet_without_scrolling(ui, size):
         assert len(tops) == 1, ("landscape puts the three feeds in one row", m)
 
 
+def _fit_of(ids):
+    """The board's check of these cameras: all of them fit."""
+    row = next(iter(_fit()["cams"].values()))
+    names = ("upper left", "upper right", "lower right", "lower left")
+    return {**_fit(), "moved": [], "keeps_moving": [], "severe": [], "cams": {
+        str(c): {**row, "label": "Camera %d (%s)" % (c + 1, names[c]), "position": names[c], "judged": True, "why": None,
+                 "fail": False, "moved": False, "shift_mm": None, "keeps_moving": False, "score": 0.9} for c in ids}}
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("ids", [[0, 1], [0, 1, 3], [0, 1, 2, 3]], ids=["two", "ids-with-gaps", "four"])
+def test_every_camera_of_the_board_has_its_feed_and_all_fit(ui, size, ids):
+    """One feed for each camera the board names, asked under its own number, all on the screen at once."""
+    ui.set_viewport_size(size)
+    _patch(ui, _fit_of(ids), cams=ids)
+    _stub_saved_overlays(ui)
+    _in_game(ui)
+    asked = []
+    ui.on("request", lambda r: asked.append(r.url))
+    ui.click("#calib")
+    expect(ui.locator("#cam-feeds .cam-row")).to_have_count(len(ids))
+    for c in ids:
+        expect(ui.locator("#cam-label-%d" % c)).to_contain_text("Camera %d (" % (c + 1))
+        expect(ui.locator("#cam-toggle-%d" % c)).to_be_visible(timeout=5_000)
+    expect(ui.locator("#cam-status")).to_contain_text("Every camera fits the board")
+    assert {int(m.group(1)) for u in asked if (m := re.search(r"/camera/(\d+)/overlay", u))} == set(ids)
+    m = ui.evaluate("""() => { const R = e => e.getBoundingClientRect(), s = R(document.getElementById('cam-scroll'))
+      return { top: s.top, bottom: s.bottom, width: innerWidth,
+        rows: [...document.querySelectorAll('.cam-row')].map(e => ({top: R(e).top, bottom: R(e).bottom, right: R(e).right})),
+        caps: ['.cam-cap', '.cam-raw', '.cam-state'].map(q => [...new Set([...document.querySelectorAll(q)].map(e => Math.round(R(e).top)))]),
+        broken: [...document.querySelectorAll('.cam-name')].filter(e => { const r = document.createRange(), t = e.firstChild
+          r.setStart(t, t.data.indexOf('(')); r.setEnd(t, t.data.length); return r.getClientRects().length > 1 }).length } }""")
+    for r in m["rows"]:
+        assert r["top"] >= m["top"] - 1 and r["bottom"] <= m["bottom"] + 1 and r["right"] <= m["width"], ("off the screen", m)
+    assert not m["broken"], "a name breaks inside its position"
+    if size is LANDSCAPE:
+        assert [len(tops) for tops in m["caps"]] == [1, 1, 1], ("the captions do not line up", m)
+
+
 def test_on_a_phone_the_bar_fits_and_no_key_wraps(ui):
     """The hosted page is on phones too."""
     _open(ui, {"width": 412, "height": 915}, _fit(moved=()))
@@ -232,3 +272,56 @@ def test_without_a_calibration_the_page_says_so_once(ui):
     expect(ui.locator("#cam-drift")).to_be_hidden()
     expect(ui.locator("#cam-verify")).to_be_hidden()
     expect(ui.locator("#cam-recal")).to_be_visible()
+
+
+def test_opening_the_cameras_page_starts_sleeping_cameras(ui):
+    """No button to look for: the page asks the board to start them, says so, and shows the pictures."""
+    board: dict[str, Any] = {"state": "asleep", "wakes": 0}
+
+    def picture(route):
+        if board["state"] == "on":
+            return route.fallback()
+        route.fulfill(status=503, headers={"x-camera-state": board["state"]},
+                      content_type="application/json", body='{"detail": "no frame yet"}')
+
+    def wake(route):
+        board["wakes"] += 1
+        board["state"] = "waking"
+        route.fulfill(status=200, content_type="application/json", body='{"camera_state": "waking"}')
+
+    def stubs():
+        ui.route("**/camera/**", picture)
+        ui.route("**/cameras/wake", wake)
+    _open(ui, LANDSCAPE, _fit(moved=()), stubs=stubs)
+    expect(ui.locator("#cam-status")).to_contain_text("Cameras starting…")
+    for c in (0, 1, 2):
+        expect(ui.locator("#cam-fit-%d" % c)).to_have_text("starting…")
+    assert "camera down" not in _pane_text(ui)
+    assert board["wakes"] == 1
+    board["state"] = "on"
+    expect(ui.locator("#cam-status")).to_contain_text("Every camera fits the board", timeout=10_000)
+    assert "starting" not in _pane_text(ui)
+    assert board["wakes"] == 1
+
+
+def test_a_camera_that_does_not_start_gets_one_new_try_and_is_named(ui):
+    board: dict[str, Any] = {"state": "failed", "wakes": 0}
+
+    def picture(route):
+        if "/camera/1" not in route.request.url:
+            return route.fallback()
+        route.fulfill(status=503, headers={"x-camera-state": board["state"]},
+                      content_type="application/json", body='{"detail": "no frame yet"}')
+
+    def wake(route):
+        board["wakes"] += 1
+        route.fulfill(status=200, content_type="application/json", body='{"camera_state": "waking"}')
+
+    def stubs():
+        ui.route("**/camera/**", picture)
+        ui.route("**/cameras/wake", wake)
+    _open(ui, LANDSCAPE, _fit(moved=()), stubs=stubs)
+    expect(ui.locator("#cam-status")).to_contain_text("Camera 2 (lower left) did not start", timeout=8_000)
+    expect(ui.locator("#cam-status")).to_contain_text("Check its cable at both ends, then open this page again.")
+    expect(ui.locator("#cam-fit-1")).to_have_text("did not start")
+    assert board["wakes"] == 1

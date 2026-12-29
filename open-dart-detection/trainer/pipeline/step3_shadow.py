@@ -206,12 +206,12 @@ class Step3Shadow:
 
     def _coarse_finder(self, cal_key, H_board, Ud, frames):
         import numpy as np
-        f0 = next((frames[c] for c in (0, 1, 2) if frames.get(c) is not None), None)
+        f0 = next((frames[c] for c in sorted(H_board) if frames.get(c) is not None), None)
         if f0 is None:
             return None
         hw = (int(f0.shape[0]), int(f0.shape[1]))
-        h_sig = tuple(np.asarray(H_board[c], float).tobytes() if c in H_board and H_board[c] is not None else b""
-                      for c in (0, 1, 2))
+        h_sig = tuple((c, np.asarray(H_board[c], float).tobytes() if H_board[c] is not None else b"")
+                      for c in sorted(H_board))
         key = (cal_key, hw, h_sig)
         finder = self._coarse_cache.get(key)
         if finder is None:
@@ -231,6 +231,8 @@ class Step3Shadow:
         return en, max(0.0, dz)
 
     def _run_percam(self, frames, prev_frames, H_board, Ud, p0, net, *, p0_multiview: bool = False):
+        """(point | None, usable views, model ms, certainty per crop row, turn per crop row). A row
+        without a picture has certainty 0; the refiner's crops have the same rows."""
         import numpy as np
         wc = self._wc
         if wc is None:                      # only reached while enabled, which needs it
@@ -238,7 +240,7 @@ class Step3Shadow:
         cv_en, cv_dz = self._cam_vert_cfg()
         cr = wc.extract_cam_vert_crops(frames, prev_frames, H_board, p0, Ud,
                                        crop_size=wc.PERCAM_IN_SIZE, enabled=cv_en, deadzone_deg=cv_dz)
-        views = [c for c in range(3) if cr["cam_meta"][c, 0] > 0.5]
+        views = [r for r in range(len(cr["cams"])) if cr["cam_meta"][r, 0] > 0.5]
         if not views:
             return None, 0, 0.0, None, cr.get("cam_angles")
         x = np.stack([wc.percam_input(cr["cur_crops"][c], cr["prev_crops"][c], cr["cam_meta"][c, 1:3])
@@ -247,12 +249,14 @@ class Step3Shadow:
         tip, _, conf = net.predict(x)
         ms = (time.perf_counter() - t2) * 1000.0
         pt = wc.percam_point(tip, conf, views, cr["origins"], cr["H_boards"], p0=p0, p0_multiview=p0_multiview)
-        return pt, len(views), ms, conf, cr.get("cam_angles")
+        by_row = np.zeros(len(cr["cams"]))
+        by_row[views] = np.asarray(conf, float)
+        return pt, len(views), ms, by_row, cr.get("cam_angles")
 
     def _probe_tips_any(self, frames, prev_frames, H_board, Ud, tips, net):
         """Probe individual on-board camera tip-ends when the scattered tips_any median is rejected."""
         import numpy as np
-        best_pt = None
+        best_pt = best_conf = None
         best_score = -1.0
         total_ms = 0.0
         cams = 0
@@ -269,8 +273,8 @@ class Step3Shadow:
                 sc = float(np.asarray(conf)[np.asarray(conf) >= 0.5].sum())
                 if sc > best_score:
                     best_score = sc
-                    best_pt = pt
-        return best_pt, cams, total_ms, last_angles
+                    best_pt, best_conf = pt, conf
+        return best_pt, cams, total_ms, last_angles, best_conf
 
     def _evaluate(self, frames, prev_frames, arbiter, cal_key, job, start_geom_fn=None) -> dict:
         """Shared Stage-3 scoring core for both shadow and live modes. A camera flagged as moved
@@ -319,6 +323,7 @@ class Step3Shadow:
         # scores one camera at its clip above min_score, and percam_point takes a single strong
         # view — so an early dart needs this count, not the start label.
         strong_cams = 0
+        conf = None                 # per crop row, for the point served
 
         # 1. Stage-3 fast path (~93% of darts): CoarseVoteFinder -> PerCamTipNet (zero classical wait!)
         finder = self._coarse_finder(cal_key, H_board, Ud, frames)
@@ -369,7 +374,8 @@ class Step3Shadow:
                 p3 = p0
             else:
                 # probe individual on-board camera tip-ends before calling MISS
-                pr_pt, pr_cams, pr_ms, pr_ang = self._probe_tips_any(frames, prev_frames, H_board, Ud, tips, net)
+                pr_pt, pr_cams, pr_ms, pr_ang, conf = self._probe_tips_any(frames, prev_frames, H_board, Ud,
+                                                                           tips, net)
                 model_ms += pr_ms
                 cams = max(cams, pr_cams)
                 if pr_ang is not None:
@@ -412,7 +418,11 @@ class Step3Shadow:
         thresh = float(params.WIRE_REFINER_MIN_P)
         if (rc["cam_meta"][:, 0] > 0.5).any():
             t3 = time.perf_counter()
-            out = ref.predict(wc.refiner_inputs_from_summary(summ, rc))
+            inputs = wc.refiner_inputs_from_summary(summ, rc)
+            takes = getattr(ref, "n_views", None)
+            if takes is not None:                   # more cameras than the model takes: the clearest ones
+                inputs = wc.fit_views(inputs, takes, clarity=conf)
+            out = ref.predict(inputs)
             model_ms += (time.perf_counter() - t3) * 1000.0
             k = int(out["probs"].argmax())
             f = int(summ["cands_k6"][k])

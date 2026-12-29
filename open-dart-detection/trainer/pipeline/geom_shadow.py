@@ -96,7 +96,9 @@ def shadow_row(est, model_mm: dict | None, phi: float, held_idx: int | None, ms:
                bed_fn: Callable = bed_identity, blob: str | None = None) -> dict:
     """The row. `est` is a model.geometry_tip.GeomEstimate (tip_mm in the frame the homographies
     are in — rig mm when phi != 0); `model_mm` is the live proposal, already board mm. A two-line
-    estimate carries spread_mm == 0.0 — a real number, kept; only n_lines == 3 can make it answered."""
+    estimate carries spread_mm == 0.0 — a real number, kept; only n_lines == 3 can make it answered.
+    With more than three cameras two of the tight lines may be one line seen from both sides, so there
+    only the estimator's own verdict counts."""
     tip = est.tip_mm
     if tip is not None and phi:
         from model.infer import to_board_mm
@@ -104,7 +106,8 @@ def shadow_row(est, model_mm: dict | None, phi: float, held_idx: int | None, ms:
     geom = _pt(tip)
     model = _pt([model_mm["x"], model_mm["y"]]) if isinstance(model_mm, dict) else None
     spread = None if est.spread_mm is None else float(est.spread_mm)
-    answered = bool(est.n_lines == 3 and spread is not None and spread < TIGHT_MM)
+    answered = (bool(est.answered) if len(est.cams) > 3 else
+                bool(est.n_lines == 3 and spread is not None and spread < TIGHT_MM))
     dist = same = None
     if geom is not None and model is not None:
         dist = round(float(np.hypot(geom["x"] - model["x"], geom["y"] - model["y"])), 2)
@@ -212,7 +215,7 @@ class GeomShadow:
         Hc, Ud, phi = geom
         est_fn = self._estimate_fn or _resolve_estimator()
         t0 = time.perf_counter()
-        est = est_fn(frames, prev_frames, Hc, Ud, cams=(0, 1, 2), fitter=FITTER, blob=self._blob)
+        est = est_fn(frames, prev_frames, Hc, Ud, cams=tuple(sorted(Hc)), fitter=FITTER, blob=self._blob)
         ms = (time.perf_counter() - t0) * 1000.0
         row = shadow_row(est, model_mm, phi, held_idx, ms, blob=self._blob)
         self._ms.append(ms)

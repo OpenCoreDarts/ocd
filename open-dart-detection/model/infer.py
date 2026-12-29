@@ -76,17 +76,17 @@ EXTENT = 178.0                          # board edge ~170mm -> small margin
 MM_PER_PX = 2 * EXTENT / SIZE          # ~0.79 mm/px at SIZE=448 (was 1.25 at 320/200)
 
 
-def load_homographies(cal_dir=None) -> dict:
+def load_homographies(cal_dir=None, cams=(0, 1, 2)) -> dict:
     cal_dir = cal_dir or CAL
     Hc = {}
-    for n in (0, 1, 2):
+    for n in cams:
         # Delegated to shared composed() which includes OFF fallback + confirmed logic.
         # Exact same math as before (no behavior change).
         Hc[n] = composed(cal_dir, n)
     return Hc
 
 
-def load_undistort_specs(cal_dir=None) -> dict:
+def load_undistort_specs(cal_dir=None, cams=(0, 1, 2)) -> dict:
     """Per-cam undistort specs for cals solved in undistorted pixel space (else None).
 
     Must travel with the homographies: warp and tip mapping both need them when
@@ -94,7 +94,7 @@ def load_undistort_specs(cal_dir=None) -> dict:
     """
     from calibration.frames import undistort_spec
     cal_dir = cal_dir or CAL
-    return {n: undistort_spec(cal_dir, n) for n in (0, 1, 2)}
+    return {n: undistort_spec(cal_dir, n) for n in cams}
 
 
 def camera_channels(cal_dir=None) -> tuple:

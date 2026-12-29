@@ -55,7 +55,9 @@ def test_groups_ask_for_a_pin(board):
 def test_the_backup_folder_a_key_backup_and_a_restore_ask_for_a_pin(board):
     c, h, out = board
     assert _gated(c, h, "post", "/backup", {"dir": str(out / "bk"), "daily": True}).status_code == 200
-    assert _gated(c, h, "post", "/backup/export", {"keys": True}).status_code == 200
+    owner = c.get(A + "/state").json()["owner"]["npub"]                      # the players' keys ask every time
+    fresh = {"X-OCD-Admin": c.post(A + "/unlock", json={"npub": owner, "pin": PIN}).json()["token"]}
+    assert _gated(c, fresh, "post", "/backup/export", {"keys": True}).status_code == 200
     r = c.post("/backup/import", json={"name": "trainer-backup-20000101-000000.tar"})
     assert r.status_code == 409 and r.json()["code"] == "admin_pin"
 

@@ -13,6 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from calibration.frames import DEFAULT_CAMS, has_calibration
 from trainer import params
 
 
@@ -22,12 +23,11 @@ def cal_root(calibrate_out_root, out_dir) -> str:
     return os.path.join(out_dir, "calibration")
 
 
-def has_live_calibration(root: str) -> bool:
-    return all(os.path.exists(os.path.join(root, f"cam{n}/calibration.json"))
-               for n in (0, 1, 2))
+def has_live_calibration(root: str, cams=DEFAULT_CAMS) -> bool:
+    return has_calibration(root, cams)
 
 
-def orientation_unconfirmed(root: str) -> list:
+def orientation_unconfirmed(root: str, cams=DEFAULT_CAMS) -> list:
     """Cameras whose orientation is not human-confirmed.
 
     `/calibrate` re-solves and overwrites calibration.json with an AUTO-detected
@@ -36,7 +36,7 @@ def orientation_unconfirmed(root: str) -> list:
     cannot be trusted to read a rotated number ring; a human must confirm.
     """
     bad = []
-    for n in (0, 1, 2):
+    for n in cams:
         p = os.path.join(root, f"cam{n}/calibration.json")
         if not os.path.exists(p):
             continue
@@ -67,7 +67,7 @@ def drift_from_frames(root: str, frames: dict, cams, calibration_id,
     from calibration.frames import drift_deg
     import cv2
 
-    if not has_live_calibration(root):
+    if not has_live_calibration(root, cams):
         return {"ok": False, "reason": "no calibration on this rig yet — run /calibrate first"}
     per_cam, reproj = {}, {}
     with tempfile.TemporaryDirectory() as tmp:

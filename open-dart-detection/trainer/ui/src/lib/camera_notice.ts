@@ -18,6 +18,12 @@
 import type { CameraFit, CameraFitCam } from './types'
 import { camLabel, camLabelsFrom } from './calib_result.ts'
 
+/** The cameras this board scores with. A board that does not say (an older one) has 0, 1 and 2.*/
+export function boardCams(view: { camera_ids?: number[] } | null | undefined): number[] {
+  const ids = view && view.camera_ids
+  return ids && ids.length ? ids : [0, 1, 2]
+}
+
 export type CameraNotice = { cam: number; key: string; kind: 'moved' | 'keeps_moving'; text: string }
 
 /** The notice to show, or null. `dismissed(key)` = the player closed that one.*/
@@ -59,8 +65,8 @@ export function severeNotice(cf: CameraFit | null | undefined, betweenVisits: bo
   const key = 'severe:' + (cf.calibration_id || '') + ':' + cams.join(',')
   if (hidden(key)) return null
   const unused = cams.filter(c => cf.cams[String(c)].severe === 'unused')
-  const out = [0, 1, 2].filter(c => (cf.cams[String(c)]?.unused_darts || 0) > 0).length
-  const left = 3 - out
+  const all = Object.values(cf.cams)
+  const left = all.length - all.filter(c => (c.unused_darts || 0) > 0).length
   const what = unused.length
     ? (left > 0 ? 'scoring uses ' + left + (left === 1 ? ' camera' : ' cameras') : 'scoring has no camera left')
     : 'scores may be wrong'
@@ -98,7 +104,7 @@ export function severeBanner(cf: CameraFit | null | undefined, now: number): { t
   return { title: parts.join(' '), steps: [
     'Check ' + (cams.length > 1 ? 'their mounts' : 'its mount') + ': loose, knocked or turned? Set '
       + (cams.length > 1 ? 'them' : 'it') + ' back firmly.',
-    'Tap 🎯 Recalibrate, then Confirm orientation.'] }
+    'Tap 🎯 Recalibrate, then find the 20.'] }
 }
 
 function ago(ts: number | null, now: number): string {
@@ -139,7 +145,15 @@ export function cameraFitLine(c: CameraFitCam | null | undefined, now: number): 
 
 /** What a feed's own request said: the calibration header (`saved` / `none`; null = no answer yet)
  * and, when it failed, why ("no picture — camera down?"). `raw`: the picture without the rings.*/
-export type FeedState = { cal: 'saved' | 'none' | null; down?: string | null; raw?: boolean }
+export type FeedState = {
+  cal: 'saved' | 'none' | null; down?: string | null; raw?: boolean
+  /** Without a picture: what the board says its cameras are doing.*/
+  power?: 'on' | 'asleep' | 'waking' | 'failed' | null
+}
+/** No picture because the cameras are off or on their way, not because something is broken.*/
+export function feedStarting(f: FeedState | undefined): boolean {
+  return !!f && !!f.down && (f.power === 'asleep' || f.power === 'waking')
+}
 
 export type PaneTone = 'ok' | 'warn' | 'info'
 export type CamTone = 'ok' | 'warn' | 'severe' | 'muted'
@@ -148,7 +162,7 @@ export type CamerasPaneView = {
   cams: Record<number, { name: string; text: string; tone: CamTone }>
 }
 
-const RECAL = 'Tap 🎯 Recalibrate, then Confirm orientation.'
+const RECAL = 'Tap 🎯 Recalibrate, then find the 20.'
 
 function joinNames(n: string[]): string {
   return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]
@@ -156,14 +170,14 @@ function joinNames(n: string[]): string {
 
 /** The Cameras pane: its one status cell and each feed's name and line, from the board's
  * per-round check (`cf`, null on a board before 0.11.45) and what each feed's own request said.
- * `watching`: false on a board that runs without cameras — then there is nothing to measure.*/
+ * `watching`: false on a board that runs without cameras — then there is nothing to measure.
+ * `ids`: the board's cameras (boardCams).*/
 export function camerasPane(cf: CameraFit | null | undefined, feeds: Record<number, FeedState>, now: number,
-  watching = true): CamerasPaneView {
+  watching = true, ids: number[] = boardCams(null)): CamerasPaneView {
   const labels = camLabelsFrom({ calibration: { camera_fit: cf || null } })
-  const CAMS = [0, 1, 2]
   if (!watching) {
     const none: CamerasPaneView['cams'] = {}
-    for (const c of CAMS) none[c] = { name: camLabel(labels, c), text: '', tone: 'muted' }
+    for (const c of ids) none[c] = { name: camLabel(labels, c), text: '', tone: 'muted' }
     return { cams: none, status: { tone: 'info', label: 'No cameras', line: 'This board runs without cameras',
       note: 'Enter each dart yourself: tap where it landed on the board.' } }
   }
@@ -171,18 +185,29 @@ export function camerasPane(cf: CameraFit | null | undefined, feeds: Record<numb
   const info = (c: number): CameraFitCam | null => (known && cf ? cf.cams[String(c)] || null : null)
   // the board's own check names its calibration; only a board without one (or before 0.11.45) is
   // read from the feeds' headers
-  const noCal = !known && CAMS.every(c => feeds[c] && feeds[c].cal === 'none')
+  const noCal = !known && ids.every(c => feeds[c] && feeds[c].cal === 'none')
   const cams: CamerasPaneView['cams'] = {}
-  for (const c of CAMS) {
+  for (const c of ids) {
     const f = feeds[c] || { cal: null }
     const i = info(c)
     let text = '', tone: CamTone = 'muted'
-    if (f.down) { text = f.down; tone = 'warn' }
+    if (feedStarting(f)) text = 'starting…'
+    else if (f.down) { text = f.power === 'failed' ? 'did not start' : f.down; tone = 'warn' }
     else if (i) {
       text = cameraFitLine(i, now)
       tone = i.severe ? 'severe' : (i.moved || i.keeps_moving) ? 'warn' : (i.score != null && i.judged !== false) ? 'ok' : 'muted'
     } else if (f.cal === 'none' && !f.raw && !noCal) { text = 'no calibration for this camera'; tone = 'warn' }
     cams[c] = { name: camLabel(labels, c), text, tone }
+  }
+  if (ids.length && ids.every(c => feedStarting(feeds[c]))) {
+    return { cams, status: { tone: 'info', label: 'Cameras', line: 'Cameras starting…',
+      note: 'The pictures appear in a few seconds.' } }
+  }
+  const dead = ids.filter(c => feeds[c] && feeds[c].down && feeds[c].power === 'failed')
+  if (dead.length) {
+    return { cams, status: { tone: 'warn', label: 'No picture',
+      line: joinNames(dead.map(c => cams[c].name)) + ' did not start',
+      note: 'Check ' + (dead.length > 1 ? 'their cables' : 'its cable') + ' at both ends, then open this page again.' } }
   }
   const sev = known ? severeBanner(cf, now) : null
   if (sev) return { cams, status: { tone: 'warn', label: 'Not used for scoring', line: sev.title, steps: sev.steps } }
@@ -203,7 +228,7 @@ export function camerasPane(cf: CameraFit | null | undefined, feeds: Record<numb
         line: joinNames(moved.map(c => cams[c].name)) + (moved.length > 1 ? ' have moved' : ' has moved'),
         note: 'The drawn rings no longer sit on the metal. ' + RECAL } }
     }
-    const allFit = CAMS.every(c => { const i = info(c); return i && !feeds[c]?.down && i.judged !== false && i.score != null })
+    const allFit = ids.every(c => { const i = info(c); return i && !feeds[c]?.down && i.judged !== false && i.score != null })
     if (allFit) {
       return { cams, status: { tone: 'ok', label: 'All fine', line: '✓ Every camera fits the board',
         note: 'The board checks at every new round. If the rings on a feed leave the metal, that camera moved.' } }

@@ -22,6 +22,8 @@ const PATHS = {
     + '<circle cx="9.8" cy="10" r="1" fill="currentColor" stroke="none"/>'
     + '<circle cx="14.2" cy="10" r="1" fill="currentColor" stroke="none"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  turnleft: '<path d="M5 8.5a8 8 0 1 1-1 4.5M5 3.5v5h5"/>',
+  turnright: '<path d="M19 8.5a8 8 0 1 0 1 4.5M19 3.5v5h-5"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
     + '<circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4m8-4h3a3 3 0 0 1-3 4M12 13v4m-4 4h8m-6.5-4h5"/>',

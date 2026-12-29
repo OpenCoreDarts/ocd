@@ -34,8 +34,9 @@ def _fit(moved=(1,), keeps=()):
             "cams": {"0": cam(0, "Camera 1 (top)"), "1": cam(1, "Camera 2 (lower left)"), "2": cam(2, "Camera 3 (right)")}}
 
 
-def _patch(page, fit, held=None):
-    """Every game view the board answers with (/status, /poll, /game/new, ...) says camera 1 moved.
+def _patch(page, fit, held=None, cams=None):
+    """Every game view the board answers with (/status, /poll, /game/new, ...) carries this camera check;
+    `cams`: and names these cameras.
     `fit` may be {"fit": ...}, which the test changes later: the next view the board sends carries it."""
     def handle(route):
         if "/camera/" in route.request.url or not route.request.url.startswith(("http://127.0.0.1", "http://localhost")):
@@ -56,6 +57,8 @@ def _patch(page, fit, held=None):
         body["has_model"] = True
         if held is not None:
             body["held"] = held
+        if cams is not None:
+            body["camera_ids"] = cams
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     page.route("**/*", handle)
 
@@ -142,7 +145,7 @@ def test_scoring_without_a_camera_is_said_between_visits_and_opens_its_page(ui, 
     status = ui.locator("#cam-status")                               #: the pane's one status cell
     expect(status).to_contain_text("Camera 1 (top) is not used for scoring since")
     expect(status).to_contain_text("Check its mount")
-    expect(status).to_contain_text("Tap 🎯 Recalibrate, then Confirm orientation.")
+    expect(status).to_contain_text("Tap 🎯 Recalibrate, then find the 20.")
     expect(ui.locator("#cam-fit-0")).to_contain_text("rings about 45 mm off")    # how far off: on its feed
     expect(ui.locator("#cam-fit-0")).to_contain_text("ring fit 6 % (69 % when calibrated)")
     expect(ui.locator("#cam-feed-0")).to_be_visible()                # the live view with the rings drawn

@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 from pathlib import Path
 
 import cv2
@@ -47,6 +49,18 @@ def flight_name(cam) -> str:
     return "flight_cam%s.png" % cam
 
 
+_PICTURE = re.compile(r"(?:flight_)?cam(\d+)\.")
+
+
+def picture_cams(dirpath) -> list[int]:
+    """The cameras a folder can hold pictures of: 0, 1 and 2, and every other one a file is named after."""
+    try:
+        names = os.listdir(dirpath)
+    except OSError:
+        names = []
+    return sorted({0, 1, 2} | {int(m[1]) for m in map(_PICTURE.match, names) if m})
+
+
 def picture_paths(dirpath) -> list:
     """Every camera image the board can write into a throw, reference or removed folder.
 
@@ -55,7 +69,7 @@ def picture_paths(dirpath) -> list:
     """
     d = Path(dirpath)
     out = []
-    for cam in (0, 1, 2):
+    for cam in picture_cams(d):
         for ext in LEGACY_EXTS:
             out.append(d / legacy_name(cam, ext))
         for k in range(BURST_N):

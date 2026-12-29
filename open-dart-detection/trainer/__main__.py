@@ -30,6 +30,7 @@ os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", "50000000")
 
 import uvicorn
 
+from calibration.frames import DEFAULT_CAMS, has_calibration
 from trainer import capture
 from trainer.backup import RESTORED_RIG_ID
 from trainer.board_model import BoardModel
@@ -284,6 +285,7 @@ def main(argv=None) -> None:
 
     # split(":", 1) so device paths containing a colon (by-id/...usb-0c45:1915...) parse.
     devices = capture.parse_device_spec(args.devices)
+    cams = capture.board_cams(devices)
 
     rig_id = _resolve_rig_id(args.rig_id, args.out_dir)   # unique-by-default for clean data attribution
     print("[trainer] rig-id: %s  player: %s" % (rig_id, args.player), flush=True)
@@ -300,20 +302,18 @@ def main(argv=None) -> None:
     # reads it, so a re-calibrated board takes effect without touching the read-only package.
     cal_dir = os.path.join(args.out_dir, "calibration")
     from model.infer import CAL as bundled_cal
-    def _have(d):
-        return all(os.path.exists(os.path.join(d, "cam%d" % n, "calibration.json")) for n in (0, 1, 2))
-    if not _have(cal_dir) and _have(bundled_cal):
+    if cams == DEFAULT_CAMS and not has_calibration(cal_dir) and has_calibration(bundled_cal):
         import shutil
-        for n in (0, 1, 2):
+        for n in cams:
             os.makedirs(os.path.join(cal_dir, "cam%d" % n), exist_ok=True)
             shutil.copy(os.path.join(bundled_cal, "cam%d" % n, "calibration.json"),
                         os.path.join(cal_dir, "cam%d" % n, "calibration.json"))
-    calibrated = _have(cal_dir)
+    calibrated = has_calibration(cal_dir, cams)
     if not calibrated:
         # Start all the same: /calibrate is on the page this process serves, so a board that could not
         # start without a calibration could never get one. It takes taps meanwhile. There is no geometry
         # to score with, and inventing one would mislabel every dart.
-        missing = [n for n in (0, 1, 2)
+        missing = [n for n in cams
                    if not os.path.exists(os.path.join(cal_dir, "cam%d" % n, "calibration.json"))]
         print("[trainer] NO USABLE CALIBRATION (missing cam%s) — starting in manual-tap mode. "
               "Open the trainer and press Calibrate; the model activates as soon as it succeeds."
@@ -324,7 +324,7 @@ def main(argv=None) -> None:
     # A missing model file is no error: start manual-tap; if central is set, the OTA poller
     # downloads a model and hot-swaps it in.
     ota_path = os.path.join(args.out_dir, "tipnet.onnx") if args.model_weights else ""
-    board_model = BoardModel(cal_dir, args.model_weights, ota_path, calibrated)
+    board_model = BoardModel(cal_dir, args.model_weights, ota_path, calibrated, cams=cams)
     model = board_model.installed() if calibrated else None
     throw_source, model_version = model or (ManualThrowSource(), "unknown")
     if args.model_weights and calibrated and model is None:
@@ -430,6 +430,7 @@ def main(argv=None) -> None:
         calibrate_out_root=cal_dir,     # in-app /calibrate writes here (writable), throw_source reads it
         batch_review=env_flag("DT_BATCH_REVIEW"),
         scoring_devices=capture.scoring_device_paths(devices),
+        cams=cams,
     )
     # A key backup import may only move the id when it was derived, never over a configured one.
     app.state.ctx.rig_id_auto = rig_id_is_auto(args.rig_id)
@@ -508,7 +509,7 @@ def main(argv=None) -> None:
     # RESOLVED token (explicit, reused, or freshly enrolled) -- not args.central_token, which is
     # empty for a rig that just self-enrolled.
     # DT_MODEL_PIN=1 freezes the installed weights (local live A/B); throws still upload.
-    if args.model_weights and args.central_url and central_token:
+    if args.model_weights and args.central_url and central_token and board_model.follows_registry:
         from trainer.model_sync import ModelSync, model_pin_enabled
         poll_s = env_num("DT_MODEL_POLL_S", 900.0)
         _ctx = app.state.ctx

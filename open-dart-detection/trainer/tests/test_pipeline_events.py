@@ -225,6 +225,7 @@ def test_game_view_exposes_run_id_plan_and_held_from_its_inputs():
         model_pref=Pref(), tournaments=None, match_port=None, stats=None,
         board_pair=None, board_channel=None,
         batch_review=True, submitter=Sub(), out_dir="/tmp", monitor=Mon(), has_auto=True,
+        cams=(0, 1, 2),
     )
     # The Pipeline is the host in production; game_view reads only this slice of it.
     host: Any = SimpleNamespace(

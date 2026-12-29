@@ -12,6 +12,8 @@ import time
 import cv2
 import numpy as np
 
+from calibration.frames import DEFAULT_CAMS
+
 DEFAULT_DEVICES = {0: "/dev/video0", 1: "/dev/video2", 2: "/dev/video4"}
 DEFAULT_DEVICE_SPEC = ",".join("%d:%s" % (k, v) for k, v in sorted(DEFAULT_DEVICES.items()))
 
@@ -20,6 +22,12 @@ def parse_device_spec(spec: str) -> dict[int, str]:
     """`0:/dev/video0,1:/dev/video2`. The first colon separates index from path, so a
     by-id node that itself contains a colon still parses."""
     return {int(k): v for k, v in (p.split(":", 1) for p in spec.split(",") if p)}
+
+
+def board_cams(devices: dict[int, str]) -> tuple[int, ...]:
+    """The cameras this board scores with: the ones in its device setting, by index. One camera alone
+    cannot place a dart, so such a board stays on taps, like a three-camera board nobody calibrated."""
+    return tuple(sorted(devices)) if len(devices) >= 2 else DEFAULT_CAMS
 
 
 def scoring_device_paths(devices: dict[int, str] | None = None) -> list[str]:

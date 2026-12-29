@@ -489,11 +489,12 @@ def mount(app, ctx, pipe):
                 # lives here (approves, removes members): a key file — not one the board made
                 "resident": ident is not None and not made}
 
-    def _admin_or_resident(request, tapped, action: str, refusal: str = "only someone who lives here can free a name"):
+    def _admin_or_resident(request, tapped, action: str, refusal: str = "only someone who lives here can free a name",
+                           *, fresh: bool = False):
         """Who approves an action that a resident's tap approves on an open board: an admin's token on
         a PIN-protected board (a tap approves nothing there); else the tapped resident where
         someone lives, None where nobody does, or the 403 refusal listing the residents (today)."""
-        who = admins.require_admin(request, ctx, action)
+        who = admins.require_admin(request, ctx, action, fresh=fresh)
         if who is not None:
             return {"npub": who["npub"], "name": admins.shown_name(ctx, who)}
         residents = ctx.residents()
@@ -549,7 +550,7 @@ def mount(app, ctx, pipe):
         if ctx.bindings.backed_up(ident.npub) or not identity.has_words(out_dir, req.player):
             return _no_longer_kept(req.player, ident.npub)
         approver = _admin_or_resident(request, req.approver, "identity_backup",
-                                      "only someone who lives here can show these words")
+                                      "only someone who lives here can show these words", fresh=True)
         if isinstance(approver, JSONResponse):
             return approver
         now = time.time()
@@ -888,17 +889,15 @@ def mount(app, ctx, pipe):
     @app.post("/identity/approve")
     def identity_approve(req: IdentityApprove, request: Request):
         """A resident tapped their name (an open board), or an admin typed their PIN (a PIN-protected
-        board: the token, used once): the parked import or new ID goes on the board. The approval is
+        board): the parked import or new ID goes on the board. The approval is
         checked BEFORE the parked request is taken, so a refused one keeps waiting."""
         if identity is None:
             raise HTTPException(status_code=501, detail="player IDs unavailable on this rig "
                                 "(crypto libraries not installed)")
         now = time.time()
-        once = None
         who = admins.require_admin(request, ctx, "identity_approve")
         if who is not None:
             approver = {"npub": who["npub"], "name": admins.shown_name(ctx, who)}
-            once = admins.token_of(request)
         else:
             residents = ctx.residents()
             approver = next((r for r in residents if r["npub"] == req.approver), None)
@@ -914,8 +913,6 @@ def mount(app, ctx, pipe):
               approver=identity.normalize_player(approver["name"]))
         with _key_lock:
             out = _create(p["player"]) if p["ident"] is None else _save_and_claim(p["player"], p["ident"], p["ev"])
-        if once is not None and ctx.admins is not None:
-            ctx.admins.lock(once)                           # a waiting request's token is used once
         return out
 
     def _import_secret(request, player: str, text: str, confirm: bool, ev: str = "identity_import"):
@@ -1063,7 +1060,7 @@ def mount(app, ctx, pipe):
         refused = _refuse_guest_name(req.player)
         if refused is not None:
             return refused
-        admins.require_admin(request, ctx, "identity_forget")      # every removal, PIN-protected
+        admins.require_admin(request, ctx, "identity_forget", fresh=True)      # every removal, PIN-protected
         old = identity.load(out_dir, req.player)
         if old is not None:
             _bind(req.player, old.npub)          # before the key goes: the binding must outlive it
@@ -1635,7 +1632,7 @@ def mount(app, ctx, pipe):
             try:
                 approver = _admin_or_resident(
                     request, tapped, "identity_archive_key",
-                    "only someone who lives here can show this archive key")
+                    "only someone who lives here can show this archive key", fresh=True)
             except admins.AdminRefusal as exc:
                 pin_body = json.loads(bytes(exc.response.body))
                 code = pin_body.get("code") or "admin_pin"

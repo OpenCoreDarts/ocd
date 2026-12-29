@@ -254,7 +254,8 @@ class Pipeline:
         from trainer import camera_fit
         self.camera_fit = camera_fit.CameraFitChecker(
             os.path.join(ctx.out_dir, "camera_fit") if ctx.out_dir else None,
-            camera_fit.cal_fn_for(ctx), elog=ctx.elog, live_id_fn=lambda: ctx.st.calibration_id)
+            camera_fit.cal_fn_for(ctx, ctx.cams), elog=ctx.elog, live_id_fn=lambda: ctx.st.calibration_id,
+            cams=ctx.cams)
         camera_fit.install(self.camera_fit)
         self.step3.withheld_fn = self.camera_fit.moved_cams   # step 3 leaves a moved camera out
         self.step3.scored_fn = self.camera_fit.note_scored    # ... and says so per served dart
@@ -399,7 +400,7 @@ class Pipeline:
     # ---- calibration -------------------------------------------------------------------------
 
     def orientation_unconfirmed(self) -> list:
-        return calib.orientation_unconfirmed(self.ctx.cal_root)
+        return calib.orientation_unconfirmed(self.ctx.cal_root, self.ctx.cams)
 
     def drift_check(self) -> dict:
         """"Do I need to recalibrate?" — WITHOUT recalibrating. See pipeline.calib."""
@@ -407,7 +408,7 @@ class Pipeline:
         if ctx.monitor is not None:
             ctx.monitor.suppress(2.0)                # the hand must not fire a throw
         return calib.drift_from_frames(
-            ctx.cal_root, ctx.calibrate_capture(), ctx.calibrate_cams, self.st.calibration_id)
+            ctx.cal_root, ctx.calibrate_capture(), ctx.cams, self.st.calibration_id)
 
     def drift_check_and_store(self) -> dict:
         self.st.drift = self.drift_check()

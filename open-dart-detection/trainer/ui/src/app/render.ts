@@ -696,7 +696,7 @@ function statusWarning(v: GameView): string {
         +'🎯 calibrate the board first — no dart detection until you do</span>';
   else if(cal.orientation_confirmed===false)         // scoring a WHOLE SECTOR off, right now
     warn='<span onclick="openOrient()" class="text-danger-text font-bold underline cursor-pointer">'
-        +'🧭 confirm orientation — scoring is a sector off!</span>';
+        +'find the 20: until then every score can be a field off</span>';
   else if(!v.has_model)                              // manual mode. Explain WHY the button is gone.
     warn='<span class="text-warn-text font-semibold">🤖 No model yet — tap each dart yourself</span>';
   // cameras starting, or one that did not start — nothing scores until they are on, so this

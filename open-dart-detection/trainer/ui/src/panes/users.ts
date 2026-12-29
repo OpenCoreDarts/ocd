@@ -706,7 +706,11 @@ async function rosterPost(path: string, player: string, fine: number[] = [],
                           more: Record<string, unknown> = {}): Promise<string | null> {
   try{
     const r=await adminFetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({player, ...more})});
-    return (r.ok || fine.includes(r.status)) ? null : ('HTTP '+r.status);
+    if (r.ok) return null;
+    // a cancelled PIN is never "fine": nobody approved it
+    const code = r.status === 409 ? String(((await r.json().catch(() => null)) || {}).code || '') : '';
+    if (code === 'admin_pin') return 'no PIN';
+    return fine.includes(r.status) ? null : ('HTTP '+r.status);
   }catch(e){ return 'board not answering'; }
 }
 

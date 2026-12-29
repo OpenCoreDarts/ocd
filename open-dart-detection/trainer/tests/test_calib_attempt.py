@@ -21,13 +21,14 @@ MM_TO_PX = cv2.getPerspectiveTransform(CORNERS_MM, CORNERS_PX)
 PX_TO_MM = np.linalg.inv(MM_TO_PX)
 
 
-def board(cover=0):
+def board(cover=0, led_ring=True):
     """An empty board, BGR. `cover`: this many fields are hidden behind something grey."""
     s, half = 4, 280                                        # flat drawing: 4 px per mm
     flat = np.full((2 * half * s, 2 * half * s, 3), 25, np.uint8)
     c = (half * s, half * s)
     white, black, red, green, wire = (205, 215, 215), (28, 28, 28), (45, 40, 190), (70, 135, 25), (190, 190, 190)
-    cv2.circle(flat, c, 262 * s, (255, 255, 255), 18 * s)   # the light ring
+    if led_ring:
+        cv2.circle(flat, c, 262 * s, (255, 255, 255), 18 * s)   # the light ring
     cv2.circle(flat, c, 225 * s, (22, 22, 22), -1)
     for r, even, odd in ((170, red, green), (162, black, white), (107, red, green), (99, black, white)):
         for i in range(20):
@@ -119,6 +120,35 @@ def test_the_drawn_board_calibrates(rig):
     assert r.status_code == 200, r.text
 
 
+def test_a_board_without_a_visible_led_ring_calibrates(tmp_path, mk_app):
+    """A baffled/hooded light setup shows no white LED ring in the camera frame — /calibrate must still pass."""
+    pics = {c: board(led_ring=False) for c in (0, 1, 2)}
+    # Also add a bright white wall patch beside the board on cam 1 so a naive LED-ring heuristic would latch onto it.
+    pics[1][:, :180] = (245, 245, 245)
+    app = mk_app(pics, calibrate_fn=lambda: dict(pics), calibrate_out_root=tmp_path / "calib")
+    r = TestClient(app).post("/calibrate")
+    assert r.status_code == 200, r.text
+
+
+def test_failed_calibration_attaches_non_pii_diagnostics_to_response_and_event_log(tmp_path, mk_app):
+    """When a camera fails, its report carries compact picture + ring diagnostics so central's rig_event can
+    diagnose an outside board without seeing its pictures."""
+    pics = {0: board(), 1: np.zeros((720, 1280, 3), np.uint8), 2: board()}
+    app = mk_app(pics, calibrate_fn=lambda: dict(pics), calibrate_out_root=tmp_path / "calib")
+    r = TestClient(app).post("/calibrate")
+    assert r.status_code == 422
+    cam1 = _by_cam(r)[1]
+    diag = cam1["diag"]
+    assert (diag["w"], diag["h"]) == (1280, 720)
+    for key in ("bright", "washed_out_pct", "blur", "led_pct", "red_pct", "green_pct", "comps"):
+        assert key in diag, diag
+    events = [json.loads(line) for p in tmp_path.glob("events-*.jsonl")
+              for line in p.read_text().splitlines() if line]
+    cal_evs = [e for e in events if e.get("type") == "calibrate"]
+    assert cal_evs and cal_evs[-1]["cams"][1]["diag"] == diag
+    assert "diag" not in _by_cam(r)[0]
+
+
 @pytest.mark.parametrize("fault, code, hint", [
     (lambda i: None, "no_picture", None),
     (lambda i: np.zeros_like(i), "no_board", "dark"),
@@ -203,6 +233,143 @@ def test_nothing_is_kept_once_a_calibration_was_accepted(rig, monkeypatch):
     _fail_solve(monkeypatch, cam=0)
     r = client.post("/calibrate")
     assert r.status_code == 422 and "kept" not in _by_cam(r)[0]
+
+
+# ---- several pictures in one press ----
+
+PICTURES = ca.params.CAL_PICTURES
+
+
+@pytest.fixture(autouse=True)
+def one_picture_is_enough(monkeypatch):
+    """The board takes several; only the tests about that (`series`) wait for them, however slow this machine is."""
+    monkeypatch.setattr(ca.params, "CAL_PICTURES", 1)
+    monkeypatch.setattr(ca.params, "CAL_PICTURES_S", 600.0)
+
+
+@pytest.fixture
+def series(tmp_path, mk_app, monkeypatch):
+    """A board whose cameras see something else in each picture: `make([first, second, ...])`, the last one stays."""
+    monkeypatch.setattr(ca.params, "CAL_PICTURES", PICTURES)
+
+    def make(pictures):
+        taken = []
+
+        def capture():
+            taken.append(1)
+            return dict(pictures[min(len(taken), len(pictures)) - 1])
+        app = mk_app(pictures[-1], calibrate_fn=capture, calibrate_out_root=tmp_path / "calib")
+        return TestClient(app), taken
+    return make
+
+
+def _count_solves(monkeypatch, wires=None):
+    """Which cameras were solved, in order. `wires`: what the solver finds in Camera 0's pictures, one after another."""
+    import calibration.autocalibrate as auto
+    real, asked, left = auto.calibrate_camera_from_image, [], list(wires or [])
+
+    def solve(img, c, **kw):
+        asked.append(c)
+        if c == 0 and left:
+            raise auto.CalibrationError("cam0: only %d wires" % left[0], "few_wires", left.pop(0))
+        return real(img, c, **kw)
+    monkeypatch.setattr(auto, "calibrate_camera_from_image", solve)
+    return asked
+
+
+def test_one_good_picture_of_several_is_enough(series, monkeypatch):
+    bad = {0: np.zeros((720, 1280, 3), np.uint8), 1: board(), 2: board()}
+    client, taken = series([bad, bad, {**bad, 0: board()}])
+    asked = _count_solves(monkeypatch)
+    r = client.post("/calibrate")
+    assert r.status_code == 200, r.text
+    assert len(taken) == 3 and sorted(asked) == [0, 0, 0, 1, 2], "only the camera that did not fit is tried again"
+
+
+def test_a_board_that_fits_at_once_is_photographed_once(rig, monkeypatch):
+    asked = _count_solves(monkeypatch)
+    assert rig[2].post("/calibrate").status_code == 200
+    assert asked == [0, 1, 2]
+
+
+def test_the_page_hears_about_the_best_of_the_pictures(series, monkeypatch):
+    client, taken = series([{c: board() for c in (0, 1, 2)}])
+    monkeypatch.setattr(ca.params, "CAL_PICTURES", 3)
+    _count_solves(monkeypatch, wires=[12, 17, 15])
+    r = client.post("/calibrate")
+    assert r.status_code == 422 and len(taken) == 3
+    c0 = _by_cam(r)[0]
+    assert c0["wires"] == 17 and c0["pictures"] == 3
+    assert c0["overlays"] == ["stage0_picture"]
+
+
+def test_no_more_pictures_once_the_time_is_up(series, monkeypatch):
+    client, taken = series([{c: np.zeros((720, 1280, 3), np.uint8) for c in (0, 1, 2)}])
+    monkeypatch.setattr(ca.params, "CAL_PICTURES_S", 0.0)
+    assert client.post("/calibrate").status_code == 422
+    assert len(taken) == 1
+
+
+def test_a_single_picture_may_fit_where_the_averaged_one_does_not(tmp_path, mk_app, monkeypatch):
+    from trainer.tests.conftest import StubMonitor
+    monkeypatch.setattr(ca.params, "CAL_PICTURES", 2)
+
+    class Cameras(StubMonitor):
+        def calibration_frames(self, n=30, timeout_s=6.0, period_s=0.01):
+            return {0: np.zeros((720, 1280, 3), np.uint8), 1: board(), 2: board()}
+
+        def latest(self, c=0):
+            return {c: board()}
+    r = TestClient(mk_app({}, monitor=Cameras(), calibrate_out_root=tmp_path / "calib")).post("/calibrate")
+    assert r.status_code == 200, r.text
+    assert _by_cam(r)[0]["pictures"] == 2 and "pictures" not in _by_cam(r)[1]
+
+
+# ---- the live view found it ----
+
+@pytest.fixture
+def live(tmp_path, mk_app):
+    """The live view sees `seen`, a press on Calibrate `pics`."""
+    from trainer.tests.conftest import StubMonitor
+    seen, pics = {0: board()}, {c: board() for c in (0, 1, 2)}
+
+    class Live(StubMonitor):
+        def latest(self, c=0):
+            return {c: seen[c].copy()} if c in seen else {}
+    app = mk_app(pics, monitor=Live(), calibrate_fn=lambda: dict(pics), calibrate_out_root=tmp_path / "calib")
+    return seen, pics, TestClient(app)
+
+
+def _only_the_live_picture_fits(monkeypatch, seen):
+    """Camera 0's own pictures miss by a hair; the one the live view showed as fitting does not."""
+    import calibration.autocalibrate as auto
+    real, good = auto.calibrate_camera_from_image, cv2.cvtColor(seen[0], cv2.COLOR_BGR2RGB)
+
+    def solve(img, c, **kw):
+        if c == 0 and not np.array_equal(img, good):
+            raise auto.CalibrationError("cam0: only 17 wires", "few_wires", 17)
+        return real(img, c, **kw)
+    monkeypatch.setattr(auto, "calibrate_camera_from_image", solve)
+
+
+def test_what_the_live_view_calls_good_counts_on_the_next_press(live, monkeypatch):
+    seen, pics, client = live
+    pics[0] = light(board(), 0.97)
+    _only_the_live_picture_fits(monkeypatch, seen)
+    assert client.post("/calibrate").status_code == 422
+    assert client.get("/calibrate/live/0.jpg").headers["x-cal-ok"] == "1"
+    r = client.post("/calibrate")
+    assert r.status_code == 200, r.text
+    assert _by_cam(r)[0]["from_live"] is True and "from_live" not in _by_cam(r)[1]
+
+
+def test_it_does_not_count_for_a_camera_that_moved_since(live, monkeypatch):
+    seen, pics, client = live
+    pics[0] = nudge(board(), px=6)
+    _only_the_live_picture_fits(monkeypatch, seen)
+    assert client.get("/calibrate/live/0.jpg").headers["x-cal-ok"] == "1"
+    r = client.post("/calibrate")
+    assert r.status_code == 422 and "from_live" not in _by_cam(r)[0]
 
 
 def _fail_solve(monkeypatch, cam):

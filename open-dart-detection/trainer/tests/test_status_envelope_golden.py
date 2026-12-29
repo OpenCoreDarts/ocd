@@ -39,6 +39,8 @@ always present: empty with the review on, and before the first dart.
 the fixture, always present: true (the board has the route), and null while detection runs.
 `board_wake` (the board announces its pictures, so a light may rest between games) is IN the
 fixture, always present: true.
+`camera_ids` (the cameras this board scores with) is IN the fixture, always present: 0, 1, 2 on a
+board that names no others.
 
 Core tests run without the dart-room plugin. 0.9.82 had that integration on by
 DEFAULT_HUB_URL; without the plugin the envelope keeps the same keys and the

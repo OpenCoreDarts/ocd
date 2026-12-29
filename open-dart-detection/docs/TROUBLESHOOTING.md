@@ -165,7 +165,7 @@ sudo systemctl restart ocd-core
 A source checkout follows README "Build from source". Tapping works without the library.
 
 **Calibration missing.** The model needs all 3 `calibration.json` files. Open the UI on an empty board, press
-**Calibrate**, and confirm the board orientation (or restore a board backup).
+**Calibrate**, then **Find the 20** (or restore a board backup).
 
 **Permissions.** A new model is written to the data directory, not to `/opt`. If the board's user can't write
 there, fix the ownership:

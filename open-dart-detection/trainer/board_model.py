@@ -9,8 +9,9 @@ import hashlib
 import json
 import os
 
+from calibration.frames import DEFAULT_CAMS
 from trainer.model_sync import load_model
-from trainer.throw_source import ModelThrowSource
+from trainer.throw_source import CalibratedCameras, ModelThrowSource
 
 
 def bundled_model_version(weights_path: str) -> str:
@@ -32,12 +33,19 @@ def bundled_model_version(weights_path: str) -> str:
 
 
 class BoardModel:
-    def __init__(self, cal_dir: str, packaged: str, downloaded: str, calibrated: bool):
+    def __init__(self, cal_dir: str, packaged: str, downloaded: str, calibrated: bool, cams=DEFAULT_CAMS):
         self.cal_dir = cal_dir
+        self.cams = tuple(cams)
         self.packaged = packaged            # the model in the package ("" = this board only takes taps)
         self.downloaded = downloaded        # where a newer one from the registry is kept
-        # False until a calibration was accepted: only then are there files for all three cameras.
+        # False until a calibration was accepted: only then are there files for every camera.
         self.calibrated = calibrated
+
+    @property
+    def follows_registry(self) -> bool:
+        """The registry's models take the pictures of cameras 0, 1 and 2, no more and no fewer. A board with
+        other cameras never runs one, so it must not fetch one either: its darts would carry that name."""
+        return self.cams == DEFAULT_CAMS
 
     def source(self, path: str) -> ModelThrowSource:
         """The model at `path` on this board's calibration."""
@@ -48,8 +56,10 @@ class BoardModel:
     def _path(self) -> str:
         return self.downloaded if self.downloaded and os.path.exists(self.downloaded) else self.packaged
 
-    def installed(self) -> tuple[ModelThrowSource, str] | None:
+    def installed(self) -> tuple[ModelThrowSource | CalibratedCameras, str] | None:
         """The installed model and its version. None: there is no model file on this board."""
+        if self.packaged and not self.follows_registry:
+            return CalibratedCameras(self.cal_dir, self.cams), "unknown"
         path = self._path()
         if not path or not os.path.exists(path):
             return None

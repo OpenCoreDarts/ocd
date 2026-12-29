@@ -210,6 +210,11 @@ def mount(app, ctx, pipe):
                 "disputed": st.disputed, "dispute_unanswered": dispute_unanswered(st),
                 "anchor_suspect": st.anchor_suspect, "cameras": cams}
 
+    def _no_frame(cam: int) -> HTTPException:
+        """No picture, and what the cameras are doing: a camera that sleeps or starts is not a broken one."""
+        return HTTPException(status_code=503, detail="no frame from cam%d yet" % cam,
+                             headers={"X-Camera-State": pipe.camera_state()})
+
     @app.get("/camera/{cam}.jpg")
     def camera_jpg(cam: int):
         """One camera's CURRENT raw frame, unannotated.
@@ -229,7 +234,7 @@ def mount(app, ctx, pipe):
         fr = monitor.latest(cam)
         f = fr.get(cam)
         if f is None:
-            raise HTTPException(status_code=503, detail="no frame from cam%d yet" % cam)
+            raise _no_frame(cam)
         import cv2
         ok, buf = cv2.imencode(".jpg", f, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
         if not ok:
@@ -258,7 +263,7 @@ def mount(app, ctx, pipe):
         fr = monitor.latest(cam)
         f = fr.get(cam)
         if f is None:
-            raise HTTPException(status_code=503, detail="no frame from cam%d yet" % cam)
+            raise _no_frame(cam)
         import cv2
         vis, cal_state = f, "none"                    # BGR fallback = the raw frame
         try:

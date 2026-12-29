@@ -183,6 +183,8 @@ export type CalibrationInfo = {
  * optional — but see PollResponse for the lean shapes that omit the lot.
 */
 export type GameView = {
+  /** The cameras this board scores with, by number. Absent on an older board: 0, 1 and 2.*/
+  camera_ids?: number[]
   /** Camera standby: on | asleep | waking | failed; absent on a board that predates the key.*/
   camera_state?: 'on' | 'asleep' | 'waking' | 'failed'
   /** Pause detection: the board has the key; absent on a board that predates the key.*/

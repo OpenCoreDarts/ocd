@@ -109,6 +109,7 @@ OPEN = {
     ("POST", "/tournament/new"): "playing",
     ("POST", "/tournament/{tid}/entrant"): "playing",
     ("POST", "/tournament/{tid}/draw"): "playing",
+    ("POST", "/tournament/{tid}/playoffs"): "playing",
     ("POST", "/tournament/{tid}/match/start"): "playing",
     ("POST", "/tournament/{tid}/match/void"): "playing",
     ("POST", "/tournament/{tid}/cancel"): "playing",

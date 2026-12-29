@@ -117,7 +117,7 @@ def test_unlock_gives_a_token_and_a_wrong_pin_none(protected):
     assert r.status_code == 403 and r.json()["code"] == "wrong_pin"
     assert "0000" not in r.text
     r = c.post(A + "/unlock", json={"npub": owner, "pin": PIN})
-    assert r.status_code == 200 and r.json()["expires_s"] == 120 and r.json()["token"]
+    assert r.status_code == 200 and r.json()["expires_s"] == 900 and r.json()["token"]
     assert c.get(A + "/state", headers={"X-OCD-Admin": r.json()["token"]}).json()["you"]["npub"] == owner
 
 
@@ -187,6 +187,8 @@ def test_owner_only_actions_are_refused_for_a_plain_admin(protected):
     h2 = _tok(c, second, PIN2)
     for path, body in (("/admins/add", {"npub": owner}), ("/admins/remove", {"npub": owner}),
                        ("/owner", {"npub": second}), ("/protection/off", {})):
+        if path == "/protection/off":
+            h2 = _tok(c, second, PIN2)                  # asks every time
         r = c.post(A + path, json=body, headers=h2)
         assert r.status_code == 403 and r.json()["code"] == "owner_only", path
 
@@ -198,6 +200,7 @@ def test_change_my_pin_and_reset_anothers(protected):
     # tester2 changes their own PIN with their own session
     assert c.post(A + "/pin", json={"npub": second, "pin": PIN3}, headers=h2).status_code == 200
     # ...but cannot set the owner's PIN this way
+    h2 = _tok(c, second, PIN3)
     r = c.post(A + "/pin", json={"npub": owner, "pin": PIN3}, headers=h2)
     assert r.status_code == 403 and r.json()["code"] == "not_yours"
     # the owner forgot theirs: tester2 resets it, and the new one is typed in the same call
@@ -205,6 +208,7 @@ def test_change_my_pin_and_reset_anothers(protected):
     assert c.post(A + "/pin/reset", json={"npub": owner, "pin": "4711"}, headers=h2).status_code == 200
     assert c.post(A + "/unlock", json={"npub": owner, "pin": "4711"}).status_code == 200
     # nobody resets their own PIN this way
+    h2 = _tok(c, second, PIN3)
     r = c.post(A + "/pin/reset", json={"npub": second, "pin": "4711"}, headers=h2)
     assert r.status_code == 403 and r.json()["code"] == "other_admin"
 
@@ -230,8 +234,8 @@ def test_make_owner_on_an_open_board_is_a_tap(board):
 
 def test_turning_protection_off_clears_every_pin_and_keeps_the_list(protected):
     c, owner, second, _out = protected
-    h = _with_second(c, owner, second)
-    assert c.post(A + "/protection/off", headers=h).status_code == 200
+    _with_second(c, owner, second)
+    assert c.post(A + "/protection/off", headers=_tok(c, owner, PIN)).status_code == 200
     s = c.get(A + "/state").json()
     assert s["protected"] is False and [a["has_pin"] for a in s["admins"]] == [False, False]
     assert len(s["admins"]) == 2
@@ -311,8 +315,8 @@ def test_lock_on_play_needs_a_pin_on_the_board(board):
 
 def test_the_owners_id_leaving_hands_on_to_the_longest_serving_admin_with_a_pin(protected):
     c, owner, second, _out = protected
-    h = _with_second(c, owner, second)
-    assert c.post("/identity/forget", json={"player": "tester"}, headers=h).status_code == 200
+    _with_second(c, owner, second)
+    assert c.post("/identity/forget", json={"player": "tester"}, headers=_tok(c, owner, PIN)).status_code == 200
     s = c.get(A + "/state").json()
     assert s["owner"]["npub"] == second and [a["npub"] for a in s["admins"]] == [second]
 
@@ -393,7 +397,8 @@ def test_pin_reset_and_change_revoke_live_admin_tokens(protected):
     """Resetting an admin's PIN revokes all of their live tokens; changing your own PIN
     revokes any other live tokens for your account while keeping the caller's session."""
     c, owner, second, _out = protected
-    h_owner = _with_second(c, owner, second)
+    _with_second(c, owner, second)
+    h_owner = _tok(c, owner, PIN)
     s1 = _tok(c, second, PIN2)
     s2 = _tok(c, second, PIN2)
     assert c.get(A + "/state", headers=s1).json()["you"]["npub"] == second

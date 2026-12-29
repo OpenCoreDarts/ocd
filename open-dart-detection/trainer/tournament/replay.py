@@ -21,9 +21,12 @@ def mode_of(cfg: dict) -> str:
 
 def _new_match501(cfg, players):
     # Wire form uses legs_to_win; make_game accepts it (registry.match501_legs_to_win).
+    # start and double_out: one value, or a list with each player's own.
+    start = cfg.get("start", 501)
     return make_game("match501", {"players": list(players),
                                   "legs_to_win": int(cfg["legs_to_win"]),
-                                  "start": int(cfg.get("start", 501)),
+                                  "start": ([int(v) for v in start]
+                                            if isinstance(start, (list, tuple)) else int(start)),
                                   "double_out": cfg.get("double_out", True),
                                   "double_in": bool(cfg.get("double_in", False)),
                                   "ranked": False,

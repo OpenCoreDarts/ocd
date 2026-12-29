@@ -39,21 +39,21 @@ def deb_version() -> str:
         return "dev"
 
 
-def camera_geometry(cal_dir: str) -> dict:
+def camera_geometry(cal_dir: str, cams=(0, 1, 2)) -> dict:
     """Where this rig's cameras actually are — azimuths, the gaps between them, and each one's fit
     quality. The gaps are the thing that decides whether one model can serve two rigs, so they belong
     in the health beat rather than being reconstructed from a calibration blob after the fact."""
     out: dict = {}
     try:
         from calibration.frames import camera_azimuth_deg
-        az = {str(c): round(camera_azimuth_deg(cal_dir, c), 1) for c in (0, 1, 2)}
+        az = {str(c): round(camera_azimuth_deg(cal_dir, c), 1) for c in cams}
         out["azimuth_deg"] = az
         s = sorted(az.values())
-        out["gaps_deg"] = [round((s[(i + 1) % 3] - s[i]) % 360.0, 1) for i in range(3)]
+        out["gaps_deg"] = [round((s[(i + 1) % len(s)] - s[i]) % 360.0, 1) for i in range(len(s))]
     except Exception as e:
         out["azimuth_error"] = str(e)[:200]
     reproj, wires, interp = {}, {}, {}
-    for c in (0, 1, 2):
+    for c in cams:
         try:
             with open(os.path.join(cal_dir, "cam%d" % c, "calibration.json")) as f:
                 d = json.load(f)
@@ -92,8 +92,9 @@ class Telemetry:
 
     def __init__(self, submitter, rig_id: str, cal_dir: str, event_log: str,
                  state_fn, started_ts: float | None = None, data_dir: str = ".", refiner_fn=None,
-                 redact=None):
+                 redact=None, cams=(0, 1, 2)):
         self.submitter = submitter
+        self.cams = tuple(cams)
         # WireRefine.identity() (mode, model) or None; without it the beat reads the
         # refiner out of state_fn's `wire_refiner` (whose model stays None until the first dart)
         self.refiner_fn = refiner_fn
@@ -184,7 +185,7 @@ class Telemetry:
             # Camera standby: no rate while the cameras are off or starting — central's fps
             # distributions (rig_stats) would read a sleeping board's zeros as slow cameras.
             "fps": ({} if st.get("camera_state") in ("asleep", "waking") else st.get("fps") or {}),
-            "cameras": camera_geometry(self.cal_dir),
+            "cameras": camera_geometry(self.cal_dir, self.cams),
             # The WATCHDOG's own verdict, not just the raw rate: ok | low | half_rate | no_frames,
             # plus how often each camera has latched and how often we re-opened it. `fps` alone
             # cannot express "this camera has STOPPED" — a dead camera latches its counter at the

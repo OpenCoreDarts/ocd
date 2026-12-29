@@ -113,7 +113,7 @@ export type ModeSetup = {
 // Handicap (Play first, now every x01 setup): each player plays their own
 // start and finish. Two or more players and never 2v2 — a team shares one score. A solo game has
 // nothing to handicap against, and the board refuses a one-player list of starts (X01.init).
-const handicapOn = (c: Ctx) => c.values.handicap === true && c.n >= 2 && !c.teams
+export const handicapOn = (c: Ctx) => c.values.handicap === true && c.n >= 2 && !c.teams
 
 // Ranked only exists between two signed-in players, with Stats on, without handicap, never in 2v2. `values.ranked` is the
 // WISH; while something blocks it the switch is off and locked with one line saying why,
@@ -150,7 +150,7 @@ export const STARTER_MODES = ['off', 'random', 'bulloff_nearest', 'bulloff_offic
 // No "Player 1" here: this row only exists for a ranked match, and a ranked match never lets
 // the first seat simply start (routes/game.py replaces "off" with random). Offering it was a
 // choice the board ignored; a Settings default of "off" opens on Bull-off · nearest dart.
-const STARTER: SegOpt = { kind: 'seg', id: 'starter', label: 'Who throws first', def: 'bulloff_nearest', wrap: true,
+export const STARTER: SegOpt = { kind: 'seg', id: 'starter', label: 'Who throws first', def: 'bulloff_nearest', wrap: true,
   choices: [{ v: 'random', label: 'Random' },
     // the words the bull-off panel itself uses during the game
     { v: 'bulloff_nearest', label: 'Bull-off · nearest dart' }, { v: 'bulloff_official', label: 'Bull-off · official' }] }
@@ -204,7 +204,7 @@ function withStarter(s: ModeSetup): ModeSetup {
 // One Starting score and one Finish for everybody (the Trainer follows Play —
 // one Finish, per player only under Handicap). A solo game asks its finish on the player card.
 // A ranked or a legged match is 501 double-out for everyone: start and finish have no say.
-const OUTS: Choice[] = [{ v: 'double', label: 'Double out' }, { v: 'straight', label: 'Straight out' }]
+export const OUTS: Choice[] = [{ v: 'double', label: 'Double out' }, { v: 'straight', label: 'Straight out' }]
 const STARTS: Choice[] = [170, 301, 501, 701].map((v) => ({ v, label: String(v) }))
 const plainX01 = (c: Ctx) => !rankedOn(c) && !legged(c)
 const X01_SEAT: SeatOpt[] = [
@@ -225,7 +225,7 @@ function x01Finish(c: Ctx): boolean[] {
 // ── Party 501's rules, for everybody or per player ───────────────────────────────────────
 // The same Handicap as x01's, on from the start: a party is rarely all of one strength. Off, one
 // Starting score, Double in and Double out hold for everybody.
-const ON_OFF: Choice[] = [{ v: 'on', label: 'On' }, { v: 'off', label: 'Off' }]
+export const ON_OFF: Choice[] = [{ v: 'on', label: 'On' }, { v: 'off', label: 'Off' }]
 const PARTY_STARTS: Choice[] = STARTS.filter((s) => s.v === 301 || s.v === 501)
 const PARTY_SEAT: SeatOpt[] = [
   { kind: 'seg', id: 'start', label: 'Start', choices: PARTY_STARTS, when: handicapOn,
@@ -257,7 +257,7 @@ const pressureOpt = (stake: string): ToggleOpt => ({
 const pressed = (cfg: Record<string, unknown>, c: Ctx): Record<string, unknown> =>
   (c.n === 1 && c.values.pressure === true) ? { ...cfg, pressure: true } : cfg
 
-const BASE: ModeSetup = {
+export const BASE_SETUP: ModeSetup = {
   seat: [], playerRows: [], game: [], match: [],
   build: (mode, players) => ({ mode, cfg: plain(players) }),
 }
@@ -283,7 +283,7 @@ export function parseRoutes(txt: string): number[][] | null {
 
 export const SETUPS: Record<string, ModeSetup> = {
   x01: {
-    ...BASE,
+    ...BASE_SETUP,
     seat: X01_SEAT,
     playerRows: [{ row: 'checkout' }],
     game: [
@@ -335,7 +335,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   cricket: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [
       // 2v2 shares one score per team: Cut-throat (points onto the others) has no meaning there,
       // and the engine plays it as Score — so it is not offered.
@@ -357,14 +357,14 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   around_the_clock: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'variant', label: 'Counts', def: 'any', mirror: 'SETUP_CLOCK_VARIANT',
       choices: [{ v: 'any', label: 'Any ring' }, { v: 'doubles', label: 'Doubles only' }] },
     pressureOpt('A visit with no hit steps back one number')],
     build: (mode, players, c) => ({ mode, cfg: pressed({ players, variant: c.values.variant || 'any' }, c) }),
   },
   treble20: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'step', id: 'target', label: 'Target treble', min: 1, max: 20, def: 20,
       note: (c) => c.values.target === 20 ? '' : 'scores go to a separate leaderboard for T' + c.values.target }],
     build: (mode, players, c) => {
@@ -374,7 +374,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   treble20_until: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [
       { kind: 'seg', id: 'hits', label: 'Stop after', unit: 'trebles', def: 3,
         choices: [1, 3, 5, 10].map((v) => ({ v, label: String(v) })) },
@@ -388,7 +388,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   group_builder: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'step', id: 'target', label: 'Target number', min: 1, max: 20, def: 20,
       note: (c) => c.values.target === 20 ? '' : 'scores go to a separate leaderboard for ' + c.values.target }],
     build: (mode, players, c) => {
@@ -398,7 +398,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   checkout_routes: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [
       { kind: 'step', id: 'rounds', label: 'Rounds', min: 1, max: 20, def: 3, persist: 'dt_route_rounds',
         note: (c) => c.values.rounds === 3 ? '' : 'the leaderboard is played at 3 rounds — this one is not ranked there' },
@@ -417,19 +417,19 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   checkout: {
-    ...BASE,
+    ...BASE_SETUP,
     playerRows: [{ row: 'checkout' }],
     game: [pressureOpt('A missed checkout sends you back to the start')],
     build: (mode, players, c) => ({ mode, cfg: pressed(plain(players), c) }),
   },
   bobs_27: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [pressureOpt('Beat your best Bob’s 27, or take a forfeit at your weakest double')],
     build: (mode, players, c) => ({ mode, cfg: pressed(plain(players), c) }),
   },
-  finishing50: { ...BASE, playerRows: [{ row: 'checkout' }] },
+  finishing50: { ...BASE_SETUP, playerRows: [{ row: 'checkout' }] },
   party501: {
-    ...BASE,
+    ...BASE_SETUP,
     seat: PARTY_SEAT,
     game: [
       // First on the sheet and always there: it decides how the game ends.
@@ -467,7 +467,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   gotcha: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'target', label: 'Target', def: 301,
       choices: [{ v: 301, label: '301' }, { v: 501, label: '501' }] }],
     build: (mode, players, c) => ({
@@ -475,7 +475,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     }),
   },
   killer: {
-    ...BASE,
+    ...BASE_SETUP,
     // Numbers: Random | Weak-hand throw | Pick by hand. Claim
     // routes through the killer_claim opening phase; Pick asks each player's number (a seat option).
     seat: KILLER_SEAT,
@@ -500,7 +500,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   tictactoe: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'toggle', id: 'randomize', label: 'Random grid', def: false }],
     build: (mode, players, c) => {
       const cfg: Record<string, unknown> = { players }
@@ -509,7 +509,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     },
   },
   golf: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'holes', label: 'Holes', def: 9,
       choices: [{ v: 9, label: '9' }, { v: 18, label: '18' }] }],
     build: (mode, players, c) => ({
@@ -517,7 +517,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     }),
   },
   beat_score: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'lives', label: 'Lives', def: 3,
       choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }] }],
     build: (mode, players, c) => ({
@@ -525,7 +525,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     }),
   },
   scram: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'targets', label: 'Numbers', def: 'cricket',
       choices: [{ v: 'cricket', label: '15–20 + Bull' }, { v: 'all20', label: '1–20' }] }],
     build: (mode, players, c) => ({
@@ -533,7 +533,7 @@ export const SETUPS: Record<string, ModeSetup> = {
     }),
   },
   pin_sniper: {
-    ...BASE,
+    ...BASE_SETUP,
     game: [{ kind: 'seg', id: 'rounds', label: 'Rounds', def: 5,
       choices: [{ v: 5, label: '5' }, { v: 9, label: '9' }] }],
     build: (mode, players, c) => ({
@@ -545,7 +545,7 @@ export const SETUPS: Record<string, ModeSetup> = {
 for (const m of Object.keys(SETUPS)) {
   if (!(OWN_TURN_ORDER as readonly string[]).includes(m)) SETUPS[m] = withStarter(SETUPS[m])
 }
-const PLAIN = withStarter(BASE)
+const PLAIN = withStarter(BASE_SETUP)
 export function setupFor(mode: string): ModeSetup { return SETUPS[mode] || PLAIN }
 
 /** Every option of a mode, both cards.*/

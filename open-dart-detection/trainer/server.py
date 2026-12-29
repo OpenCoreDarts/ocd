@@ -18,6 +18,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from calibration.frames import DEFAULT_CAMS, calibration_id, has_calibration
 from trainer import throw_store
 from trainer.capture import capture_frames
 from trainer.stats.store import StatsStore
@@ -51,7 +52,7 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
                submitter=None, default_player: str = "anon", rig_id: str = "dev",
                monitor=None, stage_dir: str | None = None, async_save: bool = False,
                model_version: str = "unknown", calibrate_fn=None,
-               calibrate_out_root=None, calibrate_cams=(0, 1, 2),
+               calibrate_out_root=None, cams=DEFAULT_CAMS,
                batch_review: bool = False, telemetry_start: bool = True,
                stats_store=None, scoring_devices: list[str] | None = None) -> FastAPI:
     capture_fn = capture_fn or (lambda: capture_frames())
@@ -126,9 +127,8 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
     # startup: adopt current cal id from the rig's writable cal dir (if present)
     try:
         root = pipeline_calib.cal_root(calibrate_out_root, out_dir)
-        if all(os.path.exists(os.path.join(root, f"cam{n}/calibration.json")) for n in (0, 1, 2)):
-            from calibration.frames import calibration_id as _calid
-            st.calibration_id = _calid(root)
+        if has_calibration(root, cams):
+            st.calibration_id = calibration_id(root, cams)
     except Exception as e:  # noqa: BLE001 — startup must never fail on this; the board still scores
         # said, not swallowed: with no id adopted this session's throws are stamped as the LEGACY
         # anchor until the next calibrate, which is a provenance error worth one log line
@@ -147,9 +147,12 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
                          async_save=async_save, has_auto=has_auto,
                          capture_fn=capture_fn, ts_fn=ts_fn, submitter=submitter,
                          monitor=monitor, stats=stats, local_lb=local_lb, groups=groups,
-                         roster=roster, calibrate_cams=calibrate_cams,
+                         roster=roster, cams=tuple(cams),
                          calibrate_out_root=calibrate_out_root,
                          calibrate_capture=calibrate_capture, elog_path=_elog_path, identity=identity)
+    if calibrate_fn is None and monitor is not None:
+        newest = monitor.latest
+        ctx.calibrate_single = lambda: {c: f for cam in cams for c, f in newest(cam).items()}
     attach_elog = getattr(submitter, "attach_elog", None)
     if callable(attach_elog):
         attach_elog(ctx.elog)
@@ -257,7 +260,7 @@ def create_app(out_dir: str, capture_fn=None, ts_fn=None, throw_source=None,
         from trainer import send_consent
         from trainer.telemetry import Telemetry
         telemetry = Telemetry(submitter, rig_id=rig_id,
-                              cal_dir=ctx.cal_root,
+                              cal_dir=ctx.cal_root, cams=ctx.cams,
                               event_log=_elog_path, state_fn=lambda: pipe.game_view(),
                               data_dir=out_dir,
                               refiner_fn=lambda: (pipe.wire_refine.identity()

@@ -420,7 +420,7 @@ def verify_calibration(
         overall = "ok"
 
     try:
-        cid = calibration_id(cal_root)
+        cid = calibration_id(cal_root, cams)
     except Exception:
         cid = None
 

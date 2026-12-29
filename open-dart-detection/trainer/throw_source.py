@@ -76,6 +76,38 @@ class ManualThrowSource:
         return Proposal(contact_mm=None, source="manual")
 
 
+class CalibratedCameras:
+    """A board whose cameras are not the three the board-plane model was built for. That model takes exactly
+    three pictures and cannot run here: every dart is placed by the per-camera model (Step 3) and by the lines
+    the cameras see, and both read the geometry from this source.
+
+    `propose` is only asked when Step 3 gave no answer. The dart is real, so it is kept without a position
+    instead of being dropped, and the camera lines may still place it."""
+    source = "model"
+    provenance: dict = {}
+
+    def __init__(self, cal_dir: str, cams):
+        self.cal_dir = cal_dir
+        self.cams = tuple(cams)
+        self.reload()
+
+    def reload(self) -> None:
+        """Pick up freshly written calibration.json files live (after /calibrate)."""
+        from model.infer import load_homographies, load_undistort_specs
+        self.Hc = load_homographies(self.cal_dir, self.cams)
+        self.Ud = load_undistort_specs(self.cal_dir, self.cams)
+
+    def geometry_for_shadow(self) -> tuple:
+        """(Hc, Ud, phi): the board's own frame, so nothing is turned."""
+        return self.Hc, self.Ud, 0.0
+
+    def geometry_for_refiner(self) -> tuple:
+        return self.Hc, self.Ud
+
+    def propose(self, frames: dict, prev_frames: dict | None = None) -> Proposal:
+        return Proposal(contact_mm=None, source="model", confidence=0.0, no_position=prev_frames is not None)
+
+
 SERVED_BURST_AGG = "median3"      # how this build averages a camera's burst (monitor / capture.median_burst)
 
 

@@ -104,13 +104,18 @@ test('every camera-bytes path is a still, and nothing else is', () => {
   assert.equal(stillKeyFor('/calibrate/live/0.jpg', 'GET'), '0.jpg')
   assert.equal(stillKeyFor('/camera/0.jpg', 'GET'), 'camera-0.jpg')
   assert.equal(stillKeyFor('/camera/2/overlay.jpg', 'GET'), 'camera-2-overlay.jpg')
+  // a board may have more than three cameras
+  assert.equal(stillKeyFor('/camera/3.jpg', 'GET'), 'camera-3.jpg')
+  assert.equal(stillKeyFor('/camera/3/overlay.jpg', 'GET'), 'camera-3-overlay.jpg')
+  assert.equal(stillKeyFor('/calibrate/live/3.jpg', 'GET'), '3.jpg')
   assert.equal(stillKeyFor('/calibrate/overlay/1/stage3_blueprint', 'GET'),
     'overlay-1-stage3_blueprint.png')
   assert.equal(stillKeyFor('/calibrate/orientation/preview', 'GET'),
     'orientation-preview.json')
   // not stills
   assert.equal(stillKeyFor('/poll', 'GET'), null)
-  assert.equal(stillKeyFor('/camera/3.jpg', 'GET'), null)
+  assert.equal(stillKeyFor('/camera/x.jpg', 'GET'), null)
+  assert.equal(stillKeyFor('/camera/123.jpg', 'GET'), null)
   assert.equal(stillKeyFor('/calibrate/overlay/0/stage9_secret', 'GET'), null)
   assert.equal(stillKeyFor('/motion.jpg', 'GET'), null)
   // a write is never a still, whatever the path looks like

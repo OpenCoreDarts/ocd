@@ -91,7 +91,7 @@ def test_calibrate_leaves_orientation_unconfirmed_and_says_so(tmp_path, monkeypa
     r = cl.post("/calibrate").json()
     assert r["ok"] is True
     assert r["orientation_confirmed"] is False
-    assert "orientation" in r["next"].lower()               # tells the user what to do next
+    assert "find the 20" in r["next"].lower()               # tells the user what to do next
 
     c = cl.get("/status").json()["calibration"]
     assert c["orientation_confirmed"] is False              # and it keeps saying so

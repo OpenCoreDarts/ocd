@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cameraFitLine, cameraNotice, camerasPane, severeBanner, severeNotice, sinceWhen } from './camera_notice.ts'
+import { boardCams, cameraFitLine, cameraNotice, camerasPane, severeBanner, severeNotice, sinceWhen } from './camera_notice.ts'
 import type { CameraFit, CameraFitCam } from './types.ts'
 
 function cam(over: Partial<CameraFitCam> = {}): CameraFitCam {
@@ -105,6 +105,22 @@ test('scoring without a camera names it, says how many cameras score, and where 
   assert.equal(severeNotice(null, true, none), null)
 })
 
+test('a board with four cameras counts four', () => {
+  const four = severe({ moved: [0], severe: [0] }, { '0': out0, '3': cam({ label: 'Camera 4 (left)' }) })
+  assert.match(severeNotice(four, true, none)?.text || '', /scoring uses 3 cameras/)
+  const v = camerasPane({ ...four, moved: [], severe: [], cams: { ...four.cams, '0': cam({ label: 'Camera 1 (top)' }) } },
+    { 0: { cal: 'saved' }, 1: { cal: 'saved' }, 2: { cal: 'saved' }, 3: { cal: 'saved' } }, 1030, true, [0, 1, 2, 3])
+  assert.deepEqual([v.status.line, v.cams[3].name], ['✓ Every camera fits the board', 'Camera 4 (left)'])
+  const dark = camerasPane({ ...four, moved: [], severe: [], cams: { ...four.cams, '0': cam(), '3': cam({ judged: false, why: 'dark' }) } },
+    {}, 1030, true, [0, 1, 2, 3])
+  assert.notEqual(dark.status.line, '✓ Every camera fits the board', 'the fourth camera was not checked')
+})
+
+test('the cameras are the ones the board names, and 0 to 2 where it names none', () => {
+  assert.deepEqual(boardCams({ camera_ids: [0, 1, 3] }), [0, 1, 3])
+  assert.deepEqual([boardCams({}), boardCams(null), boardCams({ camera_ids: [] })], [[0, 1, 2], [0, 1, 2], [0, 1, 2]])
+})
+
 test('two cameras out are said in one line', () => {
   const n = severeNotice(severe({ moved: [0, 1], severe: [0, 1] },
     { '0': out0, '1': { ...out0, shift_mm: 6, score: 0.52, base: 0.78 } }), true, none)
@@ -140,7 +156,7 @@ test('the Cameras pane says since when a camera is out of scoring, how far off, 
   assert.equal(severeBanner(severe({ moved: [0], severe: [0] }, { '0': { moved: true, severe: 'far_off', shift_mm: 45 } }), 1030)?.title,
     'Camera 1 (lower left) is too far off its calibration.')
   assert.deepEqual(b?.steps, ['Check its mount: loose, knocked or turned? Set it back firmly.',
-    'Tap 🎯 Recalibrate, then Confirm orientation.'])
+    'Tap 🎯 Recalibrate, then find the 20.'])
   assert.equal(severeBanner(severe({ moved: [1] }, { '1': { moved: true } }), 1030), null)
   // the pane's one status cell carries it, with the steps; the mild moved line stands aside
   const v = camerasPane(severe({ moved: [0, 1], severe: [0] }, { '0': out0, '1': { moved: true, shift_mm: 9 } }),
@@ -163,4 +179,26 @@ test('a board that runs without cameras says so instead of an error for each pic
   assert.equal(v.status.note, 'Enter each dart yourself: tap where it landed on the board.')
   assert.equal(v.status.tone, 'info')
   for (const c of [0, 1, 2]) assert.deepEqual([v.cams[c].text, v.cams[c].tone], ['', 'muted'])
+})
+
+test('cameras that sleep or start say so, never "camera down"', () => {
+  const none = { cal: null, down: 'no picture — camera down?' }
+  for (const power of ['asleep', 'waking'] as const) {
+    const v = camerasPane(fit(), { 0: { ...none, power }, 1: { ...none, power }, 2: { ...none, power } }, 1030)
+    assert.equal(v.status.line, 'Cameras starting…')
+    assert.equal(v.status.tone, 'info')
+    for (const c of [0, 1, 2]) assert.deepEqual([v.cams[c].text, v.cams[c].tone], ['starting…', 'muted'])
+  }
+  // the first picture is here: only the others still start
+  const v = camerasPane(fit(), { ...saved, 2: { ...none, power: 'waking' } }, 1030)
+  assert.equal(v.cams[2].text, 'starting…')
+  assert.notEqual(v.cams[0].text, 'starting…')
+})
+
+test('a camera that did not start is named, with what to do', () => {
+  const v = camerasPane(fit(), { ...saved, 1: { cal: null, down: 'no picture — camera down?', power: 'failed' } }, 1030)
+  assert.equal(v.status.tone, 'warn')
+  assert.equal(v.status.line, 'Camera 2 (lower left) did not start')
+  assert.equal(v.status.note, 'Check its cable at both ends, then open this page again.')
+  assert.equal(v.cams[1].text, 'did not start')
 })

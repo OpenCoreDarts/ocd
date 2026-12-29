@@ -283,7 +283,9 @@ def _atomic_write(path: str, text: str) -> None:
 class CameraFitChecker:
     """cal_fn() -> (calibration_id, {cam: H}, {cam: undistort spec}, {cam: azimuth}) | None."""
 
-    def __init__(self, state_dir: str | None, cal_fn, elog=None, enabled: bool | None = None, live_id_fn=None):
+    def __init__(self, state_dir: str | None, cal_fn, elog=None, enabled: bool | None = None, live_id_fn=None,
+                 cams=(0, 1, 2)):
+        self.cams = tuple(cams)
         self.enabled = params.CAMFIT_ON if enabled is None else bool(enabled)
         #  -> the LIVE calibration id (st.calibration_id). Every reader compares the stored verdict
         # with it: an alarm raised under an older calibration says nothing about the one in use now
@@ -417,14 +419,14 @@ class CameraFitChecker:
             self._elog("warn", where="camera_fit_cal", err=str(e)[:200])
         if not cal or not cal[0]:
             res = {"state": "done", "cal": None, "cams": {str(c): {"s": None, "j": False, "f": False, "m": False}
-                                                          for c in (0, 1, 2)}, "moved": [], "why": "no_calibration"}
+                                                          for c in self.cams}, "moved": [], "why": "no_calibration"}
             with self._lock:
                 self.results[key] = res
             return res
         cal_id, Hs, specs, azs = cal
         self.az = {int(c): a for c, a in (azs or {}).items()}
         cams, alarms, cleared, steps = {}, [], [], {}
-        for cam in (0, 1, 2):
+        for cam in self.cams:
             img, H = frames.get(cam), (Hs or {}).get(cam)
             j = judge_frame(img, H, (specs or {}).get(cam))
             v = self.detector.observe(cal_id, cam, j["s"], j["j"])
@@ -519,7 +521,7 @@ class CameraFitChecker:
         live = self._live_id()
         out = {int(c) for c in (withheld or [])}
         with self._lock:
-            for cam in (0, 1, 2):
+            for cam in self.cams:
                 k = str(cam)
                 r = self.unused.get(k)
                 if cam not in out:
@@ -553,7 +555,7 @@ class CameraFitChecker:
         current = self._current()
         live = self._live_id()
         per = {}
-        for cam in (0, 1, 2):
+        for cam in self.cams:
             rec = (self.last.get(str(cam)) or {}) if current else {}   # another calibration's reading: not shown
             az = self.az.get(cam)
             u = (self.unused.get(str(cam)) or {}) if cam in moved else {}
@@ -673,7 +675,7 @@ def install(checker) -> None:
     CHECKER = weakref.ref(checker) if checker is not None else None
 
 
-def cal_fn_for(ctx):
+def cal_fn_for(ctx, cams=(0, 1, 2)):
     """The live calibration as the checker needs it, cached per calibration id."""
     cache: dict = {}
 
@@ -685,7 +687,7 @@ def cal_fn_for(ctx):
             from calibration.frames import camera_azimuth_deg, composed, undistort_spec
             root = ctx.cal_root
             Hs, specs, azs = {}, {}, {}
-            for c in (0, 1, 2):
+            for c in cams:
                 try:
                     Hs[c] = np.asarray(composed(root, c), float)
                     specs[c] = undistort_spec(root, c)

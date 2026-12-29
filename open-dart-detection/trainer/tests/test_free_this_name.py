@@ -303,6 +303,7 @@ def test_on_a_pin_protected_board_free_needs_an_admins_pin(tmp_path):
     assert c.post("/api/admin/v1/pin", json={"npub": owner, "pin": "2580"}).status_code == 200
     tok = {"X-OCD-Admin": c.post("/api/admin/v1/unlock", json={"npub": owner, "pin": "2580"}).json()["token"]}
     assert c.post("/identity/import", json={"player": "Bob", "words": WORDS}, headers=tok).status_code == 200
+    tok = {"X-OCD-Admin": c.post("/api/admin/v1/unlock", json={"npub": owner, "pin": "2580"}).json()["token"]}
     assert c.post("/identity/forget", json={"player": "Bob"}, headers=tok).status_code == 200
     r = c.post("/identity/free", json={"player": "Bob", "approver": owner})
     assert r.status_code == 409 and r.json()["code"] == "admin_pin"

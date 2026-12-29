@@ -585,20 +585,18 @@ def mount(app, ctx, pipe):
     def _guest_same_person_approval(request: Request, body: dict):
         """Taking a board-made name with a guest pass: the same approval as putting that person's
         own 12 words on the board. A PIN-protected board wants an admin's PIN; where someone lives
-        a resident's tap; where nobody lives the host at the board is enough."""
+        a resident's tap; where nobody lives the host at the board is enough. The refusal, or None."""
         from trainer import admins
-        who = admins.require_admin(request, ctx, "guest_same_person")
-        once = admins.token_of(request) if who is not None else None
-        if who is not None:
-            return None, once
+        if admins.require_admin(request, ctx, "guest_same_person") is not None:
+            return None
         residents = ctx.residents()
         if not residents:
-            return None, None
+            return None
         approver = next((r for r in residents if r["npub"] == body.get("approver")), None)
         if approver is None:
             return JSONResponse(status_code=403, content={
-                "detail": "only someone who lives here can approve", "code": "not_a_resident"}), None
-        return None, None
+                "detail": "only someone who lives here can approve", "code": "not_a_resident"})
+        return None
 
     @app.post("/guest/confirm")
     async def guest_confirm(request: Request):
@@ -614,9 +612,8 @@ def mount(app, ctx, pipe):
         display = pending.get("name") if pending.get("bound") else (body.get("display_name") or pending.get("name"))
         taking = bool(merge and display and parent and guests.board_made_name(str(display), parent)
                       and not pending.get("bound"))
-        once = None
         if taking:
-            refused, once = _guest_same_person_approval(request, body)
+            refused = _guest_same_person_approval(request, body)
             if refused is not None:
                 return refused
         try:
@@ -633,8 +630,6 @@ def mount(app, ctx, pipe):
         _elog("guest_confirmed", hours=round((g.exp - time.time()) / 3600, 1))
         if ctx.roster is not None and hasattr(ctx.roster, "remember_guest"):
             ctx.roster.remember_guest(g)
-        if once is not None and ctx.admins is not None:
-            ctx.admins.lock(once)
         return g.view(time.time())
 
     @app.post("/guest/household/approve")
@@ -653,12 +648,10 @@ def mount(app, ctx, pipe):
         if not guests.host_key_ok(nonce, body.get("host_key")):
             raise HTTPException(status_code=403, detail="only the device that opened this slot can approve")
         residents = ctx.residents()
-        once = None
         who = admins.require_admin(request, ctx, "household_approve")   # before the arrival is used
         if who is not None:
             # a PIN-protected board: an admin's PIN approves, a tap does not
             approver = {"npub": who["npub"], "name": admins.shown_name(ctx, who)}
-            once = admins.token_of(request)
         else:
             approver = next((r for r in residents if r["npub"] == body.get("approver")), None)
             if approver is None:
@@ -682,8 +675,6 @@ def mount(app, ctx, pipe):
         _elog("household_approved", approver=approver["name"])
         if ctx.roster is not None and hasattr(ctx.roster, "remember_household"):
             ctx.roster.remember_household(g)
-        if once is not None and ctx.admins is not None:
-            ctx.admins.lock(once)                           # a waiting request's token is used once
         return g.view(time.time())
 
     @app.post("/guest/cancel")
@@ -720,9 +711,9 @@ def mount(app, ctx, pipe):
                 if guests.slot_key_held(gid) and not (ctx.admins is not None and ctx.admins.protected()):
                     raise HTTPException(status_code=403,
                                         detail=HOUSEHOLD_END_REFUSED)
-                who = admins.require_admin(request, ctx, "household_end")
+                who = admins.require_admin(request, ctx, "household_end", fresh=True)
         elif aside is not None and aside.permanent:
-            who = admins.require_admin(request, ctx, "household_end")
+            who = admins.require_admin(request, ctx, "household_end", fresh=True)
         if aside is not None and aside.aside is not None:
             approver = ({"npub": who["npub"], "name": admins.shown_name(ctx, who)} if who is not None else
                         next((r for r in ctx.residents() if r["npub"] == body.get("approver")), None))

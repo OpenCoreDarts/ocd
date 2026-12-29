@@ -24,6 +24,7 @@ export const MODE_DESC: Record<string, string> = {
   cricket: "close 20–15 + bull (or Random / Hidden) · score, no-score, or cut-throat",
   cricket_noscore: "close 20–15 + bull · first to close wins",
   party501: "301 or 501 free-for-all · no player limit · own rules per player",
+  party_tournament: "4–16 players · whoever is free plays · playoffs when you like",
   gotcha: "count up · exact finish · land on their score to reset them",
   killer: "hit your double to arm · knock out rivals' lives · last standing",
   tictactoe: "3×3 board numbers · S/D/T marks · first 3-in-a-row",

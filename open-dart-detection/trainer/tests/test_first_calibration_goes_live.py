@@ -76,7 +76,7 @@ def board(tmp_path, monkeypatch):
 
     def create_app(**kw):
         frame = np.full((72, 128, 3), 100, np.uint8)
-        return real_create(calibrate_fn=lambda: {c: frame.copy() for c in (0, 1, 2)}, telemetry_start=False, **kw)
+        return real_create(calibrate_fn=lambda: {c: frame.copy() for c in range(4)}, telemetry_start=False, **kw)
 
     monkeypatch.setattr("calibration.autocalibrate.calibrate_camera_from_image", solve)
     monkeypatch.setattr("model.infer.CAL", str(tmp_path / "no-bundled-calibration"))
@@ -185,6 +185,36 @@ def test_a_model_that_arrives_after_the_first_calibration_loads(board):
         app.state.ctx.maybe_swap_model()
         assert _has_model(client) and app.state.ctx.st.model_version == "20270101-2"
     board.run(scenario, *CENTRAL)
+
+
+FOUR_DEVICES = ("--devices", GONE + ",3:/dev/no-such-camera3")
+
+
+def test_a_board_with_four_cameras_goes_live_without_the_three_camera_model(board, capsys):
+    """It scores with all four, fetches no model it cannot run, and names none on its darts."""
+    def scenario(client, app):
+        assert "missing cam0, cam1, cam2, cam3" in capsys.readouterr().out
+        assert not _has_model(client)
+        assert client.post("/calibrate").json()["reloaded"] is True
+        assert _has_model(client)
+        serves_four(client, app)
+
+    def serves_four(client, app):
+        st = app.state.ctx.st
+        assert sorted(st.throw_source.geometry_for_refiner()[0]) == [0, 1, 2, 3]
+        assert st.model_version == "unknown" and st.calibration_id
+        assert not Sync.made and client.get("/status").json()["camera_ids"] == [0, 1, 2, 3]
+    board.run(scenario, *CENTRAL, *FOUR_DEVICES)
+    board.run(serves_four, *CENTRAL, *FOUR_DEVICES)      # and after a restart
+
+
+def test_the_packaged_calibration_is_never_put_on_a_board_with_other_cameras(board, tmp_path, monkeypatch):
+    from calibration.tests.synthetic_rig import ring, write_calibration
+    monkeypatch.setattr("model.infer.CAL", str(write_calibration(tmp_path / "bundled", ring(90, 198, 324))))
+    two = ("--devices", "0:/dev/no-such-camera0,1:/dev/no-such-camera1")
+    board.run(lambda client, app: _still_without(client), *two)
+    board.run(lambda client, app: _still_without(client), *FOUR_DEVICES)
+    assert not list(board.out.rglob("calibration.json"))
 
 
 def test_a_restored_calibration_brings_the_model_in(board):

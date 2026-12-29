@@ -3,7 +3,6 @@ posts the three cam JSONs to central. It used to be copy-pasted three times — 
 `configured` guard — and computed the id twice per call."""
 import json
 
-import numpy as np
 from fastapi.testclient import TestClient
 
 from calibration.frames import calibration_id
@@ -74,9 +73,9 @@ def test_unknown_id_is_never_posted(tmp_path, mk_app, monkeypatch):
     sub = _Sub()
     ctx = _ctx(mk_app, cal, sub)
 
-    def boom(root):
+    def boom(root, cams):
         raise ValueError("unreadable")
-    monkeypatch.setattr("calibration.frames.calibration_id", boom)
+    monkeypatch.setattr("trainer.routes.calibrate.calibration_id", boom)
     sync_calibration(ctx, "calibrate")
     assert ctx.st.calibration_id is None and sub.calibs == []
 
@@ -119,21 +118,6 @@ def test_a_failed_reload_reaches_the_decision_log(tmp_path, mk_app):
     assert r.status_code == 200 and r.json()["reloaded"] is False
     recs = [x for x in _elog_records(app.state.ctx) if x.get("where") == "orientation_reload"]
     assert recs and "homography load failed" in recs[0]["err"]
-
-
-def test_a_failed_autodetect_reaches_the_decision_log(tmp_path, mk_app):
-    cal = tmp_path / "calib"
-    _seed(cal)
-
-    class _Sub2(_Sub):
-        def read_orientation(self, images):
-            raise TimeoutError("vlm timeout")
-    f = np.zeros((720, 1280, 3), np.uint8)
-    app = mk_app(lambda: {}, submitter=_Sub2(), calibrate_out_root=cal,
-                 calibrate_fn=lambda: {0: f, 1: f, 2: f})
-    assert TestClient(app).post("/calibrate/orientation/autodetect", json={}).json() == {"proposed": {}}
-    recs = [x for x in _elog_records(app.state.ctx) if x.get("where") == "orientation_autodetect"]
-    assert recs and "vlm timeout" in recs[0]["err"]
 
 
 def test_incomplete_calibration_on_disk_stamps_unknown_not_the_old_id(tmp_path, mk_app):

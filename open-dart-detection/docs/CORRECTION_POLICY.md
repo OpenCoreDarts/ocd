@@ -164,7 +164,7 @@ miss review is what separates those two.
 | Dart shown that was never thrown | **Remove** it |
 | Dart thrown but nothing appeared | **Missing dart** — tap the empty slot, then tap where it landed |
 | Unsure where it really landed | Accept if the score is right; don't invent a position |
-| You rotated the board | 🎯 Calibrate → 🧭 **Confirm orientation** (see [CALIBRATION_ORIENTATION.md](CALIBRATION_ORIENTATION.md)) |
+| You rotated the board | 🎯 Calibrate → **Find the 20** (see [CALIBRATION_ORIENTATION.md](CALIBRATION_ORIENTATION.md)) |
 
 Questions or something the app does that this page does not cover: say so — the policy is meant
 to match reality, not the other way round.

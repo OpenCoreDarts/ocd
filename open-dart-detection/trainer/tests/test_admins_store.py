@@ -147,19 +147,19 @@ def test_the_wait_is_per_admin(tmp_path):
     assert a.check_pin("npub1second", "13579") == ("ok", 0)
 
 
-def test_a_token_slides_two_minutes_and_is_capped_at_ten(tmp_path):
+def test_a_token_slides_fifteen_minutes_and_is_capped_at_half_a_day(tmp_path):
     clock = Clock()
     a = _two(tmp_path, clock)
     a.set_pin("npub1owner", "2580")
     tok, exp = a.unlock("npub1owner", "2580")
-    assert tok and exp == 120
-    for _ in range(5):
-        clock.t += 110
+    assert tok and exp == 900
+    for _ in range(48):
+        clock.t += 899
         assert a.token_admin(tok)["npub"] == "npub1owner"
-    clock.t += 60                                # 610 s after the PIN: over the cap
+    clock.t += 100                               # over the cap
     assert a.token_admin(tok) is None
     tok2, _ = a.unlock("npub1owner", "2580")
-    clock.t += 121                               # two minutes without a tap
+    clock.t += 901                               # a quarter of an hour without a use
     assert a.token_admin(tok2) is None
 
 

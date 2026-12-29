@@ -183,9 +183,9 @@ test('shelf lists match v1 spec (7 primary + secondary expander)', () => {
   assert.ok(SECONDARY_SHELF.some(t => t.mode === 'group_builder'))
 })
 
-test('Party shelf lists Party 501, Gotcha, Killer, Tic-Tac-Toe, Golf, Closest to the Pin, Beat the Score, Scram', () => {
+test('Party shelf lists Party 501, Party Tournament, Gotcha, Killer, Tic-Tac-Toe, Golf, Closest to the Pin, Beat the Score, Scram', () => {
   assert.deepEqual(PARTY_SHELF.map(t => t.mode),
-    ['party501', 'gotcha', 'killer', 'tictactoe', 'golf', 'pin_sniper', 'beat_score', 'scram'])
+    ['party501', 'party_tournament', 'gotcha', 'killer', 'tictactoe', 'golf', 'pin_sniper', 'beat_score', 'scram'])
   assert.equal(PARTY_SHELF.find(t => t.mode === 'party501')?.minPlayers, 2)
   assert.equal(PARTY_SHELF.find(t => t.mode === 'party501')?.maxPlayers, Infinity)
   assert.equal(PARTY_SHELF.find(t => t.mode === 'beat_score')?.minPlayers, 2)
@@ -193,6 +193,17 @@ test('Party shelf lists Party 501, Gotcha, Killer, Tic-Tac-Toe, Golf, Closest to
   assert.equal(PARTY_SHELF.find(t => t.mode === 'killer')?.minPlayers, 3)
   assert.equal(PARTY_SHELF.find(t => t.mode === 'golf')?.minPlayers, 1)
   assert.equal(PARTY_SHELF.find(t => t.mode === 'pin_sniper')?.minPlayers, 2)
+})
+
+test('Party Tournament takes 4 to 16 players and opens Tournaments, not a game', () => {
+  const t = PARTY_SHELF.find((x) => x.mode === 'party_tournament')!
+  assert.equal(t.opens, 'tournament')
+  assert.deepEqual(PARTY_SHELF.filter((x) => x.opens).map((x) => x.mode), ['party_tournament'])
+  assert.equal(shelfTileUnavailable(t, 3, false), 'Party Tournament needs 4–16 players')
+  assert.equal(shelfTileUnavailable(t, 4, false), null)
+  assert.equal(shelfTileUnavailable(t, 16, false), null)
+  assert.match(shelfTileUnavailable(t, 17, false)!, /needs 4–16 players — uncheck some/)
+  assert.match(shelfTileUnavailable(t, 4, true)!, /switch to 4 Players/)
 })
 
 test('Handicap On hides the legs opts that single-leg build ignores; who throws first stays', () => {
@@ -417,7 +428,7 @@ test('shelfTileUnavailable and shelfWhyText cover 0–4 players and 2v2 Teams', 
   assert.ok(shelfTileUnavailable(byMode('beat_score'), 1, false))
   assert.ok(shelfTileUnavailable(byMode('scram'), 1, false))
   assert.match(shelfWhyText(PARTY_SHELF, 1, false),
-    /Party 501.*Gotcha.*Killer.*Tic-Tac-Toe.*Closest to the Pin.*Beat the Score.*Scram/)
+    /Party 501.*Party Tournament.*Gotcha.*Killer.*Tic-Tac-Toe.*Closest to the Pin.*Beat the Score.*Scram/)
   assert.ok(!/Golf/.test(shelfWhyText(PARTY_SHELF, 1, false)))
   // 2 players: Gotcha + Tic-Tac-Toe + Golf + Closest to the Pin ok, Killer blocked
   assert.equal(shelfTileUnavailable(byMode('gotcha'), 2, false), null)
@@ -427,7 +438,7 @@ test('shelfTileUnavailable and shelfWhyText cover 0–4 players and 2v2 Teams', 
   assert.ok(shelfTileUnavailable(byMode('killer'), 2, false))
   assert.equal(shelfTileUnavailable(byMode('beat_score'), 2, false), null)
   assert.equal(shelfTileUnavailable(byMode('scram'), 2, false), null)
-  assert.equal(shelfWhyText(PARTY_SHELF, 2, false), 'Unavailable for 2 players: Killer (3–4p).')
+  assert.equal(shelfWhyText(PARTY_SHELF, 2, false), 'Unavailable for 2 players: Party Tournament (4–16p) · Killer (3–4p).')
   // 3 players: Gotcha + Killer + Golf + Closest to the Pin ok, Tic-Tac-Toe blocked
   assert.equal(shelfTileUnavailable(byMode('killer'), 3, false), null)
   assert.equal(shelfTileUnavailable(byMode('golf'), 3, false), null)
@@ -436,7 +447,7 @@ test('shelfTileUnavailable and shelfWhyText cover 0–4 players and 2v2 Teams', 
   assert.equal(shelfTileUnavailable(byMode('beat_score'), 3, false), null)
   assert.equal(shelfTileUnavailable(byMode('scram'), 3, false), 'Scram needs 2 players or 2v2 Teams')
   assert.equal(shelfWhyText(PARTY_SHELF, 3, false),
-    'Unavailable for 3 players: Tic-Tac-Toe (2p or 2v2 Teams) · Scram (2p or 2v2 Teams).')
+    'Unavailable for 3 players: Party Tournament (4–16p) · Tic-Tac-Toe (2p or 2v2 Teams) · Scram (2p or 2v2 Teams).')
   // 4 players FFA: Tic-Tac-Toe blocked; Killer + Gotcha + Golf + Closest to the Pin ok
   assert.equal(shelfTileUnavailable(byMode('killer'), 4, false), null)
   assert.equal(shelfTileUnavailable(byMode('golf'), 4, false), null)

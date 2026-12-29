@@ -78,7 +78,7 @@ def mount(app, ctx, pipe):
         for an admin's PIN on a PIN-protected board; a plain one stays open."""
         body = body or BackupExport()
         if body.keys:
-            admins.require_admin(request, ctx, "key_backup")
+            admins.require_admin(request, ctx, "key_backup", fresh=True)
         if ctx.stats is None:
             raise HTTPException(status_code=503, detail="local stats are unavailable")
         cfg = backup.load_config(ctx.out_dir)

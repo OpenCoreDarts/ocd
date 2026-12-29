@@ -1,5 +1,5 @@
 /**
- * 📷 Camera viewer — the three feeds with the SAVED calibration drawn on them.
+ * 📷 Camera viewer — one feed per camera of the board, with the SAVED calibration drawn on it.
  *
  * A pull can nudge a camera under the drift gate, and answering "did a camera move?"
  * from the logs alone is slow. This answers it by looking. It is deliberately NOT the
@@ -12,11 +12,11 @@
  *
  * Generation counter: close-then-reopen within the 1s throttle must not leave the previous
  * setTimeouts alive. They would see a boolean "alive" flipped true by the new open and re-arm
- * a second set of chains (6 on the Pi instead of 3). Each chain captures the gen at open;
+ * a second set of chains. Each chain captures the gen at open;
  * close/open bumps gen so stale callbacks exit.
  *
  * Last drift + verify payloads are retained, and captureCamerasEvidence() builds a
- * labelled stack of all three feeds so a report from this pane does not only ship
+ * labelled stack of all feeds so a report from this pane does not only ship
  * whatever was scrolled into view.
 */
 import { $, esc } from '../lib/dom'
@@ -28,22 +28,55 @@ import { AT_BOARD, isAtBoard } from '../lib/admin_session'
 // calibrate.ts imports openCameras back; the cycle is safe — both are only called on a click.
 import { calibrate } from './calibrate'
 import { st } from '../lib/state'
-import { camerasPane, type FeedState } from '../lib/camera_notice'
+import { boardCams, camerasPane, type FeedState } from '../lib/camera_notice'
 import { camLabel, camLabelsFrom } from '../lib/calib_result'
 import { dismissCameraNotice, dismissDatasetHint, hideSevereForGame } from '../lib/camera_notice_store'
 import { requestUnlock } from '../lib/guest_lock'
 import { openCamerasGated, recalibrateGated } from '../lib/guest_lock_gates'
 
-const CAMS = [0, 1, 2]
+/** Opening this page starts cameras that are off, and gives one that failed a new try: asked once for each
+ * time it is opened. From then on its pictures keep them awake.*/
+let askedFor = -1
+
+/** The cameras the feeds are drawn for (drawFeeds).*/
+let CAMS: number[] = []
 let gen = 0
-const RAW: Record<number, boolean> = { 0: false, 1: false, 2: false }
-const calSaved: Record<number, boolean> = { 0: false, 1: false, 2: false }
+const RAW: Record<number, boolean> = {}
+const calSaved: Record<number, boolean> = {}
 /** What each feed's own request said: read by camerasPane() with the board's check.*/
-const FEED: Record<number, FeedState> = { 0: { cal: null }, 1: { cal: null }, 2: { cal: null } }
+const FEED: Record<number, FeedState> = {}
 
 /** Last successful/failed API payloads — snapped into feedback context.*/
 let lastDrift: any = null
 let lastVerify: any = null
+
+function feedRow(c: number): string {
+  return '<figure class="cam-row" id="cam-row-' + c + '"><img id="cam-feed-' + c + '" class="cam-pic" alt="">'
+    + '<figcaption class="cam-cap"><b id="cam-label-' + c + '" class="cam-name"></b>'
+    + '<span id="cam-fit-' + c + '" class="cam-state"></span>'
+    + '<button id="cam-toggle-' + c + '" type="button" class="cam-raw"></button></figcaption></figure>'
+}
+
+/** One feed for each camera the board has.*/
+function drawFeeds(): void {
+  const ids = boardCams(st.VIEW)
+  if (ids.join() === CAMS.join()) return
+  CAMS = ids
+  const feeds = $('cam-feeds')
+  feeds.style.setProperty('--cams', String(ids.length))
+  feeds.innerHTML = ids.map(feedRow).join('')
+  for (const c of ids) {
+    FEED[c] = { cal: null, raw: !!RAW[c] }
+    const key = $('cam-toggle-' + c)
+    const say = () => { key.textContent = RAW[c] ? 'Show rings' : 'Hide rings' }
+    say()
+    key.onclick = () => {
+      RAW[c] = !RAW[c]
+      FEED[c] = { ...FEED[c], raw: RAW[c] }
+      say()
+    }
+  }
+}
 
 function url(cam: number): string {
   const base = RAW[cam] ? '/camera/' + cam + '.jpg' : '/camera/' + cam + '/overlay.jpg'
@@ -72,13 +105,26 @@ function setFeed(cam: number, f: FeedState): void {
   paintFit()
 }
 
+function wake(): void {
+  void boardFetch('/cameras/wake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    .catch(() => undefined)
+}
+
+/** What the cameras are doing, from a refused picture (a relayed page may lose the header).*/
+function powerOf(r: Response): FeedState['power'] {
+  const said = r.headers.get('x-camera-state') || (st.VIEW && st.VIEW.camera_state)
+  return said === 'asleep' || said === 'waking' || said === 'failed' || said === 'on' ? said : null
+}
+
 function tick(cam: number, g: number): void {
   if (g !== gen) return
   const img = $('cam-feed-' + cam) as HTMLImageElement
   boardFetch(url(cam), { cache: 'no-store' }).then(async r => {
     if (g !== gen) return
     if (!r.ok) {                               // 503: no frame yet — keep trying, a USB cam recovers
-      setFeed(cam, { cal: FEED[cam].cal, down: r.status === 503 ? 'no picture — camera down?' : 'no picture (error ' + r.status + ')' })
+      let power = r.status === 503 ? powerOf(r) : null
+      if ((power === 'asleep' || power === 'failed') && askedFor !== g) { askedFor = g; power = 'waking'; wake() }
+      setFeed(cam, { cal: FEED[cam].cal, power, down: r.status === 503 ? 'no picture — camera down?' : 'no picture (error ' + r.status + ')' })
       setTimeout(() => tick(cam, g), 1500)
       return
     }
@@ -303,7 +349,7 @@ export function camerasFeedbackSnap(): Record<string, unknown> {
 }
 
 /**
- * Labelled stack of all three feeds + a text summary of the last drift/verify.
+ * Labelled stack of all feeds + a text summary of the last drift/verify.
  * Used as the feedback screenshot so the report always has every camera, not just
  * whatever was scrolled into the tablet viewport.
  * Returns base64 PNG (no data: prefix), or null if nothing was drawable.
@@ -444,8 +490,10 @@ function hasCameras(): boolean {
  * holds (no new route) and what each feed's own request said. `focus`: the camera a notice named —
  * the pane opens scrolled to it.*/
 function paintFit(focus?: number): void {
+  // the board named its cameras only after the page was opened: start again with those
+  if (boardCams(st.VIEW).join() !== CAMS.join()) { openCameras(focus); return }
   const cf = st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit
-  const v = camerasPane(cf, FEED, Date.now() / 1000, hasCameras())
+  const v = camerasPane(cf, FEED, Date.now() / 1000, hasCameras(), CAMS)
   const key = JSON.stringify([v, FEED])
   if (key !== lastPaint) {
     lastPaint = key
@@ -464,7 +512,8 @@ function paintFit(focus?: number): void {
     steps.classList.toggle('hidden', !(v.status.steps && v.status.steps.length))
     for (const c of CAMS) {
       const cam = v.cams[c]
-      $('cam-label-' + c).textContent = cam.name
+      // too narrow for one line: the name breaks before its position, not inside it
+      $('cam-label-' + c).textContent = cam.name.replace(/\(.*\)/, p => p.replace(/ /g, '\u00a0'))
       ;($('cam-feed-' + c) as HTMLImageElement).alt = cam.name
       const line = $('cam-fit-' + c)
       // one line, its parts as spans: beside a portrait picture each part takes its own line (CSS)
@@ -483,6 +532,7 @@ function paintFit(focus?: number): void {
 
 export function openCameras(focus?: number): void {
   showScreen('cameras-pane')
+  drawFeeds()
   for (const c of CAMS) FEED[c] = { cal: null, raw: !!RAW[c] }   // each feed says again what it sees
   lastPaint = ''
   paintFit(typeof focus === 'number' ? focus : undefined)
@@ -526,10 +576,7 @@ export function init(): void {
   }
   // Camera standby: the start screen's "Cameras off · tap to wake" and the status line's
   // "did not start · tap to try again". The next /status shows waking, then on (or failed).
-  window.wakeCameras = () => {
-    void boardFetch('/cameras/wake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .catch(() => undefined)
-  }
+  window.wakeCameras = wake
   window.dismissDatasetHint = () => {               // the status line's ✕ on the dataset hint
     dismissDatasetHint()
     const d = document.getElementById('drift')
@@ -548,11 +595,5 @@ export function init(): void {
       void calibrate()
     })
   }
-  for (const c of CAMS) {
-    $('cam-toggle-' + c).onclick = () => {
-      RAW[c] = !RAW[c]
-      FEED[c] = { ...FEED[c], raw: RAW[c] }
-      $('cam-toggle-' + c).textContent = RAW[c] ? 'Show rings' : 'Hide rings'
-    }
-  }
+  drawFeeds()
 }

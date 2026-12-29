@@ -389,6 +389,10 @@ _CAL_MIN_WIRES = CAL_MIN_WIRES
 _CAL_MIN_WIRES_CONFIRMED = env_num("DT_CAL_MIN_WIRES_CONFIRMED", CAL_MIN_WIRES_CONFIRMED, int)
 _CAL_CONFIRM_FLIPS = env_num("DT_CAL_CONFIRM_FLIPS", CAL_CONFIRM_FLIPS, int)
 _CAL_MAX_INTERP = CAL_MAX_INTERP
+# A camera that does not fit gets this many pictures in one press on Calibrate, the first one included; no new one is
+# taken once this many seconds have gone by.
+CAL_PICTURES = env_num("DT_CAL_PICTURES", 4, int)
+CAL_PICTURES_S = _env_s("DT_CAL_PICTURES_S", 12.0)
 # What a camera that failed is told about its picture (trainer.calib_attempt.picture_facts). Good pictures measure
 # 200-250 / under 5 % / 0.27-0.40; the solver starts to fail near 125 / 20 % / 0.70. Only a clear case gets a hint.
 CAL_HINT_DARK = env_num("DT_CAL_HINT_DARK", 150.0)

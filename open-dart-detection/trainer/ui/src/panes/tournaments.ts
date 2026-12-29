@@ -17,7 +17,13 @@ import { st } from '../lib/state'
 import { zoomReset } from '../lib/board'
 import { validPlayer } from './users'
 import { startWithAnswers } from './sharing'
-import { loadStarterMode } from './settings'
+import { createRequest, openCreateForm } from './tournament_create'
+import { openPlayoffs, playoffsRequest } from './tournament_playoffs'
+import { forgetReady, poolListHtml, poolMatches, poolTableHtml, renderReady, showAllMatches, startKey } from './tournament_pool'
+import { entrantName as nameOf, friendlyWhy, poolDoneText, poolMeta, type Slot } from '../lib/tournament_pool'
+import { TOURNAMENT, formatLabel, legsLabel, rulesText, tournamentValues } from '../lib/tournament_setup'
+import { seatRows } from '../lib/seat_rows'
+import type { SeatValues } from '../lib/setup_schema'
 import { boardFetch } from '../lib/transport'
 import { renderView } from '../app/render'
 import { clearDarts } from '../app/visit'
@@ -30,10 +36,6 @@ export function currentView(): 'trainer' | 'play' | 'tournaments' {
 // Re-export so older imports of setView from tournaments keep working.
 export { setView }
 
-// Best-of UI → stored legs_to_win (first-to-N)
-const BESTOF_TO_LEGS: Record<string, number> = { '1': 1, '3': 2, '5': 3, '7': 4 }
-const LEGS_TO_BESTOF: Record<number, string> = { 1: 'Bo1', 2: 'Bo3', 3: 'Bo5', 4: 'Bo7' }
-
 type Screen = 'list' | 'create' | 'detail'
 
 let screen: Screen = 'list'
@@ -42,6 +44,15 @@ let activeTid: string | null = null
 let detail: any = null
 /** Draw-order working copy (entrant_ids) before confirm.*/
 let drawOrder: string[] = []
+/** Create was opened from Play: Cancel goes back there.*/
+let createFromPlay = false
+/** The playoffs step of an open pool is on screen.*/
+let choosingPlayoffs = false
+/** An open pool's "+ Add player" is open.*/
+let adding = false
+/** The next player's own rules, with handicap on.*/
+let newRules: SeatValues = {}
+let startingMatch = false
 /** Tid of the match we launched — return to bracket on game over.*/
 let playingTid: string | null = null
 /**
@@ -61,31 +72,35 @@ function setMsg(s: string): void {
   if (el) el.textContent = s
 }
 
-function bestOfLabel(legs: number | null | undefined): string {
-  if (legs == null) return ''
-  return LEGS_TO_BESTOF[legs] || ('first to ' + legs)
-}
+function entrantName(eid: string | null | undefined): string { return nameOf(detail, eid) }
 
-function entrantName(eid: string | null | undefined): string {
-  if (!eid || !detail) return 'TBD'
-  const e = detail.entrants && detail.entrants[eid]
-  if (!e) return '?'                       // never an internal id
-  return e.retired ? (e.name + ' (retired)') : e.name
-}
+const isPool = (): boolean => detail?.format === 'open_pool'
+/** An open pool that still takes players and matches; its playoffs are a bracket like any other.*/
+const inPool = (): boolean => isPool() && !detail.completed && !detail.cancelled
+  && (!detail.engine || detail.engine.phase === 'pool')
 
-function formatLabel(fmt: string): string {
-  return ({ single_elim: 'Single elim', round_robin: 'Round robin',
-    double_elim: 'Double elim' } as Record<string, string>)[fmt] || fmt
+/** One POST with a body; on a refusal the board's own words stand in the view's line.*/
+async function send<T = any>(path: string, body: unknown, busy: string, failed: string): Promise<T | null> {
+  setMsg(busy)
+  const r = await req<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  // req() writes errors to #msg (game status); surface them here too
+  setMsg(r ? '' : (($('msg') && $('msg')!.textContent) || failed))
+  return r
 }
+const cupPath = (step = ''): string => '/tournament/' + encodeURIComponent(activeTid || '') + step
 
 /** How many steps into the view (pane_nav's ViewNav via app/views): the list 1 (back from it is
- *  the Trainer view), a new cup or a cup 2, its draw order 3; 0 whenever the
+ *  the Trainer view), a new cup or a cup 2, its draw order or its playoffs 3; 0 whenever the
  *  view is not on screen.*/
 function navDepth(): number {
   const root = $('tournaments-root')
   if (!root || root.classList.contains('hidden')) return 0
   if (screen === 'list') return 1
-  if (screen === 'detail' && !$('t-draw-block')?.classList.contains('hidden')) return 3
+  if (screen === 'detail' && (choosingPlayoffs || !$('t-draw-block')?.classList.contains('hidden'))) return 3
   return 2
 }
 
@@ -104,11 +119,18 @@ function navBack(popovers = true): boolean {
   hideMenu()
   hideRetirePick()
   const d = navDepth()
-  if (d === 3) { drawOrder = []; renderDetail(); viewNavChanged(); return true }
+  if (d === 3) { drawOrder = []; choosingPlayoffs = false; renderDetail(); viewNavChanged(); return true }
   if (d === 1) { setView('trainer'); viewNavChanged(); return true }   // the list → Trainer
   drawOrder = []
+  if (screen === 'create' && createFromPlay) { leaveToPlay(); return true }
   void loadList()
   return true
+}
+
+function leaveToPlay(): void {
+  createFromPlay = false
+  setView('play')
+  viewNavChanged()
 }
 
 /** Entered via app/views setView('tournaments').*/
@@ -191,53 +213,34 @@ async function loadList(): Promise<void> {
 }
 
 // --- create --------------------------------------------------------------------
-function openCreate(): void {
+function openCreate(names: string[] = []): void {
   setMsg('')
+  createFromPlay = names.length > 0
   showScreen('create')
-  const name = $('t-create-name') as HTMLInputElement | null
-  if (name) name.value = ''
-  const fmt = $('t-create-format') as HTMLSelectElement | null
-  if (fmt) fmt.value = 'single_elim'
-  const bestOf = $('t-create-bestof') as HTMLSelectElement | null
-  if (bestOf) bestOf.value = '3'
-  const fin = $('t-create-final') as HTMLSelectElement | null
-  if (fin) fin.value = ''
-  const rk = $('t-create-ranked') as HTMLInputElement | null
-  if (rk) rk.checked = true
-  const starter = $('t-create-starter') as HTMLSelectElement | null
-  if (starter) starter.value = loadStarterMode()
+  openCreateForm(names)
+}
+
+/** Play's Party Tournament: a new open pool with the checked players in it.*/
+export function openPartyTournament(names: string[]): void {
+  setView('tournaments')
+  openCreate(names)
 }
 
 async function submitCreate(): Promise<void> {
-  const name = (($('t-create-name') as HTMLInputElement).value || '').trim()
-  if (name.length < 2) { setMsg('give it a name'); return }
-  const format = ($('t-create-format') as HTMLSelectElement).value
-  const bestof = ($('t-create-bestof') as HTMLSelectElement).value
-  const legs = BESTOF_TO_LEGS[bestof] || 2
-  const finalSel = ($('t-create-final') as HTMLSelectElement).value
-  const final_legs = finalSel ? (BESTOF_TO_LEGS[finalSel] || null) : null
-  const ranked = ($('t-create-ranked') as HTMLInputElement).checked
-  const starterEl = $('t-create-starter') as HTMLSelectElement | null
-  const starter_mode = (starterEl && starterEl.value) || loadStarterMode()
-  setMsg('creating…')
-  const body: any = { name, format, legs_to_win: legs, ranked, starter_mode }
-  if (final_legs != null && final_legs !== legs) body.final_legs_to_win = final_legs
-  const r = await req<{ tournament_id?: string }>('/tournament/new', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  // req() writes errors to #msg (game status); surface them here too
-  if (!r || !r.tournament_id) {
-    setMsg(($('msg') && $('msg')!.textContent) || 'create failed')
-    return
-  }
-  setMsg('')
+  const made = createRequest()
+  if ('error' in made) { setMsg(made.error); return }
+  const go = $('t-create-go') as HTMLButtonElement
+  go.disabled = true                                  // a second tap would make a second tournament
+  const r = await send<{ tournament_id?: string }>('/tournament/new', made.body, 'creating…', 'create failed')
+  go.disabled = false
+  if (!r || !r.tournament_id) return
+  createFromPlay = false
   await openTournament(r.tournament_id)
 }
 
 // --- detail --------------------------------------------------------------------
 async function openTournament(tid: string): Promise<void> {
+  if (activeTid !== tid) { choosingPlayoffs = false; adding = false; newRules = {}; forgetReady() }
   activeTid = tid
   showScreen('detail')
   await loadDetail(tid)
@@ -270,21 +273,22 @@ function renderDetail(): void {
   const cfg = detail.cfg || {}
   if (metaEl) {
     metaEl.textContent = [
-      formatLabel(detail.format || ''),
-      bestOfLabel(cfg.legs_to_win),
-      cfg.final_legs_to_win ? ('final ' + bestOfLabel(cfg.final_legs_to_win)) : null,
-      cfg.ranked ? 'ranked when eligible' : 'friendly',
+      isPool() ? poolMeta(detail) : null,
+      ...(isPool() ? [] : [formatLabel(detail.format || ''), rulesText(cfg.start, cfg.out), legsLabel(cfg.legs_to_win),
+        cfg.final_legs_to_win ? 'final ' + legsLabel(cfg.final_legs_to_win) : null, cfg.handicap ? 'handicap' : null]),
+      cfg.ranked ? 'ranked when both have an ID' : 'friendly',
       detail.cancelled ? 'deleted' : (detail.completed ? 'complete' : null),
     ].filter(Boolean).join(' · ')
   }
 
-  const preDraw = detail.order == null
-  const drawn = detail.order != null
+  const drawn = isPool() || detail.order != null       // an open pool has no draw
+  const preDraw = !drawn
   const finished = !!(detail.completed || detail.cancelled)
 
   const entrantsBlock = $('t-entrants-block')
   const drawBlock = $('t-draw-block')
   const bracketBlock = $('t-bracket-block')
+  const playoffsBlock = $('t-playoffs-block')
   const cancelBtn = $('t-menu-cancel')
   if (cancelBtn) cancelBtn.classList.toggle('hidden', finished)
   // the ⋯ menu offers Void / Retire only when they can apply
@@ -294,8 +298,8 @@ function renderDetail(): void {
   if (menuBtn) menuBtn.classList.toggle('hidden', finished)
   hideRetirePick()
 
-  // Hide all three, then show the right stage
-  for (const el of [entrantsBlock, drawBlock, bracketBlock]) {
+  // Hide them all, then show the right stage
+  for (const el of [entrantsBlock, drawBlock, bracketBlock, playoffsBlock]) {
     if (!el) continue
     el.classList.add('hidden')
     el.classList.remove('flex')
@@ -304,16 +308,11 @@ function renderDetail(): void {
   if (finished && preDraw) {
     // cancelled before draw — show read-only entrant list if any
     showEntrantsBlock()
-    const addRow = $('t-entrant-name')?.parentElement
-    const gotoDraw = $('t-goto-draw')
-    if (addRow) addRow.classList.add('hidden')
-    if (gotoDraw) gotoDraw.classList.add('hidden')
-    $('t-roster')?.classList.add('hidden')
+    $('t-add')?.classList.add('hidden')
+    $('t-goto-draw')?.classList.add('hidden')
   } else if (preDraw && screen === 'detail') {
-    const addRow = $('t-entrant-name')?.parentElement
-    const gotoDraw = $('t-goto-draw')
-    if (addRow) addRow.classList.remove('hidden')
-    if (gotoDraw) gotoDraw.classList.remove('hidden')
+    $('t-add')?.classList.remove('hidden')
+    $('t-goto-draw')?.classList.remove('hidden')
     // default: entrants; draw block only after "Set draw order"
     if (drawOrder.length && Object.keys(detail.entrants || {}).length >= 2
         && drawOrder.every(id => detail.entrants[id])) {
@@ -322,7 +321,11 @@ function renderDetail(): void {
     } else {
       showEntrantsBlock()
     }
+  } else if (choosingPlayoffs && canPlayOff()) {
+    playoffsBlock?.classList.remove('hidden')
+    playoffsBlock?.classList.add('flex')
   } else if (drawn) {
+    choosingPlayoffs = false
     showBracketBlock()
   }
 
@@ -330,6 +333,8 @@ function renderDetail(): void {
 
 function showEntrantsBlock(): void {
   drawOrder = []
+  $('t-goto-draw')?.before($('t-add')!)
+  paintAdd(false)
   const block = $('t-entrants-block')
   if (block) { block.classList.remove('hidden'); block.classList.add('flex') }
   const box = $('t-entrants')
@@ -347,6 +352,26 @@ function showEntrantsBlock(): void {
   const go = $('t-goto-draw') as HTMLButtonElement | null
   if (go) go.disabled = entries.length < 2
   void loadRoster()
+}
+
+/** `quiet`: something else on the screen is the thing to do.*/
+function paintAdd(quiet: boolean): void {
+  const go = $('t-entrant-add')
+  if (go) {
+    go.className = 'px-4 py-2 rounded-theme font-bold '
+      + (quiet ? 'bg-surface-3 active:bg-surface-2' : 'bg-accent active:bg-accent-active text-accent-contrast')
+  }
+  const box = $('t-add-rules')
+  if (!box) return
+  box.textContent = ''
+  const cfg = detail?.cfg || {}
+  if (!cfg.handicap) return
+  const values = { ...tournamentValues('off'), start: cfg.start || 501, finish: cfg.out || 'double', handicap: true }
+  const rows = seatRows(TOURNAMENT, { n: 2, values, seats: newRules }, ['The next player'], (id, row) => {
+    newRules = { ...newRules, [id]: row }
+    paintAdd(quiet)
+  })
+  if (rows) box.appendChild(rows)
 }
 
 /** The board's players as one tap each. The datalist this replaced showed nothing
@@ -367,9 +392,8 @@ function renderRoster(): void {
   const box = $('t-roster')
   if (!box) return
   box.innerHTML = ''
-  const addRow = $('t-entrant-name')?.parentElement
-  const open = !!detail && detail.order == null && !(detail.completed || detail.cancelled)
-    && !(addRow && addRow.classList.contains('hidden'))
+  const open = !!detail && (inPool() || detail.order == null) && !(detail.completed || detail.cancelled)
+    && !$('t-add')?.classList.contains('hidden')
   const entered = enteredNames()
   // an ended guest is never offered as a local player;: nor is any closed name
   const free = roster.filter(p => p.name && !entered.has(p.name.trim().toLowerCase())
@@ -394,27 +418,28 @@ function renderRoster(): void {
   }
 }
 
-/** The entered names as the board compares them: trimmed, case-folded (identity.normalize_player).*/
+/** The names that are in, as the board compares them: trimmed, case-folded (identity.normalize_player).
+ *  Whoever left an open pool is not: adding them brings the same player back.*/
 function enteredNames(): Set<string> {
-  return new Set(Object.values(detail?.entrants || {})
+  return new Set(Object.values(detail?.entrants || {}).filter((e: any) => !e?.retired)
     .map((e: any) => String(e?.name || '').trim().toLowerCase()))
 }
 
 /** POST one entrant, then reload the detail. False when the board refused it.*/
 async function postEntrant(name: string): Promise<boolean> {
   if (!activeTid) return false
-  setMsg('adding…')
-  const r = await req('/tournament/' + encodeURIComponent(activeTid) + '/entrant', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  })
-  if (!r) {
-    setMsg(($('msg') && $('msg')!.textContent) || 'add failed')
-    return false
-  }
-  setMsg('')
+  const own = newRules.start?.[0], out = newRules.double_out?.[0]
+  const body = { name, ...(own ? { start: own } : {}), ...(out ? { out: out === 'off' ? 'straight' : 'double' } : {}) }
+  const r = await send<{ entrant_id: string }>(cupPath('/entrant'), body, 'adding…', 'add failed')
+  if (!r) return false
+  const back = !!detail?.entrants?.[r.entrant_id]?.retired
+  newRules = {}
   await loadDetail(activeTid)
+  const e = detail?.entrants?.[r.entrant_id]
+  if (back && e) {                      // after the reload, which clears the line
+    const cfg = detail.cfg || {}
+    setMsg(e.name + ' is back' + (cfg.handicap ? ' · ' + rulesText(e.start || cfg.start, e.out || cfg.out) : ''))
+  }
   return true
 }
 
@@ -488,18 +513,35 @@ function shuffleDraw(): void {
 
 async function confirmDraw(): Promise<void> {
   if (!activeTid || drawOrder.length < 2) return
-  setMsg('drawing…')
-  const r = await req('/tournament/' + encodeURIComponent(activeTid) + '/draw', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ order: drawOrder }),
-  })
-  if (!r) {
-    setMsg(($('msg') && $('msg')!.textContent) || 'draw failed')
-    return
-  }
+  if (!await send(cupPath('/draw'), { order: drawOrder }, 'drawing…', 'draw failed')) return
   drawOrder = []
-  setMsg('')
+  await loadDetail(activeTid)
+}
+
+// --- an open pool's playoffs ------------------------------------------------------
+/** Two players still in and nothing in flight: the pool can be closed.*/
+function canPlayOff(): boolean {
+  return inPool() && !!detail.engine && !detail.in_flight
+    && (detail.standings || []).filter((r: any) => !r.left).length >= 2
+}
+
+function showPlayoffs(): void {
+  if (!canPlayOff()) return
+  choosingPlayoffs = true
+  openPlayoffs(detail)
+  renderDetail()
+  viewNavChanged()
+}
+
+async function submitPlayoffs(): Promise<void> {
+  if (!activeTid) return
+  const go = $('t-po-go') as HTMLButtonElement
+  go.disabled = true
+  const r = await send(cupPath('/playoffs'), playoffsRequest(), 'starting the playoffs…', 'could not start the playoffs')
+  go.disabled = false
+  if (!r) return
+  choosingPlayoffs = false
+  adding = false
   await loadDetail(activeTid)
 }
 
@@ -507,54 +549,80 @@ async function confirmDraw(): Promise<void> {
 function showBracketBlock(): void {
   const block = $('t-bracket-block')
   if (block) { block.classList.remove('hidden'); block.classList.add('flex') }
-  renderNextUp()
-  renderBracket()
+  const slots: Slot[] = detail.playable_slots || []
+  const pool = inPool()
+  const matches = pool ? poolMatches(detail, slots) : slots
+  renderReady(detail, pool && !detail.in_flight && slots.length > 0, showBracketBlock)
+  renderNextUp(matches[0])
+  renderBracket(matches)
+  renderPoolBar(pool, slots.length)
   renderStandings()
 }
 
-function renderNextUp(): void {
+/** The best match for whoever is ready, with the screen's one filled key.*/
+function renderNextUp(next: Slot | undefined): void {
   const nextBox = $('t-next-up')
   const flightBox = $('t-in-flight')
   if (!detail || !nextBox || !flightBox) return
 
-  if (detail.in_flight && detail.live_match) {
-    nextBox.classList.add('hidden')
-    flightBox.classList.remove('hidden')
-    const lm = detail.live_match
+  const lm = detail.in_flight && detail.live_match
+  flightBox.classList.toggle('hidden', !lm)
+  nextBox.classList.toggle('hidden', !!lm || !next || !!(detail.completed || detail.cancelled))
+  if (lm) {
     const names = (lm.players && lm.players.length)
       ? lm.players
       : (lm.entrants || []).map((id: string) => entrantName(id))
     const lab = $('t-in-flight-label')
-    if (lab) {
-      lab.textContent = (names[0] || '?') + ' vs ' + (names[1] || '?')
-        + ' · ' + bestOfLabel(lm.legs_to_win)
-    }
+    if (lab) lab.textContent = (names[0] || '?') + ' vs ' + (names[1] || '?') + ' · ' + legsLabel(lm.legs_to_win)
     return
   }
+  if (!next) return
+  $('t-next-label')!.textContent = entrantName(next.a) + ' vs ' + entrantName(next.b)
+  $('t-next-sub')!.textContent = [ownRules(next.a), ownRules(next.b), legsLabel(next.legs_to_win), rankedLabel(next)]
+    .filter(Boolean).join(' · ')
+  ;($('t-start-match') as HTMLElement).dataset.slot = next.slot_id
+}
 
-  flightBox.classList.add('hidden')
-  const nxt = detail.next_match
-  if (!nxt || detail.completed) {
-    nextBox.classList.add('hidden')
-    return
-  }
-  nextBox.classList.remove('hidden')
-  const lab = $('t-next-label')
-  if (lab) {
-    lab.textContent = entrantName(nxt.a) + ' vs ' + entrantName(nxt.b)
-      + ' · ' + bestOfLabel(nxt.legs_to_win)
-      + ' · ' + rankedLabel(nxt.legs_to_win, nxt.a, nxt.b)
-  }
+/** A handicapped player's rules, by name; '' for whoever plays the tournament's own.*/
+function ownRules(eid: string | null): string {
+  const e = eid && detail.entrants[eid]
+  if (!e || !(e.start || e.out)) return ''
+  return e.name + ' ' + rulesText(e.start || detail.cfg.start, e.out || detail.cfg.out)
+}
+
+/** Under an open pool's table: more players, and its end. The playoffs are the thing to do once no
+ *  match is left.*/
+function renderPoolBar(pool: boolean, open: number): void {
+  const bar = $('t-pool-bar')
+  const add = $('t-add')
+  if (!bar || !add) return
+  bar.classList.toggle('hidden', !pool)
+  bar.classList.toggle('flex', pool)
+  $('t-pool-done')!.textContent = pool && open ? poolDoneText(detail) : ''
+  $('t-pool-done')!.classList.toggle('hidden', !$('t-pool-done')!.textContent)
+  if (!pool) { if (isPool()) add.classList.add('hidden'); return }
+  const waiting = Object.keys(detail.entrants || {}).length < 2
+  const last = canPlayOff() && !open
+  const go = $('t-pool-playoffs')!
+  go.classList.toggle('hidden', !canPlayOff())
+  go.className = go.className.replace(/ (bg-surface-1 ring-1 ring-tournament-text|bg-accent text-accent-contrast)/,
+    last ? ' bg-accent text-accent-contrast' : ' bg-surface-1 ring-1 ring-tournament-text')
+  bar.after(add)
+  $('t-pool-add')!.classList.toggle('hidden', waiting)
+  $('t-pool-add')!.setAttribute('aria-expanded', adding || waiting ? 'true' : 'false')
+  add.classList.toggle('hidden', !(adding || waiting))
+  paintAdd(!waiting)
+  if (adding || waiting) void loadRoster()
 }
 
 /** Why is this match ranked or friendly? Advisory — the runner re-checks identities at match
  * start (a key claimed after entry still ranks), but "friendly and here is WHY" beats the bare
  * FRIENDLY badge the player puzzled over (Bo1 never ranks — one leg mostly
  * measures who threw first; first-to-2 makes both players break).*/
-function rankedLabel(legsToWin: number, a: string | null, b: string | null): string {
+function rankedLabel(s: Slot): string {
   if (!detail || !detail.cfg || !detail.cfg.ranked) return 'friendly'
-  if (legsToWin < 2) return 'friendly (Bo1 never ranks)'
-  const noId = [a, b].filter(e => e && detail.entrants && detail.entrants[e]
+  if (s.friendly) return 'friendly (' + friendlyWhy(s.friendly) + ')'
+  const noId = [s.a, s.b].filter(e => e && detail.entrants && detail.entrants[e]
                                   && !detail.entrants[e].npub)
   if (noId.length) {
     return 'friendly (' + noId.map(e => entrantName(e as string)).join(' & ') + ': no player ID)'
@@ -562,15 +630,21 @@ function rankedLabel(legsToWin: number, a: string | null, b: string | null): str
   return 'ranked'
 }
 
-function renderBracket(): void {
+function renderBracket(matches: Slot[]): void {
   const box = $('t-bracket')
   if (!box || !detail) return
   const eng = detail.engine
   if (!eng) {
-    box.innerHTML = '<div class="text-ink-faint text-sm">no bracket yet</div>'
+    box.innerHTML = '<div class="text-ink-faint text-sm">'
+      + (isPool() ? 'Add two players to begin.' : 'no bracket yet') + '</div>'
     return
   }
   const fmt = eng.format || detail.format
+  if (fmt === 'open_pool') {
+    box.innerHTML = eng.playoffs ? renderPlayoffRounds(eng.playoffs)
+      : (detail.in_flight || detail.cancelled ? '' : poolListHtml(detail, matches))
+    return
+  }
   if (fmt === 'single_elim') {
     box.innerHTML = renderSingleElim(eng)
   } else if (fmt === 'round_robin') {
@@ -583,7 +657,17 @@ function renderBracket(): void {
   }
 }
 
-function renderSingleElim(eng: any): string {
+/** A pool's playoffs: a single elimination with a prefix on its keys, and the match for third.*/
+function renderPlayoffRounds(po: any): string {
+  if (!po.size) return ''
+  const third = po.bronze
+    ? '<div class="mb-2"><div class="text-xs text-ink-faint mb-1">3rd place</div>'
+      + slotCard('po-bronze', po.bronze_pair[0], po.bronze_pair[1], po.results['po-bronze'], null) + '</div>'
+    : ''
+  return renderSingleElim(po, 'po-') + third
+}
+
+function renderSingleElim(eng: any, prefix = ''): string {
   const rounds: any[][] = eng.rounds || []
   const results = eng.results || {}
   const byes = new Set((eng.byes || []).map((b: any) => Array.isArray(b) ? b[0] : b))
@@ -594,7 +678,7 @@ function renderSingleElim(eng: any): string {
     html += '<div class="mb-2"><div class="text-xs text-ink-faint mb-1">Round ' + r
       + (r === rounds.length - 1 ? ' · Final' : '') + '</div>'
     for (let m = 0; m < nSlots; m++) {
-      const sid = 'se-r' + r + '-m' + m
+      const sid = prefix + 'se-r' + r + '-m' + m
       const a = rounds[r - 1][2 * m]
       const b = rounds[r - 1][2 * m + 1]
       const res = results[sid]
@@ -650,7 +734,7 @@ function renderDoubleElim(eng: any): string {
   return html || '<div class="text-ink-faint text-sm">empty bracket</div>'
 }
 
-function slotCard(_sid: string, a: string | null, b: string | null, res: any, note: string | null): string {
+function slotCard(sid: string, a: string | null, b: string | null, res: any, note: string | null): string {
   // No slot id on the card: it is the board's key, never a player's word
   if (note === 'bye') {
     // a bye has one player and no opponent — never "vs TBD" or "wins 0–0"
@@ -674,6 +758,14 @@ function slotCard(_sid: string, a: string | null, b: string | null, res: any, no
   } else if (a && b && !note) {
     status = 'ready'
     cls = 'bg-surface-2 ring-1 ring-info-active/40'
+    // any match that is ready can be played now, not only the suggested one
+    const open = !detail.in_flight && !detail.completed && !detail.cancelled
+      && (detail.playable_slots || []).find((s: Slot) => s.slot_id === sid)
+    if (open) {
+      return '<div class="rounded-theme ' + cls + ' pl-3 pr-1.5 py-1.5 mb-1.5 flex items-center gap-2">'
+        + '<span class="flex-1 min-w-0 break-words text-sm font-semibold">' + esc(an) + ' vs ' + esc(bn) + '</span>'
+        + startKey(detail, open) + '</div>'
+    }
   } else if (!a || !b) {
     status = note || 'waiting'
   }
@@ -694,6 +786,7 @@ function renderStandings(): void {
     return
   }
   const complete = !!(detail.completed || (detail.engine && detail.engine.complete))
+  const playedOff = isPool() && !!detail.engine?.playoffs?.size      // the figures are the pool's own
   let html = ''
   if (complete && rows.length) {
     // The winner gets a MOMENT, not a table row (after taking the
@@ -705,9 +798,11 @@ function renderStandings(): void {
       + '<div class="text-[1.6rem] font-extrabold text-accent-text mt-1">'
       + esc(entrantName(w.entrant)) + '</div>'
       + '<div class="text-xs text-accent-text/70 mt-0.5">tournament winner'
-      + (w.wins != null ? ' · ' + esc(w.wins) + 'W ' + esc(w.losses || 0) + 'L' : '') + '</div></div>'
+      + (w.wins != null ? ' · ' + (playedOff ? 'pool ' : '') + esc(w.wins) + 'W ' + esc(w.losses || 0) + 'L' : '') + '</div></div>'
   }
-  html += '<div class="text-xs text-ink-faint mb-1">Standings</div>'
+  html += '<div class="text-xs text-ink-faint mb-1">Standings'
+    + (playedOff ? ' · games of the pool' : '') + '</div>'
+  if (isPool()) { box.innerHTML = html + poolTableHtml(detail, complete); return }
   for (const row of rows) {
     const isW = complete && row === rows[0]
     html += '<div class="flex gap-2 text-sm rounded-theme px-3 py-1.5 '
@@ -726,21 +821,26 @@ function renderStandings(): void {
 }
 
 // --- match start / resume ------------------------------------------------------
-async function startMatch(): Promise<void> {
-  if (!activeTid || !detail || !detail.next_match) return
-  const slotId = detail.next_match.slot_id
+async function startMatch(slotId: string | undefined): Promise<void> {
+  if (!activeTid || !detail || !slotId || startingMatch) return
+  startingMatch = true
+  try { await askAndStart(slotId) } finally { startingMatch = false }
+}
+
+async function askAndStart(slotId: string): Promise<void> {
   setMsg('starting match…')
-  const path = '/tournament/' + encodeURIComponent(activeTid) + '/match/start'
+  const path = cupPath('/match/start')
   const out = await startWithAnswers<GameView>((can_ask) => boardPost(path, { slot_id: slotId, can_ask }))
   if (!out) { setMsg(''); return }                    // Cancel on a player's question: no match
   const r = said(out)
   if (!r) {
     const why = ($('msg') && $('msg')!.textContent) || 'start failed'
     // the board may have moved the bracket on (walkovers): show what it is now
-    await loadDetail(activeTid)
+    await loadDetail(activeTid!)
     setMsg(why)
     return
   }
+  forgetReady()                                       // whoever was ready is playing now
   playingTid = activeTid
   enterGameFromTournament(r, '')
 }
@@ -933,6 +1033,9 @@ function retireEntrant(): void {
   const box = $('t-retire-list')
   const pick = $('t-retire-pick')
   if (!box || !pick) return
+  $('t-retire-why')!.textContent = inPool()
+    ? 'Who is leaving? Their results stay. + Add player brings them back.'
+    : 'Retire which player? Their remaining matches become walkovers.'
   box.innerHTML = ''
   for (const eid of ids) {
     const b = document.createElement('button')
@@ -954,7 +1057,8 @@ function hideRetirePick(): void {
 async function retireOne(eid: string): Promise<void> {
   if (!activeTid || !detail) return
   const name = entrantName(eid)
-  if (!confirm('Retire ' + name + '? Their remaining matches become walkovers.')) return
+  if (!confirm('Retire ' + name + '? ' + (inPool() ? 'Their results stay, and they get no more matches.'
+    : 'Their remaining matches become walkovers.'))) return
   hideRetirePick()
   const r = await req('/tournament/' + encodeURIComponent(activeTid) + '/retire', {
     method: 'POST',
@@ -1018,7 +1122,7 @@ export function init(): void {
   $('t-new-btn')!.onclick = () => openCreate()
   $('t-create-go')!.onclick = () => { void submitCreate() }
 
-  $('t-create-cancel')!.onclick = () => { void loadList() }
+  $('t-create-cancel')!.onclick = () => { if (createFromPlay) leaveToPlay(); else void loadList() }
   $('t-detail-back')!.onclick = () => { navBack(false) }
 
   $('t-entrant-add')!.onclick = () => { void addEntrant() }
@@ -1028,7 +1132,15 @@ export function init(): void {
   $('t-goto-draw')!.onclick = () => beginDraw()
   $('t-draw-shuffle')!.onclick = () => shuffleDraw()
   $('t-draw-confirm')!.onclick = () => { void confirmDraw() }
-  $('t-start-match')!.onclick = () => { void startMatch() }
+  $('t-start-match')!.onclick = () => { void startMatch($('t-start-match')!.dataset.slot) }
+  $('t-bracket')!.addEventListener('click', (ev: MouseEvent) => {
+    const b = (ev.target as HTMLElement).closest('button')
+    if (b?.dataset.start) void startMatch(b.dataset.start)
+    else if (b?.id === 't-pool-all') { showAllMatches(); showBracketBlock() }
+  })
+  $('t-pool-add')!.onclick = () => { adding = !adding; showBracketBlock() }
+  $('t-pool-playoffs')!.onclick = () => showPlayoffs()
+  $('t-po-go')!.onclick = () => { void submitPlayoffs() }
   $('t-resume-match')!.onclick = () => { void resumeMatch() }
 
   $('t-detail-menu')!.onclick = (ev) => {

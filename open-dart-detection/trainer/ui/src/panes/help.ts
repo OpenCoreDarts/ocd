@@ -172,6 +172,18 @@ const RULES: Record<string, {title: string, html: string}> = {
       <li>The skipped player stays in the game and comes up again on their next turn.</li>
       <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish.</li>
     </ul>`},
+  party_tournament:{title:"Party Tournament",html:`
+    <p><b>Goal:</b> play a whole evening on one board, with as many short matches as you like, and one winner at the end.</p>
+    <ul class="list-disc pl-5 space-y-1 mt-2">
+      <li><b>Players:</b> 4 to 16. Check them in Play, then tap the tile.</li>
+      <li><b>Open pool:</b> everybody meets everybody at most once, in any order. The board suggests who should play next, and you can start any other match.</li>
+      <li><b>Tap who is ready:</b> one name shows that player's open matches, two or more show the matches between them.</li>
+      <li><b>Come and go:</b> add a player at any time with <b>+ Add player</b>. Someone who leaves goes to ⋯ and <b>Retire player</b>; the results stay.</li>
+      <li><b>Table:</b> the share of matches won decides, then wins, then legs. Players with fewer than 2 games stand below the others.</li>
+      <li><b>Start playoffs</b> when you like: a final, the top 4 or the top 8, or crown the leader at once.</li>
+      <li><b>Handicap</b> (off by default) gives each player their own start and finish.</li>
+      <li>A single leg opens with a bull-off, nearest dart. Change it under <b>Who throws first</b>.</li>
+    </ul>`},
   gotcha:{title:"Gotcha",html:`
     <p><b>Goal:</b> count up from <b>0</b> to exactly <b>301</b> or <b>501</b> — and reset anyone whose score you match.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">

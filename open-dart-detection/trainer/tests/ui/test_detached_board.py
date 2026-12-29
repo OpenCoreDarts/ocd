@@ -545,7 +545,7 @@ def test_calibration_pane_opens(board):
         board.wait_for_function(
             """() => {
               const t = (document.getElementById('calib-body') || {}).textContent || '';
-              return t && t.indexOf('Capturing') < 0;
+              return t && t.indexOf('Looking at your board') < 0;
             }""",
             timeout=15_000)
     except Exception:

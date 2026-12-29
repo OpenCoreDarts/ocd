@@ -12,7 +12,7 @@ import { liveScanAvailable, scanFailedText, scanLive } from '../lib/live_scan'
 import { replyRefusedText } from '../lib/reply_refusal'
 import { RENEW_BUTTON, renewTitle, wrongPersonLine } from '../lib/renew'
 import { type Resident, ADMIN_TAP_PIN, TAP_YOUR_NAME, paintResidents } from '../lib/residents'
-import { ADMIN_HEADER, askPin } from '../lib/admin_session'
+import { ADMIN_HEADER, askPin, currentToken, sessionAdmin } from '../lib/admin_session'
 import { hideScreen, showScreen } from '../app/panes'
 import { v1SignerLine } from '../lib/pass_code'
 import { rememberHouseholdSlot } from '../lib/household_slot'
@@ -190,8 +190,9 @@ async function approve(r: Resident) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const action = HOUSEHOLD ? 'household_approve' : 'guest_same_person'
   if (ADMIN_PIN) {
-    // the tapped admin types their PIN; the board checks it and the token approves this once
-    const tok = await askPin([r], action)
+    // the tapped admin types their PIN, unless theirs is still open on this screen
+    const me = sessionAdmin()
+    const tok = me && me.npub === r.npub ? currentToken() : await askPin([r], action)
     if (!tok) return
     headers[ADMIN_HEADER] = tok
   } else body.approver = r.npub

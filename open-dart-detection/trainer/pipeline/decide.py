@@ -1771,13 +1771,13 @@ def localise_dart(pipe, frames, pf, *, tick=None, oot_guard: bool = False):
         # auto proposal INCLUDING a tip-less one (held_idx None: no hold follows, so len(st.held) would
         # name the NEXT dart's slot); the worker logs geom_shadow beside the live answer.
         rescue = _nopos_rescue(p) if npos else False
-        _arb_used = (arb_job is not None and arb_job.thread is not None and p.contact_mm is not None
-                     and (not npos or rescue))
+        _arb_used = (arb_job is not None and arb_job.thread is not None
+                     and (rescue if npos else p.contact_mm is not None))
         if pipe.geom_shadow is not None and not _arb_used:  # an arbitrated throw logs geom_arb instead
             pipe.geom_shadow.submit(frames, pf, p.contact_mm,
                                     (len(st.held) if pipe.ctx.batch_review else -1)
                                     if p.contact_mm is not None else None)
-    if p.contact_mm is None:
+    if p.contact_mm is None and not npos:      # nothing proposed at all; "real, but not placed" goes on
         return None, "no_tip", {"source": p.source}
     conf = float(p.confidence if p.confidence is not None else 1.0)
     if oot_guard and (npos or conf < float(params.OOT_MIN_CONF)):

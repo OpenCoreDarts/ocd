@@ -1,5 +1,5 @@
 """Pydantic request models for the trainer HTTP API (one class per POST body)."""
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 
@@ -220,6 +220,13 @@ class ReviewAddReq(BaseModel):       # batch-review: add a dart the monitor miss
     # ReviewBounceReq has carried idx for exactly this reason; add was the odd one out.
 
 
+class TournamentEntrant(BaseModel):
+    name: str
+    # this player's own rules, set once at entry; needs the tournament's `handicap`
+    start: Optional[Literal[501, 301, 170]] = None
+    out: Optional[Literal["double", "straight"]] = None
+
+
 class TournamentNew(BaseModel):
     name: str
     format: str
@@ -227,10 +234,11 @@ class TournamentNew(BaseModel):
     final_legs_to_win: Optional[int] = None
     ranked: bool = True
     starter_mode: Optional[str] = None
-
-
-class TournamentEntrant(BaseModel):
-    name: str
+    start: Literal[501, 301, 170] = 501
+    out: Literal["double", "straight"] = "double"
+    handicap: bool = False
+    target_games: Optional[Literal[2, 3, 4]] = None      # open pool: games each, for the estimate only
+    entrants: Optional[list[TournamentEntrant]] = None   # entered in the same step, all or none
 
 
 class TournamentDraw(BaseModel):
@@ -244,6 +252,14 @@ class TournamentMatchStart(BaseModel):
 
 class TournamentMatchVoid(BaseModel):
     match_id: str
+
+
+class TournamentPlayoffs(BaseModel):
+    """Close an open pool: a bracket of the top 2, 4 or 8, or 0 = the leader wins now."""
+    size: Literal[0, 2, 4, 8]
+    legs_to_win: int
+    final_legs_to_win: Optional[int] = None
+    bronze: bool = False
 
 
 class TournamentRetire(BaseModel):

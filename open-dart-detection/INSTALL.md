@@ -165,7 +165,7 @@ The models read the board through your cameras' calibration. On the first start 
 comes up with tap scoring and says so.
 
 1. Open the UI and calibrate from the setup screen.
-2. Confirm the orientation.
+2. Find the 20: check that it is at the top, and confirm.
 3. Start the board again. From then on it scores by itself.
 
 ## Optional: a central service

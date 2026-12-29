@@ -87,6 +87,28 @@ def _tournament(ui):
     return ["#tournaments-root"]
 
 
+def _tournament_pool(ui):
+    """An open pool in play: one name tapped, a player's own rules, the add row open."""
+    r = ui.request.post(ui.evaluate("location.origin") + "/tournament/new", data={
+        "name": "party", "format": "open_pool", "legs_to_win": 1, "ranked": False, "handicap": True,
+        "target_games": 3, "entrants": [{"name": "tourann"}, {"name": "tourbob", "start": 301},
+                                        {"name": "tourcat"}, {"name": "tourdan"}]})
+    assert r.ok, r.text()
+    ui.click("#view-tournaments")
+    ui.locator("#t-list button", has_text="party").first.click()
+    ui.locator("#t-who-chips button", has_text="tourcat").click()
+    ui.click("#t-pool-add")
+    expect(ui.locator("#t-add")).to_be_visible()
+    return ["#tournaments-root"]
+
+
+def _tournament_playoffs(ui):
+    roots = _tournament_pool(ui)
+    ui.click("#t-pool-playoffs")
+    expect(ui.locator("#t-po-go")).to_be_visible()
+    return roots
+
+
 def _stats_player(ui):
     from trainer.tests.ui.test_stats_player_pane import _seed_count_up_game
     _seed_count_up_game(ui, "tourann")
@@ -141,6 +163,7 @@ PANES.update({
     "home-tournaments": _home("tournaments"), "tournament": _tournament,
     "stats-player": _stats_player, "result": _result, "result-play": _result_play,
     "home-again": _home_again, "tournament-new": _tournament_new, "sharing": _sharing,
+    "tournament-pool": _tournament_pool, "tournament-playoffs": _tournament_playoffs,
 })
 if identity.AVAILABLE:
     PANES["player-id-words"] = _player_id_words

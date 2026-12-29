@@ -36,8 +36,18 @@ def _judge(**kw):
 
 def test_masks_cover_the_disc_and_nothing_outside():
     j = _judge()
-    m = j.masks()
+    m = j.masks(_board())
     assert m[0][90, 160] == 1 and m[0][0, 0] == 0 and m[0][90, 5] == 0
+
+
+def test_the_playing_area_is_the_same_for_every_picture_size():
+    from trainer.board_judge import BoardJudge, play_mask
+    full = play_mask(H)
+    for w, h in ((640, 360), (1920, 1080)):
+        k = 1280 / w
+        smaller = H @ np.diag([k, k, 1.0])                 # the same camera, calibrated on that picture
+        judge = BoardJudge(level=1, geometry_fn=lambda hm=smaller: ({0: hm}, None, 0.0))
+        assert (judge.masks({0: np.zeros((h, w, 3), np.uint8)})[0] == full).all(), (w, h)
 
 
 def test_a_change_outside_the_playing_area_is_still_empty():

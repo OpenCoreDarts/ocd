@@ -91,3 +91,65 @@ def test_rings_detected_and_triple_sized_right(setup, cam, tmp_path):
         f"{setup}/cam{cam}: double/triple radius {med:.2f} (want ~1.59) — "
         "detect_rings picked the wrong 'triple'"
     )
+
+
+def _strip_led_ring(img: np.ndarray, H: np.ndarray, bg=(20, 20, 22), r_mm: float = 195.0) -> np.ndarray:
+    """Replace pixels beyond `r_mm` on the board plane so no LED ring is visible in frame."""
+    h, w = img.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    pts = np.stack([xx, yy, np.ones_like(xx)], axis=-1).reshape(-1, 3).astype(np.float64)
+    mm = pts @ H.T
+    mm = mm[:, :2] / mm[:, 2:3]
+    inside = np.hypot(mm[:, 0], mm[:, 1]).reshape(h, w) <= r_mm
+    out = img.copy()
+    out[~inside] = bg
+    return out
+
+
+@pytest.mark.parametrize("setup,cam", [
+    ("rig-c", 0), ("rig-c", 1), ("rig-c", 2),
+    ("rig-c-b", 0), ("rig-c-b", 2),
+])
+def test_rings_survive_no_led_ring_bright_wall_red_surround_and_warm_light(setup, cam, tmp_path):
+    """A well-baffled camera setup has no visible LED ring — detect_rings must still locate
+    (bull, triple, double) with a dark surround, dim exposure, bright wall, red surround, or warm light."""
+    import cv2
+    from calibration.align_blueprint import align_blueprint
+    from calibration.rings import detect_rings
+
+    f = BOARDS / setup / f"cam{cam}.png"
+    if not f.is_file():
+        pytest.skip(f"{setup}/cam{cam} fixture absent")
+    img = np.asarray(Image.open(f).convert("RGB"))
+    bp0 = align_blueprint(img, cam=cam, try_pnp=False, overlay_root=tmp_path)
+    assert bp0["ok"]
+
+    no_led = _strip_led_ring(img, bp0["H"], bg=(18, 18, 20))
+    dim_no_led = np.clip(no_led.astype(np.float32) * 0.72, 0, 255).astype(np.uint8)
+    bright_wall = dim_no_led.copy()
+    bright_wall[:, :220] = (245, 245, 245)
+    warm = np.clip(img.astype(np.float32) * np.array([1.15, 1.0, 0.60], np.float32), 0, 255).astype(np.uint8)
+    small = cv2.resize(no_led, (640, 360), interpolation=cv2.INTER_AREA)
+
+    for label, variant in (("no_led", no_led), ("dim_no_led", dim_no_led),
+                           ("bright_wall", bright_wall), ("warm", warm), ("640x360", small)):
+        r = detect_rings(variant, cam=cam, overlay_root=tmp_path)
+        for k in ("bull", "triple_outer", "double_outer"):
+            assert r.get(k) is not None, f"{setup}/cam{cam} [{label}]: {k} missing"
+
+
+def test_detect_rings_fails_closed_on_non_boards(tmp_path):
+    """Blank, bright, noisy, or striped frames must never produce false-positive rings or crash."""
+    from calibration.rings import detect_rings
+
+    rng = np.random.default_rng(7)
+    stripes = np.tile(np.array([[[200, 20, 20]] * 40 + [[20, 180, 20]] * 40], np.uint8), (720, 16, 1))
+    one_white_px = np.zeros((720, 1280, 3), np.uint8)
+    one_white_px[10, 10] = (255, 255, 255)   # used to crash with ZeroDivisionError on m00 == 0
+    for name, im in (("black", np.zeros((720, 1280, 3), np.uint8)),
+                     ("white", np.full((720, 1280, 3), 255, np.uint8)),
+                     ("one_white_px", one_white_px),
+                     ("noise", rng.integers(0, 256, (720, 1280, 3), dtype=np.uint8)),
+                     ("stripes", stripes)):
+        r = detect_rings(im, cam=0, overlay_root=tmp_path)
+        assert r["bull"] is None and r["triple_outer"] is None, f"false positive on {name}: {r}"

@@ -37,10 +37,11 @@ import { boardFetch } from '../lib/transport'
 import { liveScanAvailable, scanFailedText, scanLive } from '../lib/live_scan'
 import {
   setupFor, allOpts, initialValues, shown, playerRows, coerce, presetValues, presetSeats,
-  seatOpts, seatAnswers, settle, shownChoices,
+  seatOpts, seatAnswers, settle,
 } from '../lib/setup_schema'
-import type { ModeSetup, Opt, SeatOpt, SeatValues, Values, Ctx } from '../lib/setup_schema'
+import type { ModeSetup, SeatOpt, SeatValues, Values, Ctx } from '../lib/setup_schema'
 import { withOrigin } from '../lib/play_lineup'
+import { optHtml, radio, wireOpts } from '../lib/opt_controls'
 export { parseRoutes } from '../lib/setup_schema'
 
 export type SetupHooks = {
@@ -143,41 +144,6 @@ function ingestCheckout(rows: {name?: string, checkout?: string}[]){
   }
 }
 
-/** One answer of a segmented control: a radio in a radiogroup, filled when chosen.*/
-function radio(label: string, attrs: string, on: boolean, title = ''): string {
-  return '<button type="button" role="radio" aria-checked="'+on+'" '+attrs+(on?' class="on"':'')
-    +(title?' title="'+title+'"':'')+'>'+label+'</button>';
-}
-// ── the four controls ────────────────────────────────────────────────────────────────────
-function optHtml(o: Opt): string {
-  const c=ctx(), v=VALUES[o.id];
-  const note='<div class="su-note" id="setup-'+o.id+'-note">'+esc(o.note?o.note(c):'')+'</div>';
-  const unit=o.unit?'<span class="su-unit">'+esc(o.unit)+'</span>':'';
-  if(o.kind==='seg'){
-    return '<div class="su-row"><span class="su-lbl">'+esc(o.label)+'</span>'
-      +'<div class="su-seg" role="radiogroup" aria-label="'+esc(o.label)+'" data-opt="'+o.id+'"'+(o.wrap?' data-wrap="1"':'')+'>'
-      +shownChoices(o, c).map(ch=>radio(esc(ch.label), 'data-v="'+esc(String(ch.v))+'"', String(ch.v)===String(v))).join('')
-      +'</div>'+unit+'</div>'+note;
-  }
-  if(o.kind==='step'){
-    return '<div class="su-row"><span class="su-lbl">'+esc(o.label)+'</span><div class="su-step">'
-      +'<button type="button" id="setup-'+o.id+'-dec" data-step="'+o.id+'" data-d="-1" aria-label="'+esc(o.label)+': one fewer"'
-      +(Number(v)<=o.min?' disabled':'')+'>−</button>'
-      +'<span id="setup-'+o.id+'-val" role="status" aria-label="'+esc(o.label)+'">'+esc(String(v))+'</span>'
-      +'<button type="button" id="setup-'+o.id+'-inc" data-step="'+o.id+'" data-d="1" aria-label="'+esc(o.label)+': one more"'
-      +(Number(v)>=o.max?' disabled':'')+'>+</button>'
-      +'</div>'+unit+'</div>'+note;
-  }
-  if(o.kind==='toggle'){
-    const can=!o.enabled || o.enabled(c);       // locked = shown off, whatever was wished
-    return '<label class="su-row su-toggle'+(can?'':' is-locked')+'"><span>'+esc(o.label)+'</span>'
-      +'<input type="checkbox" role="switch" class="su-switch" id="setup-'+o.id+'" data-toggle="'+o.id+'"'
-      +(v && can?' checked':'')+(can?'':' disabled')+'></label>'+note;
-  }
-  return '<label class="su-text"><span>'+esc(o.label)+'</span>'
-    +'<input id="setup-'+o.id+'-in" data-text="'+o.id+'" inputmode="text" autocomplete="off" placeholder="'
-    +esc(o.placeholder)+'" value="'+esc(String(v||''))+'"></label>'+note;
-}
 function setValue(id: string, raw: unknown){
   const o=allOpts(SETUP).find(x=>x.id===id); if(!o) return;
   VALUES[id]=coerce(o, raw);
@@ -188,16 +154,12 @@ function renderOpts(){
   const c=ctx();
   const vis=shown(allOpts(SETUP), c);
   $('setup-game').classList.toggle('hidden', !vis.length);
-  const el=$('setup-game-opts'); el.innerHTML=vis.map(optHtml).join('');
-  for(const b of el.querySelectorAll<HTMLElement>('.su-seg[data-opt]>button'))
-    b.onclick=()=>{ setValue((b.parentElement as HTMLElement).dataset.opt!, b.dataset.v); renderSetup(); };
-  for(const b of el.querySelectorAll<HTMLElement>('[data-step]'))
-    b.onclick=()=>{ const id=b.dataset.step!; setValue(id, Number(VALUES[id])+Number(b.dataset.d)); renderOpts(); };
-  for(const b of el.querySelectorAll<HTMLInputElement>('[data-toggle]'))
-    b.onchange=()=>{ setValue(b.dataset.toggle!, b.checked); renderSetup(); };
-  // text: keep the answer, do not redraw — a redraw would drop the caret on every key
-  for(const b of el.querySelectorAll<HTMLInputElement>('[data-text]'))
-    b.oninput=()=>setValue(b.dataset.text!, b.value);
+  const el=$('setup-game-opts'); el.innerHTML=vis.map(o=>optHtml(o, c, 'setup-')).join('');
+  wireOpts(el, VALUES, (id, raw, kind)=>{
+    setValue(id, raw);
+    if(kind==='step') renderOpts();
+    else if(kind!=='text') renderSetup();       // text: a redraw would drop the caret on every key
+  });
 }
 
 // ── players ──────────────────────────────────────────────────────────────────────────────

@@ -6,9 +6,11 @@
  * the board (`/api/admin/v1/unlock`), and sends the call again ONCE with `X-OCD-Admin`. The token is
  * kept in memory only, never in localStorage.
  *
- * - Outside Settings a token is used for that one call and dropped (the board drops it too).
- * - In Settings one PIN opens a session for the visit: it ends when Settings closes, on Lock, or
- *   after 2 minutes without a tap; the board caps any token at 10 minutes.
+ * - One PIN serves this screen until 15 minutes pass without a tap, or until Lock. A tap in a running
+ *   game does not count (the app calls `touch`), so an evening of play does not keep the board open.
+ * - What hands out a secret, removes a Player ID or changes a PIN asks every time: the board says so
+ *   (`again`), and the session goes on whether the pad is used or cancelled.
+ * - While the board locks its screens on Play, a PIN approves one thing.
  * - The hosted page never shows a pad: its gated calls answer 403 `at_board`, said as
  *   `Change this at the board.`
  *
@@ -18,7 +20,8 @@ import { isHostedSession } from './online/hosted_player.ts'
 
 export const ADMIN_HEADER = 'X-OCD-Admin'
 export const AT_BOARD = 'Change this at the board.'
-export const SESSION_IDLE_MS = 2 * 60 * 1000
+/** Without a word from the board; a board says it itself (`pin_keep_s`). */
+export const SESSION_IDLE_MS = 15 * 60 * 1000
 /** A Play unlock of the screen lock lasts 10 minutes on this screen. */
 export const LEAVE_PLAY_MS = 10 * 60 * 1000
 
@@ -34,10 +37,13 @@ export type AdminState = {
   players: AdminRow[]
   lines: Array<{ id: string; text: string }>
   you: { npub: string; name: string; owner: boolean } | null
+  pin_keep_s?: number
 }
 export type PadAsk = {
   admins: AdminRow[]
   action: string
+  /** This screen's PIN is still good for the rest; this action asks every time.*/
+  again?: boolean
   purpose?: 'admin' | 'leave_play'
 }
 /** Shows the pad; resolves the token (or 'ok' for a leave_play unlock), or null when cancelled.*/
@@ -71,7 +77,7 @@ export const ACTION_WORDS: Record<string, string> = {
   feedback_recent: 'See recent reports',
   feedback_send: 'Send a feedback report',
   calibrate: 'Calibrate the cameras',
-  calibrate_orientation: 'Confirm the board orientation',
+  calibrate_orientation: 'Confirm where the 20 is',
   power: 'Shut down or restart the board',
   admin_add: 'Add an admin',
   admin_remove: 'Remove an admin',
@@ -115,11 +121,17 @@ export function boardLockOn(): boolean {
 export function leavePlayOpen(): boolean { return now() < leavePlayUntil }
 export function markLeavePlay(): void { leavePlayUntil = now() + LEAVE_PLAY_MS }
 
-function idle(): boolean { return lastTap > 0 && now() - lastTap > SESSION_IDLE_MS }
+/** How long this screen's PIN lasts without a tap.*/
+export function pinKeepMs(): number {
+  return state && state.pin_keep_s ? state.pin_keep_s * 1000 : SESSION_IDLE_MS
+}
+function idle(): boolean { return lastTap > 0 && now() - lastTap > pinKeepMs() }
+/** The board keeps this screen on Play, and nobody let it off: no PIN stays open here.*/
+function lockedOnPlay(): boolean { return !inSettings && boardLockOn() && !leavePlayOpen() }
 
-/** The live token, if any (dropped after 2 minutes without a tap).*/
+/** The live token, if any (dropped after 15 minutes without a tap).*/
 export function currentToken(): string | null {
-  if (token && idle()) drop()
+  if (token && (idle() || lockedOnPlay())) drop()
   return token
 }
 export function sessionAdmin(): { npub: string; name: string; owner: boolean } | null {
@@ -134,9 +146,11 @@ export function adminHeaders(): Record<string, string> {
 
 export function touch(): void { if (token) lastTap = now() }
 
+/** Keep this token for the screen. An older one ends, here and on the board.*/
 export function useToken(t: string, admin?: { npub: string; name: string; owner?: boolean } | null): void {
+  if (token && token !== t) drop()
   token = t
-  tokenAdmin = admin ? { npub: admin.npub, name: admin.name, owner: !!admin.owner } : null
+  if (admin) tokenAdmin = { npub: admin.npub, name: admin.name, owner: !!admin.owner }
   lastTap = now()
 }
 
@@ -148,13 +162,13 @@ function drop(): void {
   if (t) lockCall(t)
 }
 
-/** Settings opened: one PIN for the visit, once.*/
 export function beginSettings(): void { inSettings = true }
-/** Settings closed, or Lock: the session ends, here and on the board.*/
+/** Settings closed: the PIN stays good on this screen, unless the board keeps its screens on Play.*/
 export function endSettings(): void {
   inSettings = false
-  drop()
+  currentToken()
 }
+/** Lock: the session ends, here and on the board.*/
 export function lock(): void { drop() }
 export function inSettingsSession(): boolean { return inSettings }
 
@@ -165,11 +179,13 @@ export function isAtBoard(r: Result): boolean {
   return r.status === 403 && !!r.body && r.body.code === 'at_board'
 }
 
-/** Ask an admin for their PIN: the token, or null (cancelled, the hosted page, no pad).*/
-export async function askPin(admins: AdminRow[], action: string): Promise<string | null> {
+/** Ask an admin for their PIN: the token, kept for this screen, or null (cancelled, the hosted page, no pad).*/
+export async function askPin(admins: AdminRow[], action: string, again = false): Promise<string | null> {
   if (isHostedSession() || !presenter || !admins.length) return null
-  const t = await presenter({ admins, action, purpose: 'admin' })
-  return t || null
+  const t = await presenter({ admins, action, purpose: 'admin', ...(again ? { again } : {}) })
+  if (!t) return null
+  if (t !== token) useToken(t)
+  return t
 }
 
 /** The screen lock's Play unlock: approves nothing, opens this screen for 10 minutes. */
@@ -182,18 +198,18 @@ export async function askLeavePlay(admins: AdminRow[]): Promise<boolean> {
 
 /**
  * Send a board call; when the board asks for an admin's PIN, show the pad and send it again ONCE
- * with the token. Outside Settings the token is dropped afterwards (used once).
+ * with the token. The token stays for the calls after it.
 */
 export async function withAdmin(send: (headers: Record<string, string>) => Promise<Result>): Promise<Result> {
   const first = await send(adminHeaders())
   if (!isAdminPin(first) || isHostedSession() || !presenter) return first
-  if (token) drop()                          // the board refused it: it is not live any more
-  const t = await askPin((first.body && first.body.admins) || [], String((first.body && first.body.action) || ''))
+  const again = !!token && first.body.again === true   // still good for the rest, but this asks every time
+  if (token && !again) drop()                          // the board refused it: it is not live any more
+  const t = await askPin((first.body && first.body.admins) || [], String((first.body && first.body.action) || ''), again)
   if (!t) return first
-  if (inSettings) useToken(t)                // Settings: one PIN for the visit
-  const again = await send({ [ADMIN_HEADER]: t })
-  if (!inSettings) lockCall(t)               // elsewhere: used once, and the board drops it too
-  return again
+  const out = await send({ [ADMIN_HEADER]: t })
+  currentToken()                                       // a screen locked on Play keeps none
+  return out
 }
 
 /** A gated control's line after a refusal: the hosted page says where to change it.*/

@@ -52,3 +52,10 @@ test('a tablet-only lock says so; a board lock says what it locks', () => {
   assert.match(v.screenLockLine(null, false), /Set a PIN in Admins first/)
   assert.match(v.screenLockLine(st({ lock_on_play: true }), false), /Every screen of this board stays on Play/)
 })
+
+test('the Admins card says whose PIN is open on this screen, how long, and what ends it', () => {
+  assert.equal(v.openLine('Ann', 15 * 60_000),
+    "Ann's PIN stays open on this screen until 15 minutes pass without a tap. Lock ends it now.")
+  assert.equal(v.openLine('', 30_000),
+    'The PIN stays open on this screen until 30 seconds pass without a tap. Lock ends it now.')
+})

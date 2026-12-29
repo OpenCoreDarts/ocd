@@ -15,7 +15,7 @@ import json
 import os
 import threading
 import time
-
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from trainer import boards
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 class TrainerContext:
     def __init__(self, *, st, out_dir, stage, rig_id, default_player, batch_review,
                  async_save, has_auto, capture_fn, ts_fn, submitter, monitor,
-                 stats, local_lb, groups, roster, calibrate_cams, calibrate_out_root,
+                 stats, local_lb, groups, roster, cams, calibrate_out_root,
                  calibrate_capture, elog_path, identity):
         self.st = st
         self.out_dir, self.stage, self.rig_id = out_dir, stage, rig_id
@@ -42,9 +42,11 @@ class TrainerContext:
         self.submitter, self.stats = submitter, stats
         self.monitor: MonitorPort | None = monitor      # None = no cameras (manual rig)
         self.local_lb, self.groups, self.roster = local_lb, groups, roster
-        self.calibrate_cams = calibrate_cams
+        self.cams: tuple[int, ...] = tuple(cams)    # this board's cameras, from its device setting
         self.calibrate_out_root = calibrate_out_root
         self.calibrate_capture = calibrate_capture
+        # one plain picture per camera ({cam: BGR}) beside the averaged one above; None: no running cameras to ask
+        self.calibrate_single: Callable[[], dict] | None = None
         self.elog_path = elog_path
         self.control_link = None        # trainer.control.link.LinkStore, set by create_app
         # the board's own name (trainer.board_name): DT_BOARD_NAME, else the rig id, never the
@@ -758,11 +760,12 @@ class TrainerContext:
         if self.monitor is None:
             return
         try:
+            from calibration.frames import DEFAULT_CAMS, has_calibration
             from model.infer import load_homographies
-            cal_root = self.cal_root
-            Hc = load_homographies(cal_root if all(
-                os.path.exists(os.path.join(cal_root, "cam%d/calibration.json" % n))
-                for n in (0, 1, 2)) else None)
-            self.monitor.set_composite(Hc, order=(0, 1, 2))
+            calibrated = has_calibration(self.cal_root, self.cams)
+            if not calibrated and self.cams != DEFAULT_CAMS:
+                return                       # the packaged calibration is three cameras' only
+            Hc = load_homographies(self.cal_root if calibrated else None, self.cams)
+            self.monitor.set_composite(Hc, order=self.cams)
         except Exception as e:
             print("[trainer] composite wiring skipped: %s" % e, flush=True)

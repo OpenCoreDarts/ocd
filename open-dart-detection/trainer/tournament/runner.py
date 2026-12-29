@@ -11,18 +11,31 @@ from typing import Any, TypedDict
 from pathlib import Path
 
 from trainer.identity import normalize_player
-from trainer.tournament.formats import (OFFLINE_FORMATS, DoubleElim, Engine, Result, SingleElim,
-                                       make_format)
+from trainer.tournament.formats import (OFFLINE_FORMATS, DoubleElim, Engine, OpenPool, Result,
+                                       SingleElim, Slot, make_format)
 from trainer.tournament.journal import Journal, JournalBroken, JournalCorrupt
 from trainer.tournament.replay import ReplayDivergence, replay_match
 
 
-PINNED = {"start": 501, "double_out": True}
+PINNED = {"start": 501, "double_out": True}      # what a journal without its own rules was played by
+STARTS = (501, 301, 170)
+OUTS = ("double", "straight")
+MAX_POOL = 16                     # every open pair is in one answer: more would not fit a small reply
+TARGET_GAMES = (2, 3, 4)          # games per player an open pool aims for: an estimate, never a limit
 
 # Bracket formats whose draw is seated by a layout (formats._seat_draw). A `draw` event names the
 # layout it was made under; one without it was drawn before 0.11.37 and folds as "append".
 SEEDED_FORMATS = ("single_elim", "double_elim")
 SEEDING = "standard"
+
+
+def _seat_rules(start, out) -> dict:
+    """A tournament's or one player's own start and out, checked. None = not given."""
+    if start is not None and (type(start) is not int or start not in STARTS):
+        raise ValueError("start must be one of %s" % "/".join(map(str, STARTS)))
+    if out is not None and out not in OUTS:
+        raise ValueError("out must be double or straight")
+    return {k: v for k, v in (("start", start), ("out", out)) if v is not None}
 
 
 def _make_engine(fmt, order, cfg, seeding=None):
@@ -60,6 +73,8 @@ class LiveMatch(TypedDict):
     players: list[str] | None
     ranked: bool
     legs_to_win: int
+    start: int | list[int]            # a list: each player's own, in seat order
+    double_out: bool | list[bool]
     starter: int | None
     starter_mode: str | None
     events: list[dict]
@@ -69,10 +84,11 @@ class LiveMatch(TypedDict):
 class Tournament:
     tid: str
     name: str
-    cfg: dict                 # {start, double_out, legs_to_win, final_legs_to_win, ranked}
+    cfg: dict                 # {start, out, double_out, handicap, legs_to_win, final_legs_to_win,
+    #                             starter_mode, target_games, ranked}
     format_name: str
-    entrants: dict            # entrant_id -> {"name": str, "npub": str|None, "retired"?: bool}
-    order: list | None        # draw order (entrant_ids) or None pre-draw
+    entrants: dict            # entrant_id -> {"name", "npub", "retired"?, own "start"? and "out"?}
+    order: list | None        # draw order (entrant_ids) or None pre-draw; open pool: as they joined
     engine: "Engine | None"   # Format instance, None pre-draw
     live_match: LiveMatch | None   # unterminated match_started + trailing throw/leg events
     completed: bool
@@ -107,43 +123,83 @@ class TournamentRunner:
     # -- lifecycle -------------------------------------------------------------------------------
     @_locked
     def create(self, name, format_name, legs_to_win, final_legs_to_win=None, ranked=True,
-               starter_mode="off"):
+               starter_mode=None, start=501, out="double", handicap=False, target_games=None,
+               entrants=None):
+        """`entrants`: [{"name", "start"?, "out"?}] entered in the same step, all or none."""
         if format_name not in OFFLINE_FORMATS:
             raise ValueError("format %s is not offered offline" % format_name)
+        if int(legs_to_win) < 1:
+            raise ValueError("legs_to_win must be at least 1")
         make_format(format_name, ["_a", "_b"], int(legs_to_win), final_legs_to_win)  # validates
+        _seat_rules(start, out)
+        if target_games is not None and target_games not in TARGET_GAMES:
+            raise ValueError("target_games must be 2, 3, 4 or nothing")
+        if starter_mode is None:
+            # one leg decides an open pool match, and whoever joined earlier would always throw first
+            starter_mode = ("bulloff_nearest" if format_name == "open_pool" and int(legs_to_win) == 1
+                            else "off")
+        cfg = {**PINNED, "start": start, "out": out, "double_out": out == "double",
+               "handicap": bool(handicap), "legs_to_win": int(legs_to_win),
+               "final_legs_to_win": int(final_legs_to_win) if final_legs_to_win else None,
+               "starter_mode": str(starter_mode), "target_games": target_games}
+        added: list[dict] = []
+        for e in entrants or []:
+            added.append(self._entrant_event(cfg, [x["name"] for x in added], e["name"],
+                                             e.get("start"), e.get("out")))
+        if format_name == "open_pool" and len(added) > MAX_POOL:
+            raise ValueError("an open pool takes up to %d players" % MAX_POOL)
         tid = uuid.uuid4().hex
         j = Journal(self.dir / ("%s.jsonl" % tid))
-        j.append({"type": "created", "tournament_id": tid, "name": str(name),
-                  "format": format_name, "ranked": bool(ranked),
-                  "cfg": {**PINNED, "legs_to_win": int(legs_to_win),
-                          "final_legs_to_win": (int(final_legs_to_win)
-                                                if final_legs_to_win else None),
-                          "starter_mode": str(starter_mode or "off")}})
+        j.append_all([{"type": "created", "tournament_id": tid, "name": str(name),
+                       "format": format_name, "ranked": bool(ranked), "cfg": cfg}] + added)
         self._journals[tid] = j
         return {"tournament_id": tid}
 
+    def _entrant_event(self, cfg, taken, name, start=None, out=None) -> dict:
+        """The entrant_added fact, or a refusal. Refused at the command, never in _fold: a journal
+        written before a check still loads."""
+        key = normalize_player(str(name))
+        if any(normalize_player(str(n or "")) == key for n in taken):
+            raise DuplicateEntrant("already entered")
+        own = _seat_rules(start, out)
+        if own and not cfg.get("handicap"):
+            raise ValueError("own rules per player need the tournament's handicap switch")
+        # unique inside one tournament, and short: a pool's answer names it in every open pair
+        return {"type": "entrant_added", "entrant_id": uuid.uuid4().hex[:10], "name": str(name).strip(),
+                "npub": self.ctx.player_npub(name),      # a key file's, or a live guest's
+                **own}
+
     @_locked
-    def add_entrant(self, tid, name):
+    def add_entrant(self, tid, name, start=None, out=None):
         t = self.tournament(tid)
         if t.completed:
             raise ValueError("tournament already finished")
-        if t.order is not None:
+        if isinstance(t.engine, OpenPool):
+            if t.engine.phase != "pool":
+                raise ValueError("the playoffs have started — nobody can join any more")
+            if sum(not e.get("retired") for e in t.entrants.values()) >= MAX_POOL:
+                raise ValueError("an open pool takes up to %d players" % MAX_POOL)
+        elif t.order is not None:
             raise ValueError("draw already made — entrants are closed")
-        # Refused at the command, never in _fold: a journal written before this check still loads.
+        ev = self._entrant_event(t.cfg, [e.get("name") for e in t.entrants.values()
+                                         if not e.get("retired")], name, start, out)
+        # whoever left a pool comes back as the player they were: their results count and nobody
+        # is met twice
         key = normalize_player(str(name))
-        if any(normalize_player(str(e.get("name") or "")) == key for e in t.entrants.values()):
-            raise DuplicateEntrant("already entered")
-        npub = self.ctx.player_npub(name) # a key file's, or a live guest's
-        eid = uuid.uuid4().hex
-        self._journal(tid).append({"type": "entrant_added", "entrant_id": eid,
-                                   "name": str(name).strip(), "npub": npub})
-        return {"entrant_id": eid}
+        back = next((eid for eid, e in t.entrants.items()
+                     if normalize_player(str(e.get("name") or "")) == key), None)
+        if back is not None:
+            ev = {**ev, "type": "entrant_returned", "entrant_id": back}
+        self._journal(tid).append(ev)
+        return {"entrant_id": ev["entrant_id"]}
 
     @_locked
     def draw(self, tid, order=None):
         t = self.tournament(tid)
         if t.completed:
             raise ValueError("tournament already finished")
+        if t.format_name == "open_pool":
+            raise ValueError("an open pool needs no draw")
         if t.order is not None:
             raise ValueError("draw already made")
         ids = list(t.entrants.keys())
@@ -162,6 +218,28 @@ class TournamentRunner:
             evs.append({"type": "bye_awarded", "slot_id": slot_id, "entrant_id": ent})
         self._journal(tid).append_all(evs)
         return {"order": order, "byes": engine.byes()}
+
+    @_locked
+    def start_playoffs(self, tid, size, legs_to_win, final_legs_to_win=None, bronze=False):
+        """Close an open pool: a bracket of its top 2, 4 or 8, or 0 = the leader wins now."""
+        if self._journal_broken:
+            raise JournalBroken()
+        t = self.tournament(tid)
+        if t.completed:
+            raise ValueError("tournament already finished")
+        if not isinstance(t.engine, OpenPool):
+            raise ValueError("only an open pool with players has playoffs")
+        if t.live_match is not None or (self._live is not None and self._live.get("tid") == tid):
+            raise ValueError("a match is in flight — finish, resume or void it first")
+        t.engine.start_playoffs(size, legs_to_win, final_legs_to_win, bronze)
+        batch: list[dict] = [{
+            "type": "playoffs_started", "size": size, "legs_to_win": int(legs_to_win),
+            "final_legs_to_win": int(final_legs_to_win) if final_legs_to_win else None,
+            "bronze": bool(bronze), "seeds": list(t.engine.playoff_seeds)}]
+        if t.engine.is_complete():
+            batch.append({"type": "completed", "standings": t.engine.standings()})
+        self._safe_append(tid, batch)
+        return {"ok": True, "seeds": list(t.engine.playoff_seeds)}
 
     # -- fold ------------------------------------------------------------------------------------
     @_locked
@@ -184,7 +262,14 @@ class TournamentRunner:
                 name, fmt, ranked, cfg = e["name"], e["format"], e["ranked"], dict(e["cfg"])
                 cfg["ranked"] = ranked
             elif t == "entrant_added":
-                entrants[e["entrant_id"]] = {"name": e["name"], "npub": e.get("npub")}
+                entrants[e["entrant_id"]] = {"name": e["name"], "npub": e.get("npub"),
+                                             **{k: e[k] for k in ("start", "out") if k in e}}
+                if isinstance(engine, OpenPool):
+                    engine.add_entrant(e["entrant_id"])
+                elif fmt == "open_pool" and len(entrants) == 2:
+                    engine = _make_engine(fmt, list(entrants), cfg)    # no draw: two can play
+                if isinstance(engine, OpenPool):
+                    order = list(engine.entrants)
             elif t == "draw":
                 order = list(e["order"])
                 engine = _make_engine(fmt, order, cfg, e.get("seeding"))
@@ -197,6 +282,10 @@ class TournamentRunner:
                              "players": list(e["players"]) if e.get("players") else None,
                              "ranked": e.get("ranked", False),
                              "legs_to_win": e["legs_to_win"],
+                             # a journal from before the match said so: the tournament's rules
+                             "start": e.get("start", cfg.get("start", PINNED["start"])),
+                             "double_out": e.get("double_out",
+                                                 cfg.get("double_out", PINNED["double_out"])),
                              "starter": e.get("starter"),
                              "starter_mode": e.get("starter_mode"),
                              "events": []}
@@ -232,6 +321,18 @@ class TournamentRunner:
                 eid = e["entrant_id"]
                 if eid in entrants:
                     entrants[eid]["retired"] = True
+                if isinstance(engine, OpenPool):
+                    engine.retire_entrant(eid)       # out of the suggestions; records nothing
+            elif t == "entrant_returned":
+                # rules that were not said again stay as they were
+                entrants[e["entrant_id"]].pop("retired", None)
+                entrants[e["entrant_id"]].update({k: e[k] for k in ("npub", "start", "out") if k in e})
+                if isinstance(engine, OpenPool):
+                    engine.return_entrant(e["entrant_id"])
+            elif t == "playoffs_started":
+                if isinstance(engine, OpenPool):
+                    engine.start_playoffs(e["size"], e["legs_to_win"], e.get("final_legs_to_win"),
+                                          bool(e.get("bronze")), seeds=e["seeds"])
             elif t == "match_voided":
                 if cur_match is not None and cur_match["match_id"] == e["match_id"]:
                     cur_match = None          # void of the in-flight attempt: drop its events
@@ -286,30 +387,59 @@ class TournamentRunner:
         return rows
 
     @staticmethod
-    def _slot_dict(slot) -> dict | None:
+    def _slot_rules(t: Tournament, slot: Slot) -> tuple:
+        """(start, double_out) of this match: one value when both players have the same, a list in
+        seat order when they differ."""
+        seats = [t.entrants.get(eid) or {} for eid in (slot.a, slot.b)]
+        outs = "double" if t.cfg.get("double_out", PINNED["double_out"]) else "straight"
+        starts = [e.get("start", t.cfg.get("start", PINNED["start"])) for e in seats]
+        doubles = [e.get("out", outs) == "double" for e in seats]
+        return (starts[0] if starts[0] == starts[1] else starts,
+                doubles[0] if doubles[0] == doubles[1] else doubles)
+
+    @classmethod
+    def _friendly(cls, t: Tournament, slot: Slot) -> str | None:
+        """In a ranked tournament: why this match can not be ranked whoever plays it, or None.
+        Ranked is one game: 501, double out, for both, at least first to 2."""
+        start, double_out = cls._slot_rules(t, slot)
+        if not t.cfg.get("ranked"):
+            return None
+        if isinstance(start, list) or isinstance(double_out, list):
+            return "handicap"
+        if start != 501:
+            return "start"
+        if not double_out:
+            return "out"
+        return None if slot.ranked_allowed else "legs"
+
+    @classmethod
+    def _slot_dict(cls, t: Tournament, slot: Slot | None) -> dict | None:
         if slot is None:
             return None
+        why = cls._friendly(t, slot)
         return {
             "slot_id": slot.slot_id,
             "a": slot.a,
             "b": slot.b,
             "legs_to_win": slot.legs_to_win,
-            "ranked_allowed": slot.ranked_allowed,
+            **({"friendly": why} if why else {}),      # start | out | handicap | legs
         }
 
     @_locked
     def state(self, tid: str) -> dict:
         t = self.tournament(tid)
-        nxt = t.engine.next_match() if t.engine is not None else None
+        # every match that can be played now, the suggested one first
+        slots = [self._slot_dict(t, s) for s in t.engine.playable_slots()] if t.engine is not None else []
         return {
             "tournament_id": tid,
             "name": t.name,
             "format": t.format_name,
             "cfg": t.cfg,
-            "entrants": t.entrants,  # entrant_id → {name, npub?, retired?}
+            "entrants": t.entrants,  # entrant_id → {name, npub?, retired?, start?, out?}
             "order": t.order,
             "engine": t.engine.state() if t.engine is not None else None,
-            "next_match": self._slot_dict(nxt),
+            "next_match": slots[0] if slots else None,
+            "playable_slots": slots,
             "live_match": t.live_match,
             "in_flight": t.live_match is not None,
             "completed": t.completed,
@@ -326,6 +456,10 @@ class TournamentRunner:
         if t.engine is None or t.completed:
             return []
         eng = t.engine
+        busy = set((t.live_match or {}).get("entrants") or [])
+        if isinstance(eng, OpenPool):
+            return [eid for eid, e in t.entrants.items()
+                    if not e.get("retired") and eid not in busy and eng.still_in(eid)]
         losses: dict[str, int] = {}
         for res in eng.results.values():
             if isinstance(eng, DoubleElim):
@@ -338,7 +472,6 @@ class TournamentRunner:
             if loser is not None:
                 losses[loser] = losses.get(loser, 0) + 1
         lives = 2 if t.format_name == "double_elim" else 1
-        busy = set((t.live_match or {}).get("entrants") or [])
         return [eid for eid, e in t.entrants.items()
                 if not e.get("retired") and eid not in busy
                 and (t.format_name == "round_robin" or losses.get(eid, 0) < lives)]
@@ -417,26 +550,24 @@ class TournamentRunner:
         swept = (self.tournament(tid).engine is not None
                  and self._sweep_walkovers(tid))   # never seat a retired entrant
         t = self.tournament(tid)
-        if swept and slot_id is not None:
-            nxt = t.engine.next_match() if t.engine is not None else None
-            if t.completed or nxt is None or nxt.slot_id != slot_id:
-                # the page offered the bracket it last saw; walkovers moved it on
-                raise ValueError("the bracket was updated — walkovers were recorded; "
-                                 "check the next match")
+        slots = t.engine.playable_slots() if t.engine is not None else []
+        if swept and slot_id is not None and (t.completed or slot_id not in [s.slot_id for s in slots]):
+            # the page offered the bracket it last saw; walkovers moved it on
+            raise ValueError("the bracket was updated — walkovers were recorded; "
+                             "check the next match")
         if t.completed:
             raise ValueError("tournament already finished")
         if t.engine is None:
-            raise ValueError("draw first")
+            raise ValueError("add a second player first" if t.format_name == "open_pool"
+                             else "draw first")
         if t.live_match is not None:
             # paused by New game or a restart: a second start would bury it in the journal
             raise ValueError("a match is in flight — resume or void it first")
-        slot = t.engine.next_match()
-        if slot is None:
+        if not slots:
             raise ValueError("no match ready")
-        if slot_id is not None and slot.slot_id != slot_id:
-            raise ValueError("slot %s is not next (next is %s)" % (slot_id, slot.slot_id))
-        if slot.a is None or slot.b is None:
-            raise ValueError("slot %s is not ready" % slot.slot_id)
+        slot = slots[0] if slot_id is None else next((s for s in slots if s.slot_id == slot_id), None)
+        if slot is None:
+            raise ValueError("that match is not open right now — check the list")
         players = [t.entrants[slot.a]["name"], t.entrants[slot.b]["name"]]
         entrants = [slot.a, slot.b]
         for p in players:          # a guest whose pass ended: the match waits, the bracket pauses
@@ -459,11 +590,13 @@ class TournamentRunner:
             signed_in=board_ids.signed_in_at_start(self.ctx),
             rng=_random.Random())
         # RUNNER policy: degrade to friendly rather than refuse
-        ranked = rules.ranked and all(send_consent.may_send(self.ctx, p)
-                                      and send_consent.may_rank(self.ctx, p) for p in players)
+        ranked = (rules.ranked and self._friendly(t, slot) is None
+                  and all(send_consent.may_send(self.ctx, p)
+                          and send_consent.may_rank(self.ctx, p) for p in players))
         match_id = "%s/%s" % (tid, slot.slot_id)
+        start, double_out = self._slot_rules(t, slot)
         return {"slot": slot, "players": players, "entrants": entrants, "rules": rules,
-                "ranked": ranked, "match_id": match_id}
+                "ranked": ranked, "match_id": match_id, "start": start, "double_out": double_out}
 
     def start_next_match(self, tid, slot_id=None, can_ask=False):
         """Check under the lock, start the board's game OUTSIDE it, journal under it again.
@@ -481,8 +614,8 @@ class TournamentRunner:
             ranked, match_id = plan["ranked"], plan["match_id"]
             view = self.pipe.start_game(
                 "match501", players[0],
-                {"players": players, "legs": slot.legs_to_win, "start": 501,
-                 "double_out": True, "ranked": ranked,
+                {"players": players, "legs": slot.legs_to_win, "start": plan["start"],
+                 "double_out": plan["double_out"], "ranked": ranked,
                  "starter_mode": rules.starter_mode, "leg_starter": rules.leg_starter},
                 elog_extra={"tournament_id": tid, "match_id": match_id})
             run_id = self.ctx.st.run_id             # the board's game is THIS run
@@ -490,10 +623,9 @@ class TournamentRunner:
                 st = self.ctx.st
                 ours = st.game is not None and st.run_id == run_id
                 t = self.tournament(tid)
-                nxt = t.engine.next_match() if t.engine is not None else None
+                still_open = t.engine is not None and slot in t.engine.playable_slots()
                 if (not ours or self._live is not None or t.completed or t.live_match is not None
-                        or nxt is None
-                        or (nxt.slot_id, nxt.a, nxt.b) != (slot.slot_id, slot.a, slot.b)):
+                        or not still_open):
                     # voided, deleted or retired around while the board was starting, or the
                     # board's game is no longer the one this start made: not this cup's match
                     if ours:                       # never abandon someone else's game
@@ -527,6 +659,8 @@ class TournamentRunner:
             "players": list(players),
             "ranked": ranked,
             "legs_to_win": slot.legs_to_win,
+            "start": plan["start"],
+            "double_out": plan["double_out"],
             "set": 1,
             "starter_mode": rules.starter_mode,
             "starter": starter,
@@ -834,7 +968,8 @@ class TournamentRunner:
         if t.completed:
             raise ValueError("tournament already finished")
         if t.engine is None:
-            raise ValueError("draw first")
+            raise ValueError("add a second player first" if t.format_name == "open_pool"
+                             else "draw first")
         if entrant_id not in t.entrants:
             raise ValueError("unknown entrant %s" % entrant_id)
         if t.entrants[entrant_id].get("retired"):
@@ -879,29 +1014,17 @@ class TournamentRunner:
             if not wave:
                 return batch
             for r in wave:
-                pair = self._slot_pair(engine, r, eid)   # before record_result moves seats on
-                legs_to_win = (engine._slot_legs(r.slot_id)
-                               if isinstance(engine, (SingleElim, DoubleElim)) else t.cfg["legs_to_win"])
+                # who sits there and how long it would have been: read before the seats move on
+                slot = next(s for s in engine.playable_slots() if s.slot_id == r.slot_id)
                 engine.record_result(r)
                 mid = "%s/%s" % (tid, r.slot_id)
                 batch.append({"type": "match_started", "match_id": mid, "slot_id": r.slot_id,
-                              "run_id": None, "entrants": pair, "ranked": False,
-                              "legs_to_win": legs_to_win, "set": 1, "walkover": True})
+                              "run_id": None, "entrants": [slot.a, slot.b], "ranked": False,
+                              "legs_to_win": slot.legs_to_win, "set": 1, "walkover": True})
                 batch.append({"type": "match_won", "match_id": mid, "set": 1,
                               "winner_entrant": r.winner,
                               "loser_entrant": eid if eid != r.winner else None,
                               "legs": list(r.legs), "walkover": True})
-
-    @staticmethod
-    def _slot_pair(engine, r: Result, retiree: str) -> list:
-        if hasattr(engine, "seats") and r.slot_id in engine.seats:
-            return list(engine.seats[r.slot_id])
-        if hasattr(engine, "_parse") and hasattr(engine, "_pair"):
-            rr, m = engine._parse(r.slot_id)
-            return list(engine._pair(rr, m))
-        if hasattr(engine, "schedule") and r.slot_id.startswith("rr-m"):
-            return list(engine.schedule[int(r.slot_id.split("m")[1])])
-        return [r.winner, retiree]
 
     @_locked
     def _sweep_walkovers(self, tid: str) -> bool:
@@ -1000,7 +1123,8 @@ class TournamentRunner:
         if starter is None:
             starter = 0
         starter_mode = live.get("starter_mode") or t.cfg.get("starter_mode", "off")
-        cfg = {**t.cfg, "legs_to_win": live["legs_to_win"], "leg_starter": int(starter)}
+        rules = {"start": live["start"], "double_out": live["double_out"]}
+        cfg = {**t.cfg, **rules, "legs_to_win": live["legs_to_win"], "leg_starter": int(starter)}
         try:
             game = replay_match(cfg, players, live["events"])
         except ReplayDivergence as e:
@@ -1012,9 +1136,7 @@ class TournamentRunner:
         self.pipe.resume_board(
             game, run_id, mode="match501",
             player=players[0],
-            config={"players": players, "legs": live["legs_to_win"],
-                    "start": int(t.cfg.get("start", 501)),
-                    "double_out": t.cfg.get("double_out", True),
+            config={"players": players, "legs": live["legs_to_win"], **rules,
                     "ranked": bool(live.get("ranked")),
                     "leg_starter": int(starter),
                     "starter_mode": starter_mode})

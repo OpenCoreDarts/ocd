@@ -71,13 +71,13 @@ export function stillQueue(): {
 */
 export function stillKeyFor(path: string, method: string): string | null {
   if (method !== 'GET') return null
-  let m = /^\/calibrate\/live\/([0-2])\.jpg$/.exec(path)
+  let m = /^\/calibrate\/live\/(\d{1,2})\.jpg$/.exec(path)
   if (m) return m[1] + '.jpg'
-  m = /^\/camera\/([0-2])\.jpg$/.exec(path)
+  m = /^\/camera\/(\d{1,2})\.jpg$/.exec(path)
   if (m) return 'camera-' + m[1] + '.jpg'
-  m = /^\/camera\/([0-2])\/overlay\.jpg$/.exec(path)
+  m = /^\/camera\/(\d{1,2})\/overlay\.jpg$/.exec(path)
   if (m) return 'camera-' + m[1] + '-overlay.jpg'
-  m = /^\/calibrate\/overlay\/([0-2])\/(stage1_rings|stage2_wires|stage3_blueprint)$/.exec(path)
+  m = /^\/calibrate\/overlay\/(\d{1,2})\/(stage1_rings|stage2_wires|stage3_blueprint)$/.exec(path)
   if (m) return 'overlay-' + m[1] + '-' + m[2] + '.png'
   if (path === '/calibrate/orientation/preview') return 'orientation-preview.json'
   return null

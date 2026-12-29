@@ -827,6 +827,30 @@ class StatsStore:
                 "dart_origin": origin}))
         return out
 
+    def match_clocks(self, mode: str, keep, limit: int) -> list[list[tuple]]:
+        """The (leg, time) of every dart of the newest `limit` matches played on this board whose
+        config `keep` accepts, one time-ordered list per match. No name and no score is read."""
+        with self._lock:
+            runs: list[str] = []
+            for run, config in self._db.execute(
+                    "SELECT run_id, config FROM games WHERE mode = ? AND status = 'finished'"
+                    " AND tracked = 1 AND run_id NOT LIKE 'online-%'"
+                    " ORDER BY started_ts DESC, rowid DESC", (mode,)):
+                if keep(json.loads(config or "{}")):
+                    runs.append(run)
+                    if len(runs) == limit:
+                        break
+            rows = self._db.execute(
+                "SELECT run_id, CASE WHEN json_valid(context)"
+                " THEN json_extract(context, '$.leg') END, captured_ts FROM throws"
+                " WHERE COALESCE(voided, 0) = 0 AND run_id IN (%s) ORDER BY captured_ts, id"
+                % ",".join("?" * len(runs)), runs).fetchall() if runs else []
+        out: dict[str, list[tuple]] = {}
+        for run, leg, ts in rows:
+            if ts is not None:
+                out.setdefault(run, []).append((leg, float(ts)))
+        return list(out.values())
+
     def throws(self, run_id: str) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM throws WHERE run_id=? ORDER BY id",

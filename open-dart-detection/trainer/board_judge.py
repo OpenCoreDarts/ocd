@@ -28,10 +28,12 @@ def _reduce(frames: dict) -> dict:
     return {c: cv2.cvtColor(cv2.resize(f, SIZE), cv2.COLOR_BGR2GRAY) for c, f in frames.items()}
 
 
-def play_mask(H, spec=None) -> np.ndarray:
-    """1 where the 320x180 pixel's full-resolution centre maps inside r <= R_PLAY_MM on the board."""
+def play_mask(H, spec=None, frame_wh=(1280, 720)) -> np.ndarray:
+    """1 where the 320x180 pixel's centre in the camera's own picture (`frame_wh`) maps inside
+    r <= R_PLAY_MM on the board."""
     ys, xs = np.mgrid[0:SIZE[1], 0:SIZE[0]]
-    px = np.column_stack([xs.ravel() * 4.0 + 2.0, ys.ravel() * 4.0 + 2.0])
+    fx, fy = frame_wh[0] / SIZE[0], frame_wh[1] / SIZE[1]
+    px = np.column_stack([xs.ravel() * fx + fx / 2.0, ys.ravel() * fy + fy / 2.0])
     if spec is not None:
         from calibration.undistort import undistort_points
         px = undistort_points(px, spec)
@@ -79,7 +81,7 @@ class BoardJudge:
             self._masks, self._mask_key = None, None
             self.stats["bank"] = 0
 
-    def masks(self):
+    def masks(self, frames: dict):
         if self._geometry_fn is None:
             return None
         try:
@@ -89,9 +91,10 @@ class BoardJudge:
         if not g:
             return None
         Hc, Ud = g[0], g[1]
-        key = tuple(id(Hc[c]) for c in sorted(Hc))
+        sizes = {c: (f.shape[1], f.shape[0]) for c, f in frames.items()}
+        key = tuple((id(Hc[c]), sizes.get(c)) for c in sorted(Hc))
         if self._masks is None or key != self._mask_key:
-            self._masks = {c: play_mask(Hc[c], (Ud or {}).get(c)) for c in Hc}
+            self._masks = {c: play_mask(Hc[c], (Ud or {}).get(c), sizes.get(c, (1280, 720))) for c in Hc}
             self._mask_key = key
         return self._masks
 
@@ -118,7 +121,7 @@ class BoardJudge:
         """MAX over cameras of the masked change vs the nearest bank reference; None when it cannot judge."""
         if not self.enabled or not frames or not self.bank:
             return None
-        masks = self.masks()
+        masks = self.masks(frames)
         if masks is None:
             return None
         best = self._nearest(_reduce(frames), masks)
@@ -128,7 +131,7 @@ class BoardJudge:
         """(empty_cams, before_cams): ev and prev vs the reference NEAREST TO ev, masked. None when it cannot judge."""
         if not self.enabled or not ev or not prev or not self.bank:
             return None
-        masks = self.masks()
+        masks = self.masks(ev)
         if masks is None:
             return None
         best = self._nearest(_reduce(ev), masks)

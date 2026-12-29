@@ -124,8 +124,7 @@ For the board itself it sends:
 
 `DT_TELEMETRY=0` turns the heartbeat and the decision-log upload off, not the calibration.
 
-**Board orientation** sends one picture of the empty board per camera. The server has a vision service read
-the numbers and does not store the pictures.
+**Finding the 20** after a calibration sends nothing. The board reads the printed numbers itself.
 
 ### Dart pictures
 

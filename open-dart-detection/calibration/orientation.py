@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from calibration.board_model import SECTOR_ORDER
-from calibration.frames import apply_rotation  # re-exported for this module's callers
+from calibration.frames import apply_rotation, composed, undistort_spec  # apply_rotation: re-exported for this module's callers
 
 NUMBER_RING_MM = 190.0  # printed numbers sit just outside the double ring
 
@@ -72,32 +72,6 @@ def best_rotation_for_reads(reads: dict):
     return best_k, best_hits / max(1, len(reads))
 
 
-def sector_label_points(H_px_to_mm: np.ndarray, radius_mm: float = 150.0) -> dict:
-    """Image-space (x, y) of each of the 20 sector CENTERS (slot i centred at board angle
-    90 - i*18 deg), via the inverse homography. Used to annotate the frame for a VLM read."""
-    Hinv = np.linalg.inv(H_px_to_mm)
-    pts = {}
-    for i in range(20):
-        a = np.deg2rad(90.0 - i * 18.0)
-        ip = Hinv @ np.array([radius_mm * np.cos(a), radius_mm * np.sin(a), 1.0])
-        pts[i] = (float(ip[0] / ip[2]), float(ip[1] / ip[2]))
-    return pts
-
-
-def annotate_sectors(img_rgb: np.ndarray, H_px_to_mm: np.ndarray) -> np.ndarray:
-    """Draw the 20 sector-slot indices (0..19) on the frame at the sector centres, so a vision model
-    can be asked "report the dartboard number printed in each labelled slot" — the labels tie its
-    reads back to slot indices regardless of the camera's oblique angle."""
-    import cv2
-    vis = img_rgb.copy()
-    for i, (x, y) in sector_label_points(H_px_to_mm).items():
-        cv2.putText(vis, str(i), (int(x) - 9, int(y) + 7), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
-                    (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(vis, str(i), (int(x) - 9, int(y) + 7), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
-                    (255, 255, 0), 2, cv2.LINE_AA)
-    return vis
-
-
 def _number_patch(img_bgr: np.ndarray, H_mm_to_px: np.ndarray, i: int, r_lo: float = 172.0,
                   r_hi: float = 226.0, half_w_mm: float = 17.0, out_w: int = 104,
                   out_h: int = 150) -> np.ndarray:
@@ -147,10 +121,9 @@ def propose_k(reads: dict):
     """reads = {slot_index: dartboard_number}; returns (k, confidence). The orientation k aligns the
     board so canonical-top is the 20.
 
-    THE seam every number-ring reader goes through — tesseract OCR (resolve_orientation below), a
-    VLM read (trainer/routes/calibrate.py) and manual entry. Kept as its own name rather than an
-    alias so callers name the step ("propose an orientation from reads"), not the solver that
-    implements it today (best_rotation_for_reads)."""
+    For readers that name single numbers (resolve_orientation below, or a person). Kept as its own name so
+    callers name the step, not the solver behind it. The board itself reads the whole ring at once:
+    calibration/number_ring.py."""
     return best_rotation_for_reads(reads)
 
 
@@ -161,3 +134,37 @@ def resolve_orientation(img_rgb: np.ndarray, H_px_to_mm: np.ndarray, min_reads: 
     resolved = len(reads) >= min_reads and conf >= 0.6
     H_final = apply_rotation(H_px_to_mm, k) if resolved else H_px_to_mm
     return H_final, k, conf, resolved
+
+
+SAME_PLACE_DEG = 4.0    # a camera may have moved this far around the board since the calibration before
+
+
+def turn_as_before(before: dict | None, now: dict) -> int | None:
+    """The k that puts the 20 where a confirmed earlier calibration had it, for a camera that hangs where it hung.
+
+    Both are one camera's calibration.json. The same pixels show the same fields as then, so the outer double wire is
+    carried from the one to the other; how far that turns it is the answer, unless it lands between two fields. A
+    board that was turned by whole fields looks like one that was not: only its numbers tell."""
+    from calibration.undistort import board_to_pixel, map_pixel_to_board
+    ori = (before or {}).get("orientation") or {}
+    if before is None or ori.get("source") != "confirmed" or ori.get("k") is None:
+        return None
+    try:
+        was, new = composed(before, 0), np.asarray(now["homography"], float).reshape(3, 3)
+        was_spec, new_spec = undistort_spec(before, 0), undistort_spec(now, 0)
+        turns = []
+        for a in np.radians(np.arange(0, 360, 10)):
+            px = board_to_pixel(was, was_spec, (170 * np.cos(a), 170 * np.sin(a)))
+            if px is None:
+                continue
+            at = map_pixel_to_board(new, float(px[0]), float(px[1]), new_spec)
+            if at is None:
+                continue
+            turns.append(np.exp(1j * (a - np.arctan2(at[1], at[0]))))
+    except (KeyError, TypeError, ValueError, np.linalg.LinAlgError):
+        return None
+    if len(turns) < 18 or not np.isfinite(turns).all():
+        return None
+    turn = float(np.degrees(np.angle(np.sum(turns))))
+    k = round(turn / 18.0)
+    return k % 20 if abs(turn - 18.0 * k) <= SAME_PLACE_DEG else None

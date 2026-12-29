@@ -66,3 +66,11 @@ export function screenLockLine(s: AdminState | null, tabletLockOn: boolean): str
   if (tabletLockOn) return 'This lock is on this tablet only. Set a PIN in Admins to lock every screen of the board.'
   return 'Set a PIN in Admins first: this lock unlocks with an admin\'s PIN. Without one, it locks this tablet only.'
 }
+
+/** Settings → Admins, while a PIN is open on this screen. */
+export function openLine(name: string, keepMs: number): string {
+  const min = keepMs < 60_000 ? 0 : Math.round(keepMs / 60_000)
+  const time = min >= 1 ? min + (min === 1 ? ' minute' : ' minutes') : Math.round(keepMs / 1000) + ' seconds'
+  return (name ? name + "'s PIN" : 'The PIN') + ' stays open on this screen until ' + time
+    + ' pass without a tap. Lock ends it now.'
+}

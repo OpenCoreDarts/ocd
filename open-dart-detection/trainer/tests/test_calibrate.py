@@ -10,7 +10,6 @@ import json
 
 import numpy as np
 from fastapi.testclient import TestClient
-from trainer.central_client import NullCentral
 
 
 
@@ -367,43 +366,10 @@ def test_orientation_preview_returns_warps_and_current_k(tmp_path, mk_app):
     assert r2["cams"]["0"]["k"] == 7 and r2["cams"]["1"]["k"] == 3
 
 
-def test_orientation_autodetect_maps_vlm_reads_to_k(tmp_path, mk_app):
-    """The VLM (via the submitter) returns sector reads; the rig maps them -> orientation k per cam."""
-    from calibration.board_model import SECTOR_ORDER
-    cal = tmp_path / "calibration"
-    _seed_cal(cal)
-
-    class Sub(NullCentral):   # stands in for the central Submitter
-        def read_orientation(self, images):
-            return {"0": {str(i): SECTOR_ORDER[(i + 5) % 20] for i in range(20)},  # rotated by 5
-                    "1": {}}                                                        # unreadable
-        def pending(self): return 0
-        def post_events(self, *a, **k): return None
-
-    app = mk_app(_frames, submitter=Sub(),
-                     calibrate_fn=lambda: _frames(), calibrate_out_root=cal)
-    cl = TestClient(app)
-    r = cl.post("/calibrate/orientation/autodetect", json={}).json()["proposed"]
-    # reads = SECTOR_ORDER rotated by +5 => propose_k=5; the endpoint negates to the apply_rotation
-    # convention => k = (20-5)%20 = 15 (the rotation the UI/scoring actually applies).
-    assert r["0"]["k"] == 15 and r["0"]["n"] == 20
-    assert "1" not in r                                 # empty reads -> no proposal
-
-
-def test_orientation_autodetect_graceful_without_central(tmp_path, mk_app):
-    """No central / VLM -> empty proposals, UI falls back to manual (no error)."""
-    cal = tmp_path / "calibration"
-    _seed_cal(cal)
-    app = mk_app(_frames,
-                     calibrate_fn=lambda: _frames(), calibrate_out_root=cal)   # default NullCentral
-    cl = TestClient(app)
-    assert cl.post("/calibrate/orientation/autodetect", json={}).json() == {"proposed": {}}
-
-
 def test_calibration_and_orientation_routes_require_admin_pin_and_post_autodetect(tmp_path, mk_app):
     """On a PIN-protected board, calibration & orientation routes require an admin token,
     and autodetect refuses GET so cross-origin <img>/no-cors requests cannot trigger camera
-    capture or central upload."""
+    capture."""
     cal = tmp_path / "calibration"
     _seed_cal(cal)
     captured = []
@@ -441,9 +407,9 @@ def test_a_failed_calibration_id_recompute_never_keeps_the_old_id(tmp_path, mk_a
     cal_root = tmp_path / "calib"
     _fake_calibrate(monkeypatch, cal_root, rec)
 
-    def boom(root):
+    def boom(root, cams):
         raise ValueError("unreadable calibration.json")
-    monkeypatch.setattr("calibration.frames.calibration_id", boom)
+    monkeypatch.setattr("trainer.routes.calibrate.calibration_id", boom)
     app = mk_app(_frames, throw_source=FakeModelSource(),
                  calibrate_fn=lambda: {c: np.full((720, 1280, 3), 100, np.uint8) for c in (0, 1, 2)},
                  calibrate_out_root=cal_root)

@@ -500,6 +500,8 @@ var init_icons = __esmMin((() => {
 		bounce: "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8\"/>",
 		ghost: "<path d=\"M5.5 20.5V10a6.5 6.5 0 0 1 13 0v10.5l-2.2-1.6-2.1 1.6-2.2-1.6-2.1 1.6-2.2-1.6z\"/><circle cx=\"9.8\" cy=\"10\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"14.2\" cy=\"10\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/>",
 		plus: "<path d=\"M12 5v14M5 12h14\"/>",
+		turnleft: "<path d=\"M5 8.5a8 8 0 1 1-1 4.5M5 3.5v5h5\"/>",
+		turnright: "<path d=\"M19 8.5a8 8 0 1 0 1 4.5M19 3.5v5h-5\"/>",
 		target: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/>",
 		trophy: "<path d=\"M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4m8-4h3a3 3 0 0 1-3 4M12 13v4m-4 4h8m-6.5-4h5\"/>",
 		camera: "<path d=\"M4 8h3.2l1.8-2.8h6L16.8 8H20v11H4z\"/><circle cx=\"12\" cy=\"13.2\" r=\"3.4\"/>",
@@ -1406,12 +1408,20 @@ function leavePlayOpen() {
 function markLeavePlay() {
 	leavePlayUntil = now$3() + LEAVE_PLAY_MS;
 }
-function idle() {
-	return lastTap > 0 && now$3() - lastTap > 12e4;
+                                                     
+function pinKeepMs() {
+	return state$1 && state$1.pin_keep_s ? state$1.pin_keep_s * 1e3 : SESSION_IDLE_MS$1;
 }
-                                                                     
+function idle() {
+	return lastTap > 0 && now$3() - lastTap > pinKeepMs();
+}
+                                                                                         
+function lockedOnPlay() {
+	return !inSettings && boardLockOn() && !leavePlayOpen();
+}
+                                                                      
 function currentToken() {
-	if (token && idle()) drop();
+	if (token && (idle() || lockedOnPlay())) drop();
 	return token;
 }
 function sessionAdmin() {
@@ -1425,13 +1435,15 @@ function adminHeaders() {
 function touch$1() {
 	if (token) lastTap = now$3();
 }
+                                                                               
 function useToken(t, admin) {
+	if (token && token !== t) drop();
 	token = t;
-	tokenAdmin = admin ? {
+	if (admin) tokenAdmin = {
 		npub: admin.npub,
 		name: admin.name,
 		owner: !!admin.owner
-	} : null;
+	};
 	lastTap = now$3();
 }
 function drop() {
@@ -1441,15 +1453,15 @@ function drop() {
 	lastTap = 0;
 	if (t) lockCall(t);
 }
-                                                   
 function beginSettings() {
 	inSettings = true;
 }
-                                                                        
+                                                                                                     
 function endSettings() {
 	inSettings = false;
-	drop();
+	currentToken();
 }
+                                                    
 function lock() {
 	drop();
 }
@@ -1459,14 +1471,18 @@ function isAdminPin(r) {
 function isAtBoard(r) {
 	return r.status === 403 && !!r.body && r.body.code === "at_board";
 }
-                                                                                          
-async function askPin(admins, action) {
+                                                                                                                
+async function askPin(admins, action, again = false) {
 	if (isHostedSession() || !presenter$1 || !admins.length) return null;
-	return await presenter$1({
+	const t = await presenter$1({
 		admins,
 		action,
-		purpose: "admin"
-	}) || null;
+		purpose: "admin",
+		...again ? { again } : {}
+	});
+	if (!t) return null;
+	if (t !== token) useToken(t);
+	return t;
 }
                                                                                          
 async function askLeavePlay(admins) {
@@ -1481,29 +1497,30 @@ async function askLeavePlay(admins) {
 }
    
                                                                                                 
-                                                                               
+                                                         
   
 async function withAdmin(send) {
 	const first = await send(adminHeaders());
 	if (!isAdminPin(first) || isHostedSession() || !presenter$1) return first;
-	if (token) drop();
-	const t = await askPin(first.body && first.body.admins || [], String(first.body && first.body.action || ""));
+	const again = !!token && first.body.again === true;
+	if (token && !again) drop();
+	const t = await askPin(first.body && first.body.admins || [], String(first.body && first.body.action || ""), again);
 	if (!t) return first;
-	if (inSettings) useToken(t);
-	const again = await send({ [ADMIN_HEADER]: t });
-	if (!inSettings) lockCall(t);
-	return again;
+	const out = await send({ [ADMIN_HEADER]: t });
+	currentToken();
+	return out;
 }
                                                                                       
 function refusalText(r, fallback) {
 	if (isAtBoard(r)) return AT_BOARD;
 	return String(r.body && r.body.detail || r.detail || fallback);
 }
-var ADMIN_HEADER, AT_BOARD, LEAVE_PLAY_MS, ACTION_WORDS, token, tokenAdmin, inSettings, lastTap, presenter$1, state$1, leavePlayUntil, now$3, lockCall;
+var ADMIN_HEADER, AT_BOARD, SESSION_IDLE_MS$1, LEAVE_PLAY_MS, ACTION_WORDS, token, tokenAdmin, inSettings, lastTap, presenter$1, state$1, leavePlayUntil, now$3, lockCall;
 var init_admin_session = __esmMin((() => {
 	init_hosted_player();
 	ADMIN_HEADER = "X-OCD-Admin";
 	AT_BOARD = "Change this at the board.";
+	SESSION_IDLE_MS$1 = 900 * 1e3;
 	LEAVE_PLAY_MS = 600 * 1e3;
 	ACTION_WORDS = {
 		identity_new: "Add a new Player ID",
@@ -1531,7 +1548,7 @@ var init_admin_session = __esmMin((() => {
 		feedback_recent: "See recent reports",
 		feedback_send: "Send a feedback report",
 		calibrate: "Calibrate the cameras",
-		calibrate_orientation: "Confirm the board orientation",
+		calibrate_orientation: "Confirm where the 20 is",
 		power: "Shut down or restart the board",
 		admin_add: "Add an admin",
 		admin_remove: "Remove an admin",
@@ -4119,6 +4136,7 @@ var init_labels = __esmMin((() => {
 		cricket: "close 20–15 + bull (or Random / Hidden) · score, no-score, or cut-throat",
 		cricket_noscore: "close 20–15 + bull · first to close wins",
 		party501: "301 or 501 free-for-all · no player limit · own rules per player",
+		party_tournament: "4–16 players · whoever is free plays · playoffs when you like",
 		gotcha: "count up · exact finish · land on their score to reset them",
 		killer: "hit your double to arm · knock out rivals' lives · last standing",
 		tictactoe: "3×3 board numbers · S/D/T marks · first 3-in-a-row",
@@ -5070,7 +5088,7 @@ function sharedTurn(o) {
                                                                                      
 function throwerName(v, hub) {
 	const s = seat$1(stateOf(v).display_current, seatCount(v, hub));
-	return (s !== null ? players(v, hub)[s] : "") || name(v.online?.name);
+	return (s !== null ? players$1(v, hub)[s] : "") || name(v.online?.name);
 }
 function throwerColor(v, hub) {
 	const colors = v.online?.player_colors;
@@ -5121,7 +5139,7 @@ function mySeat(v) {
 	if (!me) return null;
 	return seat$1(players.findIndex((p) => name(p).toLowerCase() === me), n);
 }
-function players(v, hub) {
+function players$1(v, hub) {
 	const a = stateOf(v).players || hub?.players || [];
 	return Array.from({ length: seatCount(v, hub) }, (_, s) => name(a[s]));
 }
@@ -5130,7 +5148,7 @@ function opponentName(v, hub) {
 	const wf = name(v.online?.waiting_for);
 	if (wf) return wf;
 	const me = mySeat(v);
-	const p = players(v, hub);
+	const p = players$1(v, hub);
 	if (p.length > 2) return me !== null && p[(me + 1) % p.length] || "the next player";
 	if (me !== null && p[1 - me]) return p[1 - me];
 	const mine = name(v.online?.name).toLowerCase();
@@ -5155,7 +5173,7 @@ function legsLine(v, hub) {
 	const s = shownState(v);
 	const L = s.legs;
 	if (!Array.isArray(L)) return "";
-	const p = players(v, hub);
+	const p = players$1(v, hub);
 	const a = Number(L[0] || 0), b = Number(L[1] || 0);
 	const to = typeof s.legs_to_win === "number" ? ` · first to ${s.legs_to_win}` : "";
 	if (p.length > 2) {
@@ -5229,7 +5247,7 @@ function endedBy(v, hub) {
 	if (byName) return byName;
 	const bySeat = seat$1(hub?.voided_by_seat, seatCount(v, hub));
 	if (bySeat !== null) {
-		const p = players(v, hub);
+		const p = players$1(v, hub);
 		if (p[bySeat]) return p[bySeat];
 	}
 	return null;
@@ -5257,7 +5275,7 @@ function turnView(v, hub) {
 	if (me === null) return t;
 	const twice = (s) => !!(hub.seats && hub.seats[s] && hub.seats[s].connected_twice);
 	if (twice(me)) return withTwice(t, "Your board is in the live room twice — pictures get lost. Restart your board.", "Your board is in the live room twice — restart it");
-	const p = players(v, hub);
+	const p = players$1(v, hub);
 	if (p.length > 2) {
 		const other = p.findIndex((_, s) => s !== me && twice(s));
 		if (other >= 0) {
@@ -5312,7 +5330,7 @@ function turnViewCore(v, hub) {
 	const oppSeat = me === null ? null : !many ? 1 - me : holderSeat !== null && holderSeat !== me ? holderSeat : null;
 	const opp = opponentName(v, hub);
 	const nextSeat = seat$1(stateOf(v).current, n);
-	const nextName = (s) => s !== null && players(v, hub)[s] || "the next player";
+	const nextName = (s) => s !== null && players$1(v, hub)[s] || "the next player";
 	const legs = legsLine(v, hub);
 	if (status === "voided" || hubStatus === "voided") return endedLine(v, hub);
 	if (status === "done" || v.is_over || stateOf(v).is_over) {
@@ -5327,7 +5345,7 @@ function turnViewCore(v, hub) {
 		};
 	}
 	if (status === "open" && many) {
-		const p = players(v, hub);
+		const p = players$1(v, hub);
 		const missing = hub && Array.isArray(hub.seats) ? p.map((x, s) => ({
 			x,
 			s
@@ -5422,7 +5440,7 @@ function turnViewCore(v, hub) {
 		if (v.preview_over || v.preview_state && sumLegs(sh) > sumLegs(stateOf(v))) {
 			const legNo = sumLegs(sh);
 			const next = seat$1(sh.current, n);
-			const p = players(v, hub);
+			const p = players$1(v, hub);
 			const starter = next === null ? "" : next === me ? "you throw first" : `${p[next] || opp} throws first`;
 			return {
 				tone: "mine",
@@ -5553,7 +5571,7 @@ function legWonNotice(prevLegs, v) {
 	const a = Number(L[0] || 0), b = Number(L[1] || 0);
 	if (a + b <= a0 + b0) return null;
 	const winSeat = a > a0 ? 0 : 1;
-	const p = players(v);
+	const p = players$1(v);
 	const me = mySeat(v);
 	const who = me === winSeat ? "You win" : `${p[winSeat] || "Seat " + (winSeat + 1)} wins`;
 	const legNo = a + b;
@@ -5574,7 +5592,7 @@ function legWonNoticeMany(prevLegs, v, L) {
 	const sum = (x) => x.reduce((t, y) => t + y, 0);
 	if (sum(now) <= sum(before)) return null;
 	const winSeat = now.findIndex((x, i) => x > before[i]);
-	const p = players(v);
+	const p = players$1(v);
 	const me = mySeat(v);
 	const who = me === winSeat ? "You win" : `${p[winSeat] || "Seat " + (winSeat + 1)} wins`;
 	const legNo = sum(now);
@@ -8566,15 +8584,16 @@ function attemptLine(labels, cams) {
 	if (!done) return "No camera is done yet.";
 	return done + " of " + cams.length + " cameras " + (done === 1 ? "is" : "are") + " done. Still to do: " + left.map((c) => camLabel(labels, c.cam)).join(", ") + ".";
 }
-                                                                                                                  
-               
-function liveLine(name, r, retry = false) {
+                                                                                                   
+function liveLine(name, r) {
 	if (r.ok) return {
-		text: name + " fits ✓" + (retry ? " Close this and press Try again." : ""),
+		line: "✓ " + name + " fits",
+		note: "Leave it just like that.",
 		ok: true
 	};
 	if (!r.why && r.reproj) return {
-		text: name + ": " + r.reproj + " mm · " + (r.rings || ""),
+		line: "Not yet: " + r.reproj + " mm · " + (r.rings || ""),
+		note: OTHER.todo,
 		ok: false
 	};
 	const t = cameraTrouble({
@@ -8583,8 +8602,17 @@ function liveLine(name, r, retry = false) {
 		wires: r.wires || void 0
 	});
 	return {
-		text: name + ": " + t.what + ". " + t.todo,
+		line: t.what.charAt(0).toUpperCase() + t.what.slice(1),
+		note: t.todo,
 		ok: false
+	};
+}
+                                                                                                               
+function stuckHint(rejects) {
+	return rejects < 2 ? null : {
+		lead: "Still not working?",
+		action: "Send feedback",
+		tail: "so we can help."
 	};
 }
 var TROUBLE, OTHER, WIRES, HINT;
@@ -8624,6 +8652,15 @@ var init_calib_result = __esmMin((() => {
 }));
             
                                   
+                                                                                                  
+function boardCams(view) {
+	const ids = view && view.camera_ids;
+	return ids && ids.length ? ids : [
+		0,
+		1,
+		2
+	];
+}
                                                                                  
 function cameraNotice(cf, betweenVisits, dismissed) {
 	if (!cf || !betweenVisits || !cf.cams) return null;
@@ -8663,11 +8700,8 @@ function severeNotice(cf, betweenVisits, hidden) {
 	const key = "severe:" + (cf.calibration_id || "") + ":" + cams.join(",");
 	if (hidden(key)) return null;
 	const unused = cams.filter((c) => cf.cams[String(c)].severe === "unused");
-	const left = 3 - [
-		0,
-		1,
-		2
-	].filter((c) => (cf.cams[String(c)]?.unused_darts || 0) > 0).length;
+	const all = Object.values(cf.cams);
+	const left = all.length - all.filter((c) => (c.unused_darts || 0) > 0).length;
 	const what = unused.length ? left > 0 ? "scoring uses " + left + (left === 1 ? " camera" : " cameras") : "scoring has no camera left" : "scores may be wrong";
 	return {
 		cam: cams[0],
@@ -8680,7 +8714,7 @@ function severeNotice(cf, betweenVisits, hidden) {
 function sinceWhen(ts, now) {
 	const d =                 new Date(ts * 1e3), n =                 new Date(now * 1e3);
 	const t = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-	return d.toDateString() === n.toDateString() ? t : d.getDate() + " " + MONTHS[d.getMonth()] + " " + t;
+	return d.toDateString() === n.toDateString() ? t : d.getDate() + " " + MONTHS$1[d.getMonth()] + " " + t;
 }
 function pct(x) {
 	return Math.round(x * 100) + " %";
@@ -8696,7 +8730,7 @@ function severeBanner(cf, now) {
 			if (i.severe === "unused" && i.unused_since) return i.label + " is not used for scoring since " + sinceWhen(i.unused_since, now) + (i.unused_darts ? " (" + i.unused_darts + (i.unused_darts === 1 ? " dart" : " darts") + ")" : "") + ".";
 			return i.label + " is too far off its calibration.";
 		}).join(" "),
-		steps: ["Check " + (cams.length > 1 ? "their mounts" : "its mount") + ": loose, knocked or turned? Set " + (cams.length > 1 ? "them" : "it") + " back firmly.", "Tap 🎯 Recalibrate, then Confirm orientation."]
+		steps: ["Check " + (cams.length > 1 ? "their mounts" : "its mount") + ": loose, knocked or turned? Set " + (cams.length > 1 ? "them" : "it") + " back firmly.", "Tap 🎯 Recalibrate, then find the 20."]
 	};
 }
 function ago(ts, now) {
@@ -8724,22 +8758,22 @@ function cameraFitLine(c, now) {
 	if (c.score == null) return "not checked yet — the board checks at every new round";
 	return "✓ rings on the board · checked " + (when || "just now");
 }
+                                                                                              
+function feedStarting(f) {
+	return !!f && !!f.down && (f.power === "asleep" || f.power === "waking");
+}
 function joinNames(n) {
 	return n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n[n.length - 1] : n[0];
 }
                                                                                          
                                                                                                
-                                                                                              
-function camerasPane(cf, feeds, now, watching = true) {
+                                                                                            
+                                           
+function camerasPane(cf, feeds, now, watching = true, ids = boardCams(null)) {
 	const labels = camLabelsFrom({ calibration: { camera_fit: cf || null } });
-	const CAMS = [
-		0,
-		1,
-		2
-	];
 	if (!watching) {
 		const none = {};
-		for (const c of CAMS) none[c] = {
+		for (const c of ids) none[c] = {
 			name: camLabel(labels, c),
 			text: "",
 			tone: "muted"
@@ -8756,14 +8790,15 @@ function camerasPane(cf, feeds, now, watching = true) {
 	}
 	const known = !!(cf && cf.calibration_id && cf.cams);
 	const info = (c) => known && cf ? cf.cams[String(c)] || null : null;
-	const noCal = !known && CAMS.every((c) => feeds[c] && feeds[c].cal === "none");
+	const noCal = !known && ids.every((c) => feeds[c] && feeds[c].cal === "none");
 	const cams = {};
-	for (const c of CAMS) {
+	for (const c of ids) {
 		const f = feeds[c] || { cal: null };
 		const i = info(c);
 		let text = "", tone = "muted";
-		if (f.down) {
-			text = f.down;
+		if (feedStarting(f)) text = "starting…";
+		else if (f.down) {
+			text = f.power === "failed" ? "did not start" : f.down;
 			tone = "warn";
 		} else if (i) {
 			text = cameraFitLine(i, now);
@@ -8778,6 +8813,25 @@ function camerasPane(cf, feeds, now, watching = true) {
 			tone
 		};
 	}
+	if (ids.length && ids.every((c) => feedStarting(feeds[c]))) return {
+		cams,
+		status: {
+			tone: "info",
+			label: "Cameras",
+			line: "Cameras starting…",
+			note: "The pictures appear in a few seconds."
+		}
+	};
+	const dead = ids.filter((c) => feeds[c] && feeds[c].down && feeds[c].power === "failed");
+	if (dead.length) return {
+		cams,
+		status: {
+			tone: "warn",
+			label: "No picture",
+			line: joinNames(dead.map((c) => cams[c].name)) + " did not start",
+			note: "Check " + (dead.length > 1 ? "their cables" : "its cable") + " at both ends, then open this page again."
+		}
+	};
 	const sev = known ? severeBanner(cf, now) : null;
 	if (sev) return {
 		cams,
@@ -8815,10 +8869,10 @@ function camerasPane(cf, feeds, now, watching = true) {
 				tone: "warn",
 				label: "Camera moved",
 				line: joinNames(moved.map((c) => cams[c].name)) + (moved.length > 1 ? " have moved" : " has moved"),
-				note: "The drawn rings no longer sit on the metal. Tap 🎯 Recalibrate, then Confirm orientation."
+				note: "The drawn rings no longer sit on the metal. Tap 🎯 Recalibrate, then find the 20."
 			}
 		};
-		if (CAMS.every((c) => {
+		if (ids.every((c) => {
 			const i = info(c);
 			return i && !feeds[c]?.down && i.judged !== false && i.score != null;
 		})) return {
@@ -8841,10 +8895,10 @@ function camerasPane(cf, feeds, now, watching = true) {
 		}
 	};
 }
-var MONTHS, WHY;
+var MONTHS$1, WHY;
 var init_camera_notice = __esmMin((() => {
 	init_calib_result();
-	MONTHS = [
+	MONTHS$1 = [
 		"Jan",
 		"Feb",
 		"Mar",
@@ -8979,12 +9033,12 @@ function sayLine() {
 	const line = pauseLine(view$1, (performance.now() - shownAt) / 1e3);
 	if (line === null) return;
 	setText($("msg"), line);
-	if (ready) ready("busy");
+	if (ready$1) ready$1("busy");
 }
                                                                                                 
 function paintDetectionPause(v, setReady) {
 	if (!v || !("pause_detection" in v)) return;
-	ready = setReady;
+	ready$1 = setReady;
 	const key = document.getElementById("pause-detection");
 	if (key) key.classList.toggle("hidden", !pauseKeyShown(v));
 	const paused = !!v.detection_pause && !v.is_over;
@@ -9010,14 +9064,14 @@ function paintDetectionPause(v, setReady) {
 	sayLine();
 	if (!timer$2) timer$2 = setInterval(sayLine, 1e3);
 }
-var view$1, shownAt, timer$2, ready;
+var view$1, shownAt, timer$2, ready$1;
 var init_detection_pause = __esmMin((() => {
 	init_dom();
 	init_detection_pause$1();
 	view$1 = null;
 	shownAt = 0;
 	timer$2 = null;
-	ready = null;
+	ready$1 = null;
 }));
             
                                         
@@ -10079,7 +10133,7 @@ function statusWarning(v) {
 	if (v.central_rejected) warn = "<span class=\"text-danger-text font-bold\">🚫 central is REJECTING this rig — your throws stay on this board and are NOT uploaded. " + esc$5(v.central_rejected) + "</span>";
 	else if (v.stats_unsaved) warn = "<span class=\"text-danger-text font-bold\">💾 stats are NOT being saved on this board — restart the trainer to repair it. " + esc$5(v.stats_unsaved) + "</span>";
 	else if (!cal.id && v.auto !== false) warn = "<span onclick=\"calibrate()\" class=\"text-danger-text font-bold underline cursor-pointer\">🎯 calibrate the board first — no dart detection until you do</span>";
-	else if (cal.orientation_confirmed === false) warn = "<span onclick=\"openOrient()\" class=\"text-danger-text font-bold underline cursor-pointer\">🧭 confirm orientation — scoring is a sector off!</span>";
+	else if (cal.orientation_confirmed === false) warn = "<span onclick=\"openOrient()\" class=\"text-danger-text font-bold underline cursor-pointer\">find the 20: until then every score can be a field off</span>";
 	else if (!v.has_model) warn = "<span class=\"text-warn-text font-semibold\">🤖 No model yet — tap each dart yourself</span>";
 	else if (camLine && v.camera_state !== "asleep") warn = "<span" + (camLine.wake ? " onclick=\"wakeCameras()\"" : "") + " class=\"" + (camLine.tone === "danger" ? "text-danger-text font-bold underline cursor-pointer" : "text-warn-text font-semibold") + "\">" + esc$5(camLine.text) + "</span>";
 	else if (twoDarts = multiDartNotice(v)) warn = "<span class=\"text-warn-text font-semibold\">" + esc$5(twoDarts) + "</span>";
@@ -10711,7 +10765,7 @@ function reloadIfStale(v) {
 	if (isRelay()) return;
 	if (!v || v === "dev") return;
 	if (st.BACKEND_VER === null) st.BACKEND_VER = v;
-	if (v === "26.12.18") {
+	if (v === "26.12.22") {
 		hideStaleBanner();
 		return;
 	}
@@ -10906,16 +10960,16 @@ function resumeWebAudio() {
 	const Ctor = w.AudioContext || w.webkitAudioContext;
 	if (!Ctor) return;
 	try {
-		ctx$1 = ctx$1 || new Ctor();
-		ctx$1.resume().catch(() => {});
+		ctx$3 = ctx$3 || new Ctor();
+		ctx$3.resume().catch(() => {});
 	} catch {
-		ctx$1 = null;
+		ctx$3 = null;
 	}
 }
 function webAudioReady() {
-	if (ctx$1 === null) return false;
-	if (ctx$1.state !== "running") ctx$1.resume().catch(() => {});
-	return ctx$1.state === "running";
+	if (ctx$3 === null) return false;
+	if (ctx$3.state !== "running") ctx$3.resume().catch(() => {});
+	return ctx$3.state === "running";
 }
 function audio() {
 	if (audioEl === null) audioEl = new Audio();
@@ -10959,7 +11013,7 @@ function decodedClip(c, stem, voice) {
 	return p;
 }
 function playCallWebAudio(ev) {
-	const c = ctx$1;
+	const c = ctx$3;
 	if (c === null) {
 		playCurrent();
 		return;
@@ -11052,7 +11106,7 @@ function finishGen(gen) {
 	clipIndex += 1;
 	playCurrent();
 }
-var queue, audioEl, unlockArmed, unlocked, active, clipIndex, clipGen, liveGen, ctx$1, callGen, CLIP_CACHE_MAX, clipCache, START_LEAD_S;
+var queue, audioEl, unlockArmed, unlocked, active, clipIndex, clipGen, liveGen, ctx$3, callGen, CLIP_CACHE_MAX, clipCache, START_LEAD_S;
 var init_caller_audio = __esmMin((() => {
 	init_caller_queue();
 	init_transport();
@@ -11065,7 +11119,7 @@ var init_caller_audio = __esmMin((() => {
 	clipIndex = 0;
 	clipGen = 0;
 	liveGen = 0;
-	ctx$1 = null;
+	ctx$3 = null;
 	callGen = 0;
 	CLIP_CACHE_MAX = 160;
 	clipCache =                 new Map();
@@ -12304,6 +12358,21 @@ var init_help = __esmMin((() => {
       <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish.</li>
     </ul>`
 		},
+		party_tournament: {
+			title: "Party Tournament",
+			html: `
+    <p><b>Goal:</b> play a whole evening on one board, with as many short matches as you like, and one winner at the end.</p>
+    <ul class="list-disc pl-5 space-y-1 mt-2">
+      <li><b>Players:</b> 4 to 16. Check them in Play, then tap the tile.</li>
+      <li><b>Open pool:</b> everybody meets everybody at most once, in any order. The board suggests who should play next, and you can start any other match.</li>
+      <li><b>Tap who is ready:</b> one name shows that player's open matches, two or more show the matches between them.</li>
+      <li><b>Come and go:</b> add a player at any time with <b>+ Add player</b>. Someone who leaves goes to ⋯ and <b>Retire player</b>; the results stay.</li>
+      <li><b>Table:</b> the share of matches won decides, then wins, then legs. Players with fewer than 2 games stand below the others.</li>
+      <li><b>Start playoffs</b> when you like: a final, the top 4 or the top 8, or crown the leader at once.</li>
+      <li><b>Handicap</b> (off by default) gives each player their own start and finish.</li>
+      <li>A single leg opens with a bull-off, nearest dart. Change it under <b>Who throws first</b>.</li>
+    </ul>`
+		},
 		gotcha: {
 			title: "Gotcha",
 			html: `
@@ -13485,7 +13554,8 @@ async function approve(r) {
 	const headers = { "Content-Type": "application/json" };
 	const action = HOUSEHOLD ? "household_approve" : "guest_same_person";
 	if (ADMIN_PIN) {
-		const tok = await askPin([r], action);
+		const me = sessionAdmin();
+		const tok = me && me.npub === r.npub ? currentToken() : await askPin([r], action);
 		if (!tok) return;
 		headers[ADMIN_HEADER] = tok;
 	} else body.approver = r.npub;
@@ -13731,6 +13801,12 @@ function screenLockLine(s, tabletLockOn) {
 	if (tabletLockOn) return "This lock is on this tablet only. Set a PIN in Admins to lock every screen of the board.";
 	return "Set a PIN in Admins first: this lock unlocks with an admin's PIN. Without one, it locks this tablet only.";
 }
+                                                             
+function openLine(name, keepMs) {
+	const min = keepMs < 6e4 ? 0 : Math.round(keepMs / 6e4);
+	const time = min >= 1 ? min + (min === 1 ? " minute" : " minutes") : Math.round(keepMs / 1e3) + " seconds";
+	return (name ? name + "'s PIN" : "The PIN") + " stays open on this screen until " + time + " pass without a tap. Lock ends it now.";
+}
 var ROW_WORDS;
 var init_admin_view = __esmMin((() => {
 	ROW_WORDS = {
@@ -13774,7 +13850,7 @@ function closePad() {
 	if (ok) ok.classList.add("hidden");
 	hideScreen("pin-pane");
 }
-function say$4(text) {
+function say$5(text) {
 	const msg = $("pin-msg");
 	if (msg) msg.textContent = text;
 }
@@ -13794,7 +13870,7 @@ function paintWho() {
 		b.onclick = () => {
 			m.pick = a;
 			digits = "";
-			say$4("Enter " + a.name + "'s PIN");
+			say$5("Enter " + a.name + "'s PIN");
 			paintWho();
 			paint$5();
 		};
@@ -13817,7 +13893,8 @@ async function submitBoard() {
 			body: JSON.stringify({
 				npub: m.pick.npub,
 				pin,
-				for: purpose
+				for: purpose,
+				action: m.ask.action
 			})
 		});
 		try {
@@ -13832,18 +13909,24 @@ async function submitBoard() {
 	if (r && r.ok) {
 		mode$2 = null;
 		closePad();
-		m.onOk(purpose === "leave_play" ? "ok" : String(body && body.token || ""));
+		if (purpose === "leave_play") {
+			m.onOk("ok");
+			return;
+		}
+		const tok = String(body && body.token || "");
+		if (tok) useToken(tok, body.admin || m.pick);
+		m.onOk(tok);
 		return;
 	}
 	if (r && r.status === 429) {
-		say$4(String(body && body.detail || "Wrong PIN. Try again in 1 minute."));
+		say$5(String(body && body.detail || "Wrong PIN. Try again in 1 minute."));
 		return;
 	}
 	if (r && r.status === 403) {
-		say$4("Wrong PIN. Try again.");
+		say$5("Wrong PIN. Try again.");
 		return;
 	}
-	say$4(String(body && body.detail || "The board did not answer. Try again."));
+	say$5(String(body && body.detail || "The board did not answer. Try again."));
 }
 function submitBoardSet() {
 	if (!mode$2 || mode$2.kind !== "bset" || digits.length < 4) return;
@@ -13854,7 +13937,7 @@ function submitBoardSet() {
 		m.first = entered;
 		const t = $("pin-title");
 		if (t) t.textContent = "Enter the same PIN again";
-		say$4("");
+		say$5("");
 		paint$5();
 		return;
 	}
@@ -13862,7 +13945,7 @@ function submitBoardSet() {
 		m.first = null;
 		const t = $("pin-title");
 		if (t) t.textContent = m.who + ": choose a PIN";
-		say$4("The PINs did not match. Start again.");
+		say$5("The PINs did not match. Start again.");
 		paint$5();
 		return;
 	}
@@ -13886,7 +13969,7 @@ function openBoard(ask, onOk, onCancel) {
 		act.textContent = actionWords(ask.action);
 		act.classList.remove("hidden");
 	}
-	say$4(mode$2.pick ? "Enter " + mode$2.pick.name + "'s PIN" : "An admin approves this: tap your name.");
+	say$5((ask.again ? "This asks for a PIN every time. " : "") + (mode$2.pick ? "Enter " + mode$2.pick.name + "'s PIN" : "An admin approves this: tap your name."));
 	paintWho();
 	paint$5();
 	showScreen$1("pin-pane");
@@ -13917,7 +14000,7 @@ function askNewPin(who) {
 		}
 		const who_ = $("pin-who");
 		if (who_) who_.classList.add("hidden");
-		say$4("");
+		say$5("");
 		paint$5();
 		showScreen$1("pin-pane");
 	});
@@ -14115,8 +14198,8 @@ function pinAdmins(s, except) {
 		name: a.name
 	}));
 }
-                                                                               
-async function session(action, except) {
+                                                                                                   
+async function session(action, opts = {}) {
 	const s = adminState();
 	if (s && s.damaged) {
 		msg(s.damaged_detail || "The admins file is damaged. On the Pi run: sudo ocd-core admin-reset --clear");
@@ -14124,14 +14207,10 @@ async function session(action, except) {
 	}
 	if (!s || !s.protected) return null;
 	const have = currentToken();
-	const me = sessionAdmin();
-	if (have && (!except || !me || me.npub !== except)) return have;
-	const tok = await askPin(pinAdmins(s, except), action);
+	if (have && !opts.fresh) return have;
+	const tok = await askPin(pinAdmins(s, opts.except), action, !!have);
 	if (!tok) return null;
-	useToken(tok);
 	await refreshAdmins();
-	const who = adminState() && adminState().you;
-	if (who) useToken(tok, who);
 	return tok;
 }
                                                                                                   
@@ -14217,7 +14296,10 @@ async function setPinFor(row) {
 	await refreshAdmins();
 }
 async function resetPinFor(row) {
-	if (!await session("admin_pin_reset", row.npub)) return;
+	if (!await session("admin_pin_reset", {
+		except: row.npub,
+		fresh: true
+	})) return;
 	const pin = await askNewPin(row.name);
 	if (!pin) return;
 	const r = await post("/pin/reset", {
@@ -14230,8 +14312,7 @@ async function resetPinFor(row) {
 async function changeMyPin() {
 	const s = adminState();
 	if (!s || !s.protected) return;
-	lock();
-	if (!await session("admin_pin")) return;
+	if (!await session("admin_pin", { fresh: true })) return;
 	const me = adminState() && adminState().you;
 	if (!me) return;
 	const pin = await askNewPin(me.name);
@@ -14481,7 +14562,12 @@ function paint$4() {
 	show("admins-add", !!s.owner);
 	show("admins-mypin", s.protected);
 	show("admins-off", s.protected);
-	show("admins-lock", s.protected && !!currentToken());
+	const open = s.protected && !!currentToken();
+	show("admins-lock", open);
+	show("admins-open", open);
+	const who = sessionAdmin();
+	const line = $("admins-open");
+	if (line && open) line.textContent = openLine(who ? who.name : "", pinKeepMs());
 	show("admins-copy-to", !!s.owner);
 }
 function init$18(opts = {}) {
@@ -14528,6 +14614,9 @@ function init$18(opts = {}) {
 	on("admins-copy-go", () => {
 		copyApply();
 	});
+	document.addEventListener("pointerdown", () => {
+		if (!st.MODE) touch$1();
+	}, { capture: true });
 	refreshAdmins();
 	setInterval(() => {
 		if (!document.hidden) refreshAdmins();
@@ -14783,7 +14872,7 @@ function openArchive(next) {
 	paint$3();
 	hooks$1.show("claim-archive-step");
 }
-function say$3(text, warn = false) {
+function say$4(text, warn = false) {
 	const msg = $("arc-msg");
 	if (!msg) return;
 	msg.textContent = text;
@@ -15030,17 +15119,17 @@ async function onShowKey(approver) {
 			return;
 		}
 		if (!r.ok) {
-			say$3(archiveSentence(code || (r.status === 413 ? "archive_too_large" : "archive_failed")), true);
+			say$4(archiveSentence(code || (r.status === 413 ? "archive_too_large" : "archive_failed")), true);
 			return;
 		}
 		const key = parsed && typeof parsed.key === "string" ? parsed.key : "";
 		if (!key) {
-			say$3(archiveSentence("archive_failed"), true);
+			say$4(archiveSentence("archive_failed"), true);
 			return;
 		}
 		paintKey(key, parsed ? parsed.qr_png : null, parsed ? parsed.qr_svg : null);
 	} catch {
-		say$3(archiveSentence("archive_failed"), true);
+		say$4(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -15055,7 +15144,7 @@ async function onExport(approver) {
 	if (f.exportPassphrase) {
 		const phrase = val("arc-export-pass");
 		if (phrase.length < 8) {
-			say$3(NEED_PASS, true);
+			say$4(NEED_PASS, true);
 			return;
 		}
 		body.passphrase = phrase;
@@ -15083,14 +15172,14 @@ async function onExport(approver) {
 			return;
 		}
 		if (!r.ok) {
-			say$3(archiveSentence(code || await readCode(r)), true);
+			say$4(archiveSentence(code || await readCode(r)), true);
 			return;
 		}
 		const left = unownedCount(r.headers);
 		await saveFile(r, cur.player);
-		say$3(exportDone(left));
+		say$4(exportDone(left));
 	} catch {
-		say$3(archiveSentence("archive_failed"), true);
+		say$4(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -15100,7 +15189,7 @@ async function onImport() {
 	const send = hooks$1 && hooks$1.fetch;
 	if (!cur || !send || busy) return;
 	if (!file) {
-		say$3(FILE_FIRST, true);
+		say$4(FILE_FIRST, true);
 		return;
 	}
 	const f = currentFields();
@@ -15112,14 +15201,14 @@ async function onImport() {
 	if (f.words) {
 		const words = val("arc-words").trim();
 		if (!words) {
-			say$3(NEED_WORDS, true);
+			say$4(NEED_WORDS, true);
 			return;
 		}
 		headers["X-OCD-Words"] = words;
 	} else if (f.importPassphrase) {
 		const phrase = val("arc-import-pass");
 		if (phrase.length < 8) {
-			say$3(NEED_PASS, true);
+			say$4(NEED_PASS, true);
 			return;
 		}
 		headers["X-OCD-Passphrase"] = phrase;
@@ -15128,7 +15217,7 @@ async function onImport() {
 		const key = val("arc-key").trim();
 		const npub = (f.playerId ? val("arc-npub") : cur.npub).trim();
 		if (!key || !npub) {
-			say$3(f.playerId ? NEED_KEY : NEED_KEY_ONLY, true);
+			say$4(f.playerId ? NEED_KEY : NEED_KEY_ONLY, true);
 			return;
 		}
 		headers["X-OCD-Archive-Key"] = key;
@@ -15142,7 +15231,7 @@ async function onImport() {
 			body: file
 		});
 		if (!r.ok) {
-			say$3(archiveSentence(await readCode(r)), true);
+			say$4(archiveSentence(await readCode(r)), true);
 			return;
 		}
 		let games = 0;
@@ -15150,13 +15239,13 @@ async function onImport() {
 			const b = await r.json();
 			if (b && typeof b === "object" && typeof b.games_written === "number") games = b.games_written;
 		} catch {}
-		say$3(restoredLine(games));
+		say$4(restoredLine(games));
 		if (mode$1 === "words" || mode$1 === "passphrase") {
 			mode$1 = "key";
 			paint$3();
 		}
 	} catch {
-		say$3(archiveSentence("archive_failed"), true);
+		say$4(archiveSentence("archive_failed"), true);
 	} finally {
 		busy = false;
 	}
@@ -16394,7 +16483,9 @@ async function rosterPost$1(path, player, fine = [], more = {}) {
 				...more
 			})
 		});
-		return r.ok || fine.includes(r.status) ? null : "HTTP " + r.status;
+		if (r.ok) return null;
+		if ((r.status === 409 ? String((await r.json().catch(() => null) || {}).code || "") : "") === "admin_pin") return "no PIN";
+		return fine.includes(r.status) ? null : "HTTP " + r.status;
 	} catch (e) {
 		return "board not answering";
 	}
@@ -17119,7 +17210,7 @@ function label(m) {
 	if (field) bits.push(field);
 	return bits.join(" · ");
 }
-function render$1() {
+function render$3() {
 	if (!$("model-section") || !state) return;
 	const src = $("set-model-src");
 	const pick = $("set-model-ver");
@@ -17152,7 +17243,7 @@ async function loadModels() {
 	const d = await req("/models");
 	if (!d) return;
 	state = d;
-	render$1();
+	render$3();
 	if ((srcEdited || verEdited) && !state.locked) await onModelChange();
 }
 async function onModelChange() {
@@ -17162,7 +17253,7 @@ async function onModelChange() {
 	if (mode === "manual" && !version) return;
 	state.mode = mode;
 	state.version = version;
-	render$1();
+	render$3();
 	const out = await boardJson("/models/select", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -17187,7 +17278,7 @@ async function onModelChange() {
 			...r,
 			registry: r.registry ?? state.registry
 		};
-		render$1();
+		render$3();
 	} else {
 		srcEdited = false;
 		verEdited = false;
@@ -17315,7 +17406,7 @@ function show$3(id, on) {
 	const el = $(id);
 	if (el) el.classList.toggle("hidden", !on);
 }
-function render() {
+function render$2() {
 	const wrap = $("dartroom-section");
 	if (!wrap) return;
 	const paired = !!(pair && (pair.paired || pair.status === "active"));
@@ -17361,7 +17452,7 @@ function applyStatus(s) {
 	if (!noteIsError && note && pair && pair.allow_takeover && staleTakeoverNote.test(note)) setNote("", false);
 	if (s.board_channel) chan = s.board_channel;
 	if (s.plugins || s.integrations) loaded = bridgeLoaded(s);
-	render();
+	render$2();
 }
 async function loadDartroom() {
 	applyStatus(await req("/status"));
@@ -17394,7 +17485,7 @@ async function onPair() {
 	const code = (inp?.value || "").replace(/\s+/g, "").toUpperCase();
 	if (!code) {
 		setNote(pairErrorText("code required"), true);
-		render();
+		render$2();
 		return;
 	}
 	if (btn) btn.disabled = true;
@@ -17405,7 +17496,7 @@ async function onPair() {
 		if (inp) inp.value = "";
 		setNote("Code accepted. Open ocdarts.com/account, press Confirm next to this board, then paste the pair token it shows into the field below.", false);
 	} else setNote(pairErrorText(out.body?.detail, out.status), true);
-	render();
+	render$2();
 }
 async function onComplete() {
 	const inp = $("dartroom-token-in");
@@ -17413,7 +17504,7 @@ async function onComplete() {
 	const norm = normalizePairToken(inp?.value || "");
 	if (norm.error) {
 		setNote(norm.error, true, true);
-		render();
+		render$2();
 		return;
 	}
 	const tok = norm.token;
@@ -17425,7 +17516,7 @@ async function onComplete() {
 		pair = out.body;
 		setNote("Paired — this board is linked to ocdarts.com (Settings → Outside control).", false);
 	} else setNote(pairErrorText(out.body?.detail, out.status), true, true);
-	render();
+	render$2();
 }
 async function onToggle() {
 	const cb = $("set-takeover");
@@ -17446,7 +17537,7 @@ async function onToggle() {
 		if (pair.allow_takeover && !noteIsError) setNote("", false);
 		loadDartroom();
 	} else cb.checked = !want;
-	render();
+	render$2();
 }
 function init$15() {
 	const cb = $("set-takeover");
@@ -17650,7 +17741,7 @@ var init_callouts$1 = __esmMin((() => {}));
 function calloutsOffered() {
 	return !isHostedSession();
 }
-function say$2(text) {
+function say$3(text) {
 	const m = $("callouts-msg");
 	if (m) m.textContent = text;
 }
@@ -17706,7 +17797,7 @@ function took(out, failed) {
 		show$2(out.body.callouts);
 		return true;
 	}
-	say$2(typeof out.detail === "string" ? out.detail : failed);
+	say$3(typeof out.detail === "string" ? out.detail : failed);
 	return false;
 }
 function hush() {
@@ -17719,17 +17810,17 @@ function play(clip) {
 }
 function listen(clip) {
 	play(clip).catch((e) => {
-		if (e.name !== "AbortError") say$2("This tablet did not play it. Is the sound on?");
+		if (e.name !== "AbortError") say$3("This tablet did not play it. Is the sound on?");
 	});
 }
 async function remove(name) {
 	if (!confirm("Delete the callout of " + name + "?")) return;
 	hush();
-	if (took(await boardPost("/caller/callouts/remove", { player: name }), "Not deleted. Try again.")) say$2("Deleted.");
+	if (took(await boardPost("/caller/callouts/remove", { player: name }), "Not deleted. Try again.")) say$3("Deleted.");
 }
 function letGo() {
-	asked?.win?.close();
-	asked = null;
+	asked$1?.win?.close();
+	asked$1 = null;
 }
 function record(name) {
 	if (!door) return;
@@ -17737,10 +17828,10 @@ function record(name) {
 	hush();
 	player.removeAttribute("src");
 	player.load();
-	say$2("");
+	say$3("");
 	const url = recorderUrl(location.hostname, door, name);
 	if (recorderPlace(navigator.userAgent) !== "page") {
-		asked = {
+		asked$1 = {
 			win: null,
 			left: false
 		};
@@ -17749,10 +17840,10 @@ function record(name) {
 	}
 	const win = window.open(url, "_blank", "popup,width=440,height=560");
 	if (!win) {
-		say$2("The browser blocked the window. Allow pop-ups for this page, then tap Record again.");
+		say$3("The browser blocked the window. Allow pop-ups for this page, then tap Record again.");
 		return;
 	}
-	asked = {
+	asked$1 = {
 		win,
 		left: false
 	};
@@ -17763,16 +17854,16 @@ async function look() {
 	if (looking || document.hidden) return;
 	looking = true;
 	try {
-		const back = asked !== null && (asked.win ? asked.win.closed : asked.left);
+		const back = asked$1 !== null && (asked$1.win ? asked$1.win.closed : asked$1.left);
 		const out = await boardJson("/caller/callouts");
 		if (!out.ok || !out.body) return;
 		const changed = show$2(out.body.callouts ?? []);
 		const waiting = out.body.waiting ?? [];
 		for (const name of waiting) await pickUp(name);
-		if (changed || waiting.length) asked = null;
+		if (changed || waiting.length) asked$1 = null;
 		else if (back) {
-			asked = null;
-			say$2("No recording came back. Tap Record again and follow the steps below.");
+			asked$1 = null;
+			say$3("No recording came back. Tap Record again and follow the steps below.");
 			steps(true);
 		}
 	} finally {
@@ -17794,18 +17885,18 @@ async function pickUp(name) {
 	try {
 		wav = calloutWav(await sound(Uint8Array.from(atob(got.body.sound), (c) => c.charCodeAt(0)).buffer));
 	} catch {
-		say$2("This browser could not read the recording. Try again.");
+		say$3("This browser could not read the recording. Try again.");
 		return;
 	}
 	if (!wav) {
-		say$2("That was silent. Try again, a little closer to the tablet.");
+		say$3("That was silent. Try again, a little closer to the tablet.");
 		return;
 	}
 	if (!took(await boardPost("/caller/callouts", {
 		player: name,
 		wav: base64(wav)
 	}), "Not saved. Try again.")) return;
-	say$2("Saved for " + name + ".");
+	say$3("Saved for " + name + ".");
 	localStorage.setItem(DONE_BEFORE, "1");
 	steps(false);
 	const mine = callouts.find((c) => c.name.toLowerCase() === name.toLowerCase());
@@ -17814,7 +17905,7 @@ async function pickUp(name) {
 async function openDoor() {
 	const out = await boardPost("/caller/callouts/recorder", {});
 	door = out.ok && out.body?.port ? out.body : null;
-	if (!door) say$2(typeof out.detail === "string" ? out.detail : "The board does not answer. Close this screen and open it again.");
+	if (!door) say$3(typeof out.detail === "string" ? out.detail : "The board does not answer. Close this screen and open it again.");
 }
 async function loadCaller$1() {
 	const out = await boardJson("/caller/settings");
@@ -17830,7 +17921,7 @@ async function loadCaller$1() {
 async function openCallouts(checked, closed = () => {}) {
 	lineup$1 = checked;
 	afterClose = closed;
-	say$2("");
+	say$3("");
 	steps(localStorage.getItem(DONE_BEFORE) === null);
 	paint$1();
 	showScreen$1("callouts-pane");
@@ -17867,12 +17958,12 @@ function init$14() {
 	const here = recorderPlace(navigator.userAgent);
 	document.querySelectorAll("#callouts-steps [data-where]").forEach((li) => li.classList.toggle("hidden", !li.dataset.where.split(" ").includes(here)));
 	document.addEventListener("visibilitychange", () => {
-		if (!asked) return;
-		if (document.hidden) asked.left = true;
+		if (!asked$1) return;
+		if (document.hidden) asked$1.left = true;
 		else look();
 	});
 }
-var KEEP_OPEN_MS, LOOK_MS, DONE_BEFORE, lineup$1, roster$2, callouts, door, volume, timers, looking, asked, player, afterClose;
+var KEEP_OPEN_MS, LOOK_MS, DONE_BEFORE, lineup$1, roster$2, callouts, door, volume, timers, looking, asked$1, player, afterClose;
 var init_callouts = __esmMin((() => {
 	init_dom();
 	init_api();
@@ -17891,7 +17982,7 @@ var init_callouts = __esmMin((() => {
 	volume = .8;
 	timers = [];
 	looking = false;
-	asked = null;
+	asked$1 = null;
 	player = new Audio();
 	afterClose = () => {};
 }));
@@ -18143,6 +18234,14 @@ var init_play_lineup = __esmMin((() => {
 			maxPlayers: Infinity
 		},
 		{
+			mode: "party_tournament",
+			label: "Party Tournament",
+			instant: false,
+			minPlayers: 4,
+			maxPlayers: 16,
+			opens: "tournament"
+		},
+		{
 			mode: "gotcha",
 			label: "Gotcha",
 			instant: false,
@@ -18258,7 +18357,7 @@ function openSettingsBody() {
 	syncGuestLockUi();
 	const vi = $("ver-info");
 	const _jsErrs = jsErrs();
-	if (vi) vi.textContent = "fe 26.12.18 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
+	if (vi) vi.textContent = "fe 26.12.22 · server " + (st.BACKEND_VER || "?") + (lastDragMeter() ? " · " + lastDragMeter() : "") + (_jsErrs ? " · ⚠ JS ERR ×" + _jsErrs : "");
 	showScreen$1("settings-pane");
 	loadGroups();
 	loadModels();
@@ -19369,17 +19468,17 @@ function seatChoices(o, answers, i) {
 	const taken = new Set(answers.filter((_v, j) => j !== i).map(String));
 	return o.choices.filter((ch) => !taken.has(String(ch.v)));
 }
-var handicapOn, rankedWhy, rankedPossible, rankedOn, rankedFits, LEGS, rankedLegsFrom, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, ON_OFF, PARTY_STARTS, PARTY_SEAT, oneOrEach, KILLER_SEAT, plain, pressureOpt, pressed, BASE, SETUPS, PLAIN, seatName;
+var handicapOn, rankedWhy$1, rankedPossible, rankedOn, rankedFits, LEGS, rankedLegsFrom, STARTER, unranked, MATCH_LEGS, legged, CATCH_UP, UNRANKED_STARTER, OWN_TURN_ORDER, OUTS, STARTS, plainX01, X01_SEAT, ON_OFF, PARTY_STARTS, PARTY_SEAT, oneOrEach, KILLER_SEAT, plain, pressureOpt, pressed, BASE_SETUP, SETUPS, PLAIN, seatName;
 var init_setup_schema = __esmMin((() => {
 	handicapOn = (c) => c.values.handicap === true && c.n >= 2 && !c.teams;
-	rankedWhy = (c) => {
+	rankedWhy$1 = (c) => {
 		if (c.statsOff) return `Ranked needs Stats on for both players: ${c.statsOff} has Stats off.`;
 		if (c.signedIn !== true) return c.missingId ? `Ranked needs a Player ID for both players: ${c.missingId} has none.` : "Ranked needs a Player ID for both players — tap “Add ID” next to each name.";
 		if (c.offGlobal) return `Ranked results are on a list everyone can see: ${c.offGlobal} stays off Global.`;
 		if (handicapOn(c)) return "Ranked is played without handicap.";
 		return "";
 	};
-	rankedPossible = (c) => c.n === 2 && !c.teams && rankedWhy(c) === "";
+	rankedPossible = (c) => c.n === 2 && !c.teams && rankedWhy$1(c) === "";
 	rankedOn = (c) => rankedPossible(c) && c.values.ranked === true;
 	rankedFits = (c) => rankedPossible(c) && !rankedOn(c) && c.values.double_in !== true && (legged(c) || c.values.start === 501 && c.values.finish === "double" && c.values.catch_up !== true);
 	LEGS = {
@@ -19572,7 +19671,7 @@ var init_setup_schema = __esmMin((() => {
 		...cfg,
 		pressure: true
 	} : cfg;
-	BASE = {
+	BASE_SETUP = {
 		seat: [],
 		playerRows: [],
 		game: [],
@@ -19584,7 +19683,7 @@ var init_setup_schema = __esmMin((() => {
 	};
 	SETUPS = {
 		x01: {
-			...BASE,
+			...BASE_SETUP,
 			seat: X01_SEAT,
 			playerRows: [{ row: "checkout" }],
 			game: [
@@ -19595,7 +19694,7 @@ var init_setup_schema = __esmMin((() => {
 					def: false,
 					when: (c) => c.n === 2 && !c.teams,
 					enabled: rankedPossible,
-					note: rankedWhy,
+					note: rankedWhy$1,
 					promote: (c) => rankedFits(c) ? "This 501 can be ranked. Switch it on and it counts for the Elo ranking." : "",
 					turnOn: (v) => ({ legs: rankedLegsFrom(v) })
 				},
@@ -19688,7 +19787,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		cricket: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "variant",
@@ -19744,7 +19843,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		around_the_clock: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "variant",
@@ -19768,7 +19867,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		treble20: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "step",
 				id: "target",
@@ -19788,7 +19887,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		treble20_until: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "hits",
@@ -19826,7 +19925,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		group_builder: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "step",
 				id: "target",
@@ -19846,7 +19945,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		checkout_routes: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "step",
 				id: "rounds",
@@ -19882,7 +19981,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		checkout: {
-			...BASE,
+			...BASE_SETUP,
 			playerRows: [{ row: "checkout" }],
 			game: [pressureOpt("A missed checkout sends you back to the start")],
 			build: (mode, players, c) => ({
@@ -19891,7 +19990,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		bobs_27: {
-			...BASE,
+			...BASE_SETUP,
 			game: [pressureOpt("Beat your best Bob’s 27, or take a forfeit at your weakest double")],
 			build: (mode, players, c) => ({
 				mode,
@@ -19899,11 +19998,11 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		finishing50: {
-			...BASE,
+			...BASE_SETUP,
 			playerRows: [{ row: "checkout" }]
 		},
 		party501: {
-			...BASE,
+			...BASE_SETUP,
 			seat: PARTY_SEAT,
 			game: [
 				{
@@ -19984,7 +20083,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		gotcha: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "target",
@@ -20007,7 +20106,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		killer: {
-			...BASE,
+			...BASE_SETUP,
 			seat: KILLER_SEAT,
 			game: [{
 				kind: "seg",
@@ -20055,7 +20154,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		tictactoe: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "toggle",
 				id: "randomize",
@@ -20072,7 +20171,7 @@ var init_setup_schema = __esmMin((() => {
 			}
 		},
 		golf: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "holes",
@@ -20095,7 +20194,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		beat_score: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "lives",
@@ -20118,7 +20217,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		scram: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "targets",
@@ -20141,7 +20240,7 @@ var init_setup_schema = __esmMin((() => {
 			})
 		},
 		pin_sniper: {
-			...BASE,
+			...BASE_SETUP,
 			game: [{
 				kind: "seg",
 				id: "rounds",
@@ -20165,8 +20264,38 @@ var init_setup_schema = __esmMin((() => {
 		}
 	};
 	for (const m of Object.keys(SETUPS)) if (!OWN_TURN_ORDER.includes(m)) SETUPS[m] = withStarter(SETUPS[m]);
-	PLAIN = withStarter(BASE);
+	PLAIN = withStarter(BASE_SETUP);
 	seatName = (name) => name.trim().toLowerCase();
+}));
+            
+                                 
+                                                                                     
+function radio(label, attrs, on, title = "") {
+	return "<button type=\"button\" role=\"radio\" aria-checked=\"" + on + "\" " + attrs + (on ? " class=\"on\"" : "") + (title ? " title=\"" + title + "\"" : "") + ">" + label + "</button>";
+}
+                                                                             
+function optHtml(o, c, prefix) {
+	const v = c.values[o.id], id = prefix + o.id;
+	const note = "<div class=\"su-note\" id=\"" + id + "-note\">" + esc$5(o.note ? o.note(c) : "") + "</div>";
+	const unit = o.unit ? "<span class=\"su-unit\">" + esc$5(o.unit) + "</span>" : "";
+	if (o.kind === "seg") return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"" + esc$5(o.label) + "\" data-opt=\"" + o.id + "\"" + (o.wrap ? " data-wrap=\"1\"" : "") + ">" + shownChoices(o, c).map((ch) => radio(esc$5(ch.label), "data-v=\"" + esc$5(String(ch.v)) + "\"", String(ch.v) === String(v))).join("") + "</div>" + unit + "</div>" + note;
+	if (o.kind === "step") return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-step\"><button type=\"button\" id=\"" + id + "-dec\" data-step=\"" + o.id + "\" data-d=\"-1\" aria-label=\"" + esc$5(o.label) + ": one fewer\"" + (Number(v) <= o.min ? " disabled" : "") + ">−</button><span id=\"" + id + "-val\" role=\"status\" aria-label=\"" + esc$5(o.label) + "\">" + esc$5(String(v)) + "</span><button type=\"button\" id=\"" + id + "-inc\" data-step=\"" + o.id + "\" data-d=\"1\" aria-label=\"" + esc$5(o.label) + ": one more\"" + (Number(v) >= o.max ? " disabled" : "") + ">+</button></div>" + unit + "</div>" + note;
+	if (o.kind === "toggle") {
+		const can = !o.enabled || o.enabled(c);
+		return "<label class=\"su-row su-toggle" + (can ? "" : " is-locked") + "\"><span>" + esc$5(o.label) + "</span><input type=\"checkbox\" role=\"switch\" class=\"su-switch\" id=\"" + id + "\" data-toggle=\"" + o.id + "\"" + (v && can ? " checked" : "") + (can ? "" : " disabled") + "></label>" + note;
+	}
+	return "<label class=\"su-text\"><span>" + esc$5(o.label) + "</span><input id=\"" + id + "-in\" data-text=\"" + o.id + "\" inputmode=\"text\" autocomplete=\"off\" placeholder=\"" + esc$5(o.placeholder) + "\" value=\"" + esc$5(String(v || "")) + "\"></label>" + note;
+}
+                                                                                                 
+function wireOpts(root, values, answer) {
+	for (const b of root.querySelectorAll(".su-seg[data-opt]>button")) b.onclick = () => answer(b.parentElement.dataset.opt, b.dataset.v, "seg");
+	for (const b of root.querySelectorAll("[data-step]")) b.onclick = () => answer(b.dataset.step, Number(values[b.dataset.step]) + Number(b.dataset.d), "step");
+	for (const b of root.querySelectorAll("[data-toggle]")) b.onchange = () => answer(b.dataset.toggle, b.checked, "toggle");
+	for (const b of root.querySelectorAll("[data-text]")) b.oninput = () => answer(b.dataset.text, b.value, "text");
+}
+var init_opt_controls = __esmMin((() => {
+	init_dom();
+	init_setup_schema();
 }));
             
                             
@@ -20192,7 +20321,7 @@ async function showSetup(mode, preset, opts = {}) {
 		...presetValues(SETUP, preset)
 	});
 	mirrorAll();
-	say$1("");
+	say$2("");
 	{
 		const _r = await rosterPlayers() || [];
 		if (_r.length) {
@@ -20223,13 +20352,13 @@ async function showSetup(mode, preset, opts = {}) {
 }
                                                                                            
                                                                                            
-function say$1(text, err = false) {
+function say$2(text, err = false) {
 	const el = $("setup-msg");
 	el.textContent = text;
 	el.classList.toggle("is-err", err && !!text);
 }
 function paintTitle() {
-	$("setup-title").textContent = SETUP.title ? SETUP.title(ctx()) : BOARD_LABELS[SETUP_MODE] || LABELS$1[SETUP_MODE] || SETUP_MODE;
+	$("setup-title").textContent = SETUP.title ? SETUP.title(ctx$2()) : BOARD_LABELS[SETUP_MODE] || LABELS$1[SETUP_MODE] || SETUP_MODE;
 }
                                                                                         
 function mirrorAll() {
@@ -20241,22 +20370,6 @@ function ingestCheckout(rows) {
 		if (s === "d16" || s === "d20" || s === "aggressive") st.PLAYER_CHECKOUT[normName(p.name || "")] = s;
 	}
 }
-                                                                                     
-function radio(label, attrs, on, title = "") {
-	return "<button type=\"button\" role=\"radio\" aria-checked=\"" + on + "\" " + attrs + (on ? " class=\"on\"" : "") + (title ? " title=\"" + title + "\"" : "") + ">" + label + "</button>";
-}
-function optHtml(o) {
-	const c = ctx(), v = VALUES[o.id];
-	const note = "<div class=\"su-note\" id=\"setup-" + o.id + "-note\">" + esc$5(o.note ? o.note(c) : "") + "</div>";
-	const unit = o.unit ? "<span class=\"su-unit\">" + esc$5(o.unit) + "</span>" : "";
-	if (o.kind === "seg") return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-seg\" role=\"radiogroup\" aria-label=\"" + esc$5(o.label) + "\" data-opt=\"" + o.id + "\"" + (o.wrap ? " data-wrap=\"1\"" : "") + ">" + shownChoices(o, c).map((ch) => radio(esc$5(ch.label), "data-v=\"" + esc$5(String(ch.v)) + "\"", String(ch.v) === String(v))).join("") + "</div>" + unit + "</div>" + note;
-	if (o.kind === "step") return "<div class=\"su-row\"><span class=\"su-lbl\">" + esc$5(o.label) + "</span><div class=\"su-step\"><button type=\"button\" id=\"setup-" + o.id + "-dec\" data-step=\"" + o.id + "\" data-d=\"-1\" aria-label=\"" + esc$5(o.label) + ": one fewer\"" + (Number(v) <= o.min ? " disabled" : "") + ">−</button><span id=\"setup-" + o.id + "-val\" role=\"status\" aria-label=\"" + esc$5(o.label) + "\">" + esc$5(String(v)) + "</span><button type=\"button\" id=\"setup-" + o.id + "-inc\" data-step=\"" + o.id + "\" data-d=\"1\" aria-label=\"" + esc$5(o.label) + ": one more\"" + (Number(v) >= o.max ? " disabled" : "") + ">+</button></div>" + unit + "</div>" + note;
-	if (o.kind === "toggle") {
-		const can = !o.enabled || o.enabled(c);
-		return "<label class=\"su-row su-toggle" + (can ? "" : " is-locked") + "\"><span>" + esc$5(o.label) + "</span><input type=\"checkbox\" role=\"switch\" class=\"su-switch\" id=\"setup-" + o.id + "\" data-toggle=\"" + o.id + "\"" + (v && can ? " checked" : "") + (can ? "" : " disabled") + "></label>" + note;
-	}
-	return "<label class=\"su-text\"><span>" + esc$5(o.label) + "</span><input id=\"setup-" + o.id + "-in\" data-text=\"" + o.id + "\" inputmode=\"text\" autocomplete=\"off\" placeholder=\"" + esc$5(o.placeholder) + "\" value=\"" + esc$5(String(v || "")) + "\"></label>" + note;
-}
 function setValue(id, raw) {
 	const o = allOpts(SETUP).find((x) => x.id === id);
 	if (!o) return;
@@ -20264,26 +20377,17 @@ function setValue(id, raw) {
 	if (o.mirror) st[o.mirror] = VALUES[id];
 }
 function renderOpts() {
-	Object.assign(VALUES, settle(SETUP, ctx()));
-	const c = ctx();
+	Object.assign(VALUES, settle(SETUP, ctx$2()));
+	const c = ctx$2();
 	const vis = shown$1(allOpts(SETUP), c);
 	$("setup-game").classList.toggle("hidden", !vis.length);
 	const el = $("setup-game-opts");
-	el.innerHTML = vis.map(optHtml).join("");
-	for (const b of el.querySelectorAll(".su-seg[data-opt]>button")) b.onclick = () => {
-		setValue(b.parentElement.dataset.opt, b.dataset.v);
-		renderSetup();
-	};
-	for (const b of el.querySelectorAll("[data-step]")) b.onclick = () => {
-		const id = b.dataset.step;
-		setValue(id, Number(VALUES[id]) + Number(b.dataset.d));
-		renderOpts();
-	};
-	for (const b of el.querySelectorAll("[data-toggle]")) b.onchange = () => {
-		setValue(b.dataset.toggle, b.checked);
-		renderSetup();
-	};
-	for (const b of el.querySelectorAll("[data-text]")) b.oninput = () => setValue(b.dataset.text, b.value);
+	el.innerHTML = vis.map((o) => optHtml(o, c, "setup-")).join("");
+	wireOpts(el, VALUES, (id, raw, kind) => {
+		setValue(id, raw);
+		if (kind === "step") renderOpts();
+		else if (kind !== "text") renderSetup();
+	});
 }
 function checkoutRowHtml(name) {
 	const cur = checkoutStyle(name);
@@ -20329,7 +20433,7 @@ function toggleIdPop() {
 		openGuest();
 	};
 	if (!named) {
-		say$1("Name this player first to scan or create an ID — a guest pass needs no name", true);
+		say$2("Name this player first to scan or create an ID — a guest pass needs no name", true);
 		return;
 	}
 	pop.querySelector("[data-id-scan]").onclick = () => {
@@ -20355,8 +20459,8 @@ function renderSetup(ask = true) {
 	const name = before ? before.value : firstName();
 	const compact = validPlayer(name) && !EDITING;
 	const home = ($("name").value || "").trim().toLowerCase();
-	const rows = playerRows(SETUP, ctx()), answers = seatAnswers(SETUP, ctx());
-	box.innerHTML = "<div class=\"su-player" + (compact ? " is-compact" : "") + "\"><div class=\"su-pl-top\"><button type=\"button\" id=\"slot-color\" class=\"su-sw\" style=\"background:" + accent(name, 0) + "\" title=\"player color\" aria-label=\"Player color\"></button>" + (compact ? "<span class=\"su-who\"><b>" + esc$5(name) + "</b>" + (name.trim().toLowerCase() === home ? "<span class=\"su-from\">from home</span>" : "") + "</span>" : "") + "<input id=\"slot-0\" class=\"su-name" + (compact ? " hidden" : "") + "\" aria-label=\"Player name\" placeholder=\"Player 1\" value=\"" + esc$5(name) + "\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"none\" spellcheck=\"false\">" + signHtml(name) + (compact ? "<button type=\"button\" class=\"su-change\" data-change=\"0\" aria-label=\"Change player\">Change</button>" : "") + "</div><div id=\"idpop\" class=\"hidden su-idpop\"></div><div id=\"cpop\" class=\"hidden su-cpop\"></div>" + seatOpts(SETUP, ctx()).map((o) => seatHtml(o, answers[o.id][0])).join("") + (rows.includes("checkout") ? checkoutRowHtml(name) : "") + "</div>";
+	const rows = playerRows(SETUP, ctx$2()), answers = seatAnswers(SETUP, ctx$2());
+	box.innerHTML = "<div class=\"su-player" + (compact ? " is-compact" : "") + "\"><div class=\"su-pl-top\"><button type=\"button\" id=\"slot-color\" class=\"su-sw\" style=\"background:" + accent(name, 0) + "\" title=\"player color\" aria-label=\"Player color\"></button>" + (compact ? "<span class=\"su-who\"><b>" + esc$5(name) + "</b>" + (name.trim().toLowerCase() === home ? "<span class=\"su-from\">from home</span>" : "") + "</span>" : "") + "<input id=\"slot-0\" class=\"su-name" + (compact ? " hidden" : "") + "\" aria-label=\"Player name\" placeholder=\"Player 1\" value=\"" + esc$5(name) + "\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"none\" spellcheck=\"false\">" + signHtml(name) + (compact ? "<button type=\"button\" class=\"su-change\" data-change=\"0\" aria-label=\"Change player\">Change</button>" : "") + "</div><div id=\"idpop\" class=\"hidden su-idpop\"></div><div id=\"cpop\" class=\"hidden su-cpop\"></div>" + seatOpts(SETUP, ctx$2()).map((o) => seatHtml(o, answers[o.id][0])).join("") + (rows.includes("checkout") ? checkoutRowHtml(name) : "") + "</div>";
 	const field = nameField();
 	if (typing) {
 		field.focus();
@@ -20508,7 +20612,7 @@ function refreshSign() {
 async function pickCheckout(style) {
 	const nm = slotName();
 	if (!validPlayer(nm)) {
-		say$1("name this player first, then pick a checkout style", true);
+		say$2("name this player first, then pick a checkout style", true);
 		return;
 	}
 	try {
@@ -20520,13 +20624,13 @@ async function pickCheckout(style) {
 				checkout: style
 			})
 		})).ok) {
-			say$1("could not save that checkout style", true);
+			say$2("could not save that checkout style", true);
 			return;
 		}
 		st.PLAYER_CHECKOUT[normName(nm)] = style;
 		refreshCheckoutRow();
 	} catch (e) {
-		say$1("could not save that checkout style", true);
+		say$2("could not save that checkout style", true);
 	}
 }
 function toggleColorPop() {
@@ -20538,7 +20642,7 @@ function toggleColorPop() {
 	}
 	const nm = slotName();
 	if (!validPlayer(nm)) {
-		say$1("name this player first, then pick a color", true);
+		say$2("name this player first, then pick a color", true);
 		return;
 	}
 	pop.classList.remove("hidden");
@@ -20571,7 +20675,7 @@ async function pickColor(nm, color) {
 				color
 			})
 		})).ok) {
-			say$1("could not save that color", true);
+			say$2("could not save that color", true);
 			return;
 		}
 		st.PLAYER_COLORS[normName(nm)] = color.toLowerCase();
@@ -20580,7 +20684,7 @@ async function pickColor(nm, color) {
 		updateSwatch();
 		renderRoster$1();
 	} catch (e) {
-		say$1("could not save that color", true);
+		say$2("could not save that color", true);
 	}
 }
 function queueClaims() {
@@ -20674,23 +20778,23 @@ async function idLinked(nm, r) {
 		const f = nameField();
 		if (f) f.value = to;
 	}
-	say$1("✓ " + to + "’s Player ID is linked");
+	say$2("✓ " + to + "’s Player ID is linked");
 	refreshClaims();
 }
 async function scanId() {
 	const nm = slotName();
 	if (!nm) {
-		say$1("Name this player first, then scan", true);
+		say$2("Name this player first, then scan", true);
 		return;
 	}
 	if (liveScanAvailable()) {
 		const got = await scanLive();
 		if (!got.ok) {
 			const why = scanFailedText(got);
-			if (why) say$1(why, true);
+			if (why) say$2(why, true);
 			return;
 		}
-		say$1("scanning…");
+		say$2("scanning…");
 		try {
 			const r = await adminFetch("/identity/scan-text", {
 				method: "POST",
@@ -20706,18 +20810,18 @@ async function scanId() {
 			}
 			const body = await r.json().catch(() => ({}));
 			if (body.code === "confirm_own_board") {
-				say$1("");
+				say$2("");
 				openKeyConfirmFor(nm, body, { words: got.text }, refreshClaims);
 				return;
 			}
 			if (body.code === "resident_approval") {
-				say$1("");
+				say$2("");
 				openResidentApprovalFor(nm, body, refreshClaims);
 				return;
 			}
-			say$1(body.detail || "scan failed", true);
+			say$2(body.detail || "scan failed", true);
 		} catch (err) {
-			say$1("Network problem — try again", true);
+			say$2("Network problem — try again", true);
 		}
 		return;
 	}
@@ -20727,7 +20831,7 @@ async function scanId() {
 	inp.onchange = async (e) => {
 		const file = e.target.files && e.target.files[0];
 		if (!file) return;
-		say$1("scanning…");
+		say$2("scanning…");
 		try {
 			const b64 = await photoToJpegBase64(file);
 			const r = await adminFetch("/identity/scan", {
@@ -20744,18 +20848,18 @@ async function scanId() {
 			}
 			const body = await r.json().catch(() => ({}));
 			if (body.code === "confirm_own_board") {
-				say$1("");
+				say$2("");
 				openKeyConfirmFor(nm, body, { image_b64: b64 }, refreshClaims);
 				return;
 			}
 			if (body.code === "resident_approval") {
-				say$1("");
+				say$2("");
 				openResidentApprovalFor(nm, body, refreshClaims);
 				return;
 			}
-			say$1(body.detail || "scan failed", true);
+			say$2(body.detail || "scan failed", true);
 		} catch (err) {
-			say$1("could not read that photo", true);
+			say$2("could not read that photo", true);
 		}
 	};
 	inp.click();
@@ -20767,7 +20871,7 @@ function init$12() {
 	};
 	for (const ev of ["click", "input"]) $("setup-body").addEventListener(ev, () => {
 		const m = $("setup-msg");
-		if (m.textContent && (ev === "input" || !m.classList.contains("is-err"))) say$1("");
+		if (m.textContent && (ev === "input" || !m.classList.contains("is-err"))) say$2("");
 	}, true);
 	$("setup-cancel").onclick = () => {
 		hideScreen("setup-pane");
@@ -20775,13 +20879,13 @@ function init$12() {
 	$("setup-start").onclick = async () => {
 		const name = slotName();
 		if (!validPlayer(name)) {
-			say$1("Player 1 needs a real name (3+ letters, not \"player\")", true);
+			say$2("Player 1 needs a real name (3+ letters, not \"player\")", true);
 			flagName();
 			return;
 		}
-		const built = SETUP.build(SETUP_MODE, [name], ctx());
+		const built = SETUP.build(SETUP_MODE, [name], ctx$2());
 		if ("error" in built) {
-			say$1(built.error, true);
+			say$2(built.error, true);
 			return;
 		}
 		for (const o of allOpts(SETUP)) if (o.persist && !OPENED.keepStored) try {
@@ -20792,7 +20896,7 @@ function init$12() {
 		await startGame(built.mode, [name], built.cfg);
 	};
 }
-var hooks, SETUP_MODE, SETUP, VALUES, SEATS, EDITING, ROSTER, STATUS, isSignedIn, ctx, stored, OPENED, firstName, CHECKOUT_CHIPS, signAria, nameField, claimsTimer, START_GRACE_MS;
+var hooks, SETUP_MODE, SETUP, VALUES, SEATS, EDITING, ROSTER, STATUS, isSignedIn, ctx$2, stored, OPENED, firstName, CHECKOUT_CHIPS, signAria, nameField, claimsTimer, START_GRACE_MS;
 var init_setup = __esmMin((() => {
 	init_player_status();
 	init_guest_clock();
@@ -20817,6 +20921,7 @@ var init_setup = __esmMin((() => {
 	init_live_scan();
 	init_setup_schema();
 	init_play_lineup();
+	init_opt_controls();
 	hooks = null;
 	SETUP_MODE = "";
 	SETUP = setupFor("");
@@ -20826,7 +20931,7 @@ var init_setup = __esmMin((() => {
 	ROSTER = [];
 	STATUS = {};
 	isSignedIn = (n) => signedIn(STATUS[(n || "").trim().toLowerCase()]);
-	ctx = () => ({
+	ctx$2 = () => ({
 		n: 1,
 		values: VALUES,
 		seats: SEATS
@@ -21313,6 +21418,7 @@ var init_mode_tips = __esmMin((() => {
 		cricket: "Close 20 to 15 and the bull with three marks each. Once closed, a number scores for you while a rival still has it open.",
 		cricket_noscore: "Close 20 to 15 and the bull with three marks each. Marks only: the first to close all seven wins.",
 		party501: "Any number of players on one board, each with their own 301 or 501, Double in and Double out; Skip player passes a turn on. After the first finish the others still get their turn of that round and the fewest darts win; if you like, the rest play on for 2nd and 3rd place.",
+		party_tournament: "One board, everybody plays whoever is free, in any order; join late or leave early. When you have had enough, the best two, four or eight play for the win.",
 		gotcha: "Count up to exactly 301 or 501. Land on a rival's score and they go back to zero.",
 		killer: "Hit the double of your own number to become a Killer, then take lives with your rivals' doubles. Last player standing wins.",
 		killer_claim: "Killer, but each number is claimed with one dart from your weaker hand first.",
@@ -21474,6 +21580,37 @@ var init_home = __esmMin((() => {
 }));
             
                               
+function feedRow(c) {
+	return "<figure class=\"cam-row\" id=\"cam-row-" + c + "\"><img id=\"cam-feed-" + c + "\" class=\"cam-pic\" alt=\"\"><figcaption class=\"cam-cap\"><b id=\"cam-label-" + c + "\" class=\"cam-name\"></b><span id=\"cam-fit-" + c + "\" class=\"cam-state\"></span><button id=\"cam-toggle-" + c + "\" type=\"button\" class=\"cam-raw\"></button></figcaption></figure>";
+}
+                                             
+function drawFeeds() {
+	const ids = boardCams(st.VIEW);
+	if (ids.join() === CAMS.join()) return;
+	CAMS = ids;
+	const feeds = $("cam-feeds");
+	feeds.style.setProperty("--cams", String(ids.length));
+	feeds.innerHTML = ids.map(feedRow).join("");
+	for (const c of ids) {
+		FEED[c] = {
+			cal: null,
+			raw: !!RAW[c]
+		};
+		const key = $("cam-toggle-" + c);
+		const say = () => {
+			key.textContent = RAW[c] ? "Show rings" : "Hide rings";
+		};
+		say();
+		key.onclick = () => {
+			RAW[c] = !RAW[c];
+			FEED[c] = {
+				...FEED[c],
+				raw: RAW[c]
+			};
+			say();
+		};
+	}
+}
 function url(cam) {
 	return (RAW[cam] ? "/camera/" + cam + ".jpg" : "/camera/" + cam + "/overlay.jpg") + "?t=" + Date.now();
 }
@@ -21494,14 +21631,33 @@ function setFeed(cam, f) {
 	};
 	paintFit();
 }
+function wake() {
+	boardFetch("/cameras/wake", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: "{}"
+	}).catch(() => void 0);
+}
+                                                                                              
+function powerOf(r) {
+	const said = r.headers.get("x-camera-state") || st.VIEW && st.VIEW.camera_state;
+	return said === "asleep" || said === "waking" || said === "failed" || said === "on" ? said : null;
+}
 function tick$1(cam, g) {
 	if (g !== gen) return;
 	const img = $("cam-feed-" + cam);
 	boardFetch(url(cam), { cache: "no-store" }).then(async (r) => {
 		if (g !== gen) return;
 		if (!r.ok) {
+			let power = r.status === 503 ? powerOf(r) : null;
+			if ((power === "asleep" || power === "failed") && askedFor !== g) {
+				askedFor = g;
+				power = "waking";
+				wake();
+			}
 			setFeed(cam, {
 				cal: FEED[cam].cal,
+				power,
 				down: r.status === 503 ? "no picture — camera down?" : "no picture (error " + r.status + ")"
 			});
 			setTimeout(() => tick$1(cam, g), 1500);
@@ -21704,7 +21860,7 @@ function camerasFeedbackSnap() {
 	};
 }
    
-                                                                              
+                                                                        
                                                                                  
                                                  
                                                                         
@@ -21826,7 +21982,11 @@ function hasCameras() {
                                                                                                   
                                   
 function paintFit(focus) {
-	const v = camerasPane(st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit, FEED, Date.now() / 1e3, hasCameras());
+	if (boardCams(st.VIEW).join() !== CAMS.join()) {
+		openCameras(focus);
+		return;
+	}
+	const v = camerasPane(st.VIEW && st.VIEW.calibration && st.VIEW.calibration.camera_fit, FEED, Date.now() / 1e3, hasCameras(), CAMS);
 	const key = JSON.stringify([v, FEED]);
 	if (key !== lastPaint) {
 		lastPaint = key;
@@ -21844,7 +22004,7 @@ function paintFit(focus) {
 		steps.classList.toggle("hidden", !(v.status.steps && v.status.steps.length));
 		for (const c of CAMS) {
 			const cam = v.cams[c];
-			$("cam-label-" + c).textContent = cam.name;
+			$("cam-label-" + c).textContent = cam.name.replace(/\(.*\)/, (p) => p.replace(/ /g, "\xA0"));
 			$("cam-feed-" + c).alt = cam.name;
 			const line = $("cam-fit-" + c);
 			line.innerHTML = cam.text ? cam.text.split(" · ").map((t) => "<span>" + esc$5(t) + "</span>").join("") : "";
@@ -21860,6 +22020,7 @@ function paintFit(focus) {
 }
 function openCameras(focus) {
 	showScreen$1("cameras-pane");
+	drawFeeds();
 	for (const c of CAMS) FEED[c] = {
 		cal: null,
 		raw: !!RAW[c]
@@ -21906,13 +22067,7 @@ function init$11() {
 			d.dataset.html = "";
 		}
 	};
-	window.wakeCameras = () => {
-		boardFetch("/cameras/wake", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: "{}"
-		}).catch(() => void 0);
-	};
+	window.wakeCameras = wake;
 	window.dismissDatasetHint = () => {
 		dismissDatasetHint();
 		const d = document.getElementById("drift");
@@ -21936,16 +22091,9 @@ function init$11() {
 			calibrate();
 		});
 	};
-	for (const c of CAMS) $("cam-toggle-" + c).onclick = () => {
-		RAW[c] = !RAW[c];
-		FEED[c] = {
-			...FEED[c],
-			raw: RAW[c]
-		};
-		$("cam-toggle-" + c).textContent = RAW[c] ? "Show rings" : "Hide rings";
-	};
+	drawFeeds();
 }
-var CAMS, gen, RAW, calSaved, FEED, lastDrift, lastVerify, lastPaint, escapeHtml, TONE;
+var askedFor, CAMS, gen, RAW, calSaved, FEED, lastDrift, lastVerify, lastPaint, escapeHtml, TONE;
 var init_cameras = __esmMin((() => {
 	init_dom();
 	init_panes();
@@ -21960,27 +22108,12 @@ var init_cameras = __esmMin((() => {
 	init_camera_notice_store();
 	init_guest_lock();
 	init_guest_lock_gates();
-	CAMS = [
-		0,
-		1,
-		2
-	];
+	askedFor = -1;
+	CAMS = [];
 	gen = 0;
-	RAW = {
-		0: false,
-		1: false,
-		2: false
-	};
-	calSaved = {
-		0: false,
-		1: false,
-		2: false
-	};
-	FEED = {
-		0: { cal: null },
-		1: { cal: null },
-		2: { cal: null }
-	};
+	RAW = {};
+	calSaved = {};
+	FEED = {};
 	lastDrift = null;
 	lastVerify = null;
 	lastPaint = "";
@@ -22037,14 +22170,36 @@ async function boardCalibView() {
 		};
 	}
 }
+                                                                                                 
+function showLooking() {
+	const labels = camLabelsFrom(st.VIEW);
+	$("calib-body").innerHTML = "<div class=\"cal-status\" role=\"status\"><p class=\"cal-status-line\">Looking at your board…</p><p class=\"cal-status-note\">Leave it empty: no darts, no hands.</p><p class=\"cal-status-note\" id=\"calib-wait\">This takes a few seconds.</p></div><div class=\"cal-shots-grid\">" + boardCams(st.VIEW).map((c) => "<figure class=\"cal-look\"><div class=\"cal-look-pic\"><img data-ovl=\"/camera/" + c + ".jpg\" alt=\"\"></div><figcaption class=\"cal-shot-cap\">" + esc$5(camLabel(labels, c)) + "</figcaption></figure>").join("") + "</div>";
+	let on = true;
+	const slow = setTimeout(() => {
+		const w = document.getElementById("calib-wait");
+		if (w) w.textContent = "Still looking. A camera that is hard to read gets a few more pictures.";
+	}, 12e3);
+	const again = async () => {
+		while (on) {
+			await paintCalibOverlays($("calib-body"));
+			await new Promise((r) => setTimeout(r, 1e3));
+		}
+	};
+	again();
+	return () => {
+		on = false;
+		clearTimeout(slow);
+	};
+}
 async function calibrate() {
 	showScreen$1("calib-pane");
 	RESULT = null;
 	$("calib-close").classList.add("hidden");
 	$("calib-fb").classList.add("hidden");
 	$("calib-actions").innerHTML = "";
-	$("calib-body").innerHTML = "<div class=\"cal-status\"><p class=\"cal-status-line\">Capturing the empty board and calibrating…</p><p class=\"cal-status-note\">Make sure the board is empty: no darts, no hands.</p></div>";
+	const looked = showLooking();
 	const out = await boardJson("/calibrate", { method: "POST" });
+	looked();
 	const d = out.body;
 	if (!out.status) {
 		calibMessage("Network or camera error. Try again.");
@@ -22068,6 +22223,7 @@ async function calibrate() {
 		calibMessage("Server error " + out.status + ".");
 		return;
 	}
+	REJECTS = rejected ? REJECTS + 1 : 0;
 	const info = rejected ? d.detail || {} : d, cams = info.cams || [];
 	const board = await boardCalibView();
 	RESULT = {
@@ -22081,9 +22237,8 @@ async function calibrate() {
 	renderCalibResult();
 	if (!rejected && calibratedHook) calibratedHook();
 	if (!rejected && info.fit_clean && !RESULT.confirmed) {
-		const worst = Math.min(...cams.map((c) => c.ring_fit));
 		hideCalib();
-		window.openOrient("✓ Calibrated, the fit looks good (rings on the board: " + Math.round(worst * 100) + " % in the worst camera)");
+		window.openOrient("✓ The cameras are calibrated");
 	}
 }
                                                                                           
@@ -22117,11 +22272,11 @@ function renderCalibResult() {
 	const phase = calibPhase(rejected, RESULT.confirmed);
 	let s;
 	if (phase === "rejected") {
-		const { hadPrevious } = RESULT;
+		const { hadPrevious } = RESULT, stuck = stuckHint(REJECTS);
 		const steps = "Follow the steps below, then press Try again." + (cams.some((c) => c.ok && !c.why) && typeof info.had_previous === "boolean" ? " A camera that is done stays done while nothing moves." : "");
-		s = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-label\">" + (hadPrevious ? "Not saved" : "Not calibrated yet") + "</p><p class=\"cal-status-line\">" + esc$5(attemptLine(labels, cams)).replace(/Camera (\d)/g, "Camera&nbsp;$1") + "</p><p class=\"cal-status-note\">" + steps + "</p>" + (hadPrevious ? "<p class=\"cal-status-note\">The board keeps its previous calibration. If nothing was moved, it is still good.</p><p class=\"cal-status-note\"><b class=\"text-danger-text\">Did you move the board or a camera?</b> Then the previous one no longer fits and <b class=\"text-danger-text\">scores will be wrong</b>: don't play on until a calibration succeeds.</p>" : "") + "</div>";
-	} else if (phase === "confirm") s = "<div class=\"cal-status\" data-tone=\"danger\"><p class=\"cal-status-label\">One step left</p><p class=\"cal-status-line\">✓ Calibrated — the new geometry is live</p><p class=\"cal-status-note\">Calibrating reset the board orientation to autodetect. Confirm it now — until you do, every score is a whole sector off.</p></div>";
-	else s = "<div class=\"cal-status\" data-tone=\"ok\"><p class=\"cal-status-label\">Ready</p><p class=\"cal-status-line\">✓ Calibrated and orientation confirmed</p><p class=\"cal-status-note\">Scores are live. <button type=\"button\" id=\"calib-orient-again\" onclick=\"hideCalib();openOrient()\" class=\"cal-link\">Confirm orientation again</button></p></div>";
+		s = "<div class=\"cal-status\" data-tone=\"warn\"><p class=\"cal-status-label\">" + (hadPrevious ? "Not saved" : "Not calibrated yet") + "</p><p class=\"cal-status-line\">" + esc$5(attemptLine(labels, cams)).replace(/Camera (\d)/g, "Camera&nbsp;$1") + "</p><p class=\"cal-status-note\">" + steps + "</p>" + (hadPrevious ? "<p class=\"cal-status-note\">The board keeps its previous calibration. If nothing was moved, it is still good.</p><p class=\"cal-status-note\"><b class=\"text-danger-text\">Did you move the board or a camera?</b> Then the previous one no longer fits and <b class=\"text-danger-text\">scores will be wrong</b>: don't play on until a calibration succeeds.</p>" : "") + (stuck ? "<p class=\"cal-status-note\" id=\"calib-stuck-hint\">" + esc$5(stuck.lead) + " <button type=\"button\" id=\"calib-stuck-fb\" class=\"cal-link\">" + esc$5(stuck.action) + "</button> " + esc$5(stuck.tail) + "</p>" : "") + "</div>";
+	} else if (phase === "confirm") s = "<div class=\"cal-status\" data-tone=\"danger\"><p class=\"cal-status-label\">One step left</p><p class=\"cal-status-line\">✓ The cameras are calibrated</p><p class=\"cal-status-note\">Now show the board where the 20 is. Until you confirm it, every score can be a whole field off.</p></div>";
+	else s = "<div class=\"cal-status\" data-tone=\"ok\"><p class=\"cal-status-label\">Ready</p><p class=\"cal-status-line\">✓ The cameras are calibrated and the 20 is confirmed</p><p class=\"cal-status-note\">Scores are live. <button type=\"button\" id=\"calib-orient-again\" onclick=\"hideCalib();openOrient()\" class=\"cal-link\">Check the 20 again</button></p></div>";
 	s += "<div class=\"cal-cams\">";
 	for (const c of cams) {
 		const name = camLabel(labels, c.cam);
@@ -22129,8 +22284,7 @@ function renderCalibResult() {
 			s += attemptRow(c, name, info.limits && info.limits.min_wires);
 			continue;
 		}
-		const orient = phase === "confirm" && !c.orientation_resolved ? " · ⚠ orient" : "";
-		s += "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">" + esc$5(c.reproj_mm + " mm · " + c.wires + " wires" + (c.interp ? " · ⚠ " + c.interp + " guessed" : "") + orient) + "</span></div>";
+		s += "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">" + esc$5(c.reproj_mm + " mm · " + c.wires + " wires" + (c.interp ? " · ⚠ " + c.interp + " guessed" : "")) + "</span></div>";
 	}
 	s += "</div>";
 	const withShots = cams.filter((c) => (c.overlays || []).length);
@@ -22151,11 +22305,13 @@ function renderCalibResult() {
 		s += "</div>" + (dots ? "<p class=\"cal-shots-note\"><span style=\"color:#f0f\">●</span> wire found &nbsp; <span style=\"color:#0ff\">●</span> <b>guessed</b> (it could not see that wire) &nbsp; <span style=\"color:#ff0\">—</span> the ray it measured along. The dots should sit on the wire ends, at the outer edge of the double ring.</p>" : "<p class=\"cal-shots-note\">Drawn rings and wires should lie on the metal.</p>") + "</div>";
 	}
 	$("calib-body").innerHTML = s;
+	const stuckBtn = document.getElementById("calib-stuck-fb");
+	if (stuckBtn) stuckBtn.onclick = () => $("calib-fb").click();
 	paintCalibOverlays($("calib-body"));
 	let a;
-	if (phase === "confirm") a = "<button type=\"button\" id=\"calib-orient\" onclick=\"hideCalib();openOrient()\" class=\"su-start pg-calib\">🧭 Confirm orientation →</button>";
+	if (phase === "confirm") a = "<button type=\"button\" id=\"calib-orient\" onclick=\"hideCalib();openOrient()\" class=\"su-start pg-calib\">" + icon("target") + " Find the 20</button>";
 	else if (phase === "done") a = "<button type=\"button\" id=\"calib-done\" onclick=\"hideCalib()\" class=\"su-start\">Done</button>";
-	else a = "<button type=\"button\" id=\"calib-retry\" onclick=\"calibrate()\" class=\"su-start pg-calib\">🔄 Try again</button>";
+	else a = "<button type=\"button\" id=\"calib-retry\" onclick=\"calibrate()\" class=\"su-start pg-calib\">" + icon("repeat") + " Try again</button>";
 	$("calib-actions").innerHTML = a;
 	$("calib-close").classList.remove("hidden");
 	$("calib-fb").classList.remove("hidden");
@@ -22163,7 +22319,7 @@ function renderCalibResult() {
                                                                                                                    
                                                  
 function attemptRow(c, name, needed) {
-	if (c.ok && !c.why) return "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">✓ " + (c.kept ? "done in an earlier try, not moved since" : "done") + "</span></div>";
+	if (c.ok && !c.why) return "<div class=\"cal-cam\"><span>" + esc$5(name) + "</span><span class=\"cal-cam-num text-ok-text\">✓ " + (c.kept ? "still done" : "done") + "</span></div>";
 	const code = c.why ? c.why.code : "";
 	const t = cameraTrouble({
 		code,
@@ -22211,22 +22367,34 @@ function zoomCalibShot(src) {
                                                                                                             
                                                                                               
                                                                                      
-                                                                                         
+                                                                  
 function liveCalibCam(cam) {
 	const name = camLabel(RESULT ? RESULT.labels : null, cam);
 	const old = document.getElementById("calib-live");
 	if (old) old.remove();
 	const d = document.createElement("div");
 	d.id = "calib-live";
-	d.className = "fixed inset-0 z-[80] bg-black/95 flex flex-col items-center justify-center p-2";
-	d.innerHTML = "<div id=\"calib-live-badge\" class=\"mb-2 px-3 py-1 rounded-theme text-sm font-bold bg-surface-2 text-ink\">" + esc$5(name) + " — live…</div><img id=\"calib-live-img\" class=\"max-w-full max-h-[80vh] object-contain rounded-theme\"/><div class=\"absolute bottom-4 text-ink-muted text-sm\">Move or focus " + esc$5(name) + " until the drawn rings lie on the metal. Tap outside the picture to close.</div>";
+	d.className = "fixed inset-0 z-[80] bg-app flex flex-col";
+	d.innerHTML = "<div class=\"su-page pg-page pg-act cal-page\"><div class=\"su-head\"><h2 class=\"su-title\">" + esc$5(name) + "</h2><button id=\"calib-live-close\" type=\"button\" class=\"su-icon\" title=\"Close\" aria-label=\"Close\">✕</button></div><div class=\"pg-body cal-body\"><div class=\"cal-col\"><div id=\"calib-live-badge\" class=\"cal-status cal-live-status\" role=\"status\"><p class=\"cal-status-line\">Looking…</p><p class=\"cal-status-note\"></p></div><img id=\"calib-live-img\" class=\"cal-live-pic\" alt=\"\"><p class=\"cal-shots-note\">This picture is live. Move the camera or turn its lens until the box turns green.</p></div></div><div class=\"su-bar pg-narrow cal-bar\"><button id=\"calib-live-retry\" type=\"button\" class=\"hidden su-start pg-calib\">" + icon("repeat") + " Try again</button></div></div>";
 	document.body.appendChild(d);
 	let alive = true;
+	const close = () => {
+		alive = false;
+		d.remove();
+	};
 	const img = d.querySelector("#calib-live-img");
 	const badge = d.querySelector("#calib-live-badge");
-	const say = (line) => {
-		badge.textContent = line.text;
-		badge.className = "mb-2 px-3 py-1 rounded-theme text-sm font-bold max-w-2xl text-center " + (line.ok ? "bg-ok text-ok-contrast" : "bg-warn text-warn-contrast");
+	const retry = d.querySelector("#calib-live-retry");
+	d.querySelector("#calib-live-close").onclick = close;
+	retry.onclick = () => {
+		close();
+		calibrate();
+	};
+	const say = (v) => {
+		badge.setAttribute("data-tone", v.ok ? "ok" : "warn");
+		badge.querySelector(".cal-status-line").textContent = v.line;
+		badge.querySelector(".cal-status-note").textContent = v.note;
+		retry.classList.toggle("hidden", !(v.ok && !!RESULT && RESULT.rejected));
 	};
 	const tick = async () => {
 		if (!alive) return;
@@ -22245,7 +22413,7 @@ function liveCalibCam(cam) {
 					wires: h("wires"),
 					reproj: h("reproj-mm"),
 					rings: h("rings")
-				}, !!RESULT && RESULT.rejected));
+				}));
 				const blob = await r.blob();
 				const url = URL.createObjectURL(blob);
 				img.onload = () => {
@@ -22259,12 +22427,6 @@ function liveCalibCam(cam) {
 		if (alive) setTimeout(tick, 700);
 	};
 	tick();
-	d.onclick = (e) => {
-		if (e.target === d) {
-			alive = false;
-			d.remove();
-		}
-	};
 }
 function init$10() {
 	window.calibrate = async () => {
@@ -22282,7 +22444,7 @@ function init$10() {
 		});
 	};
 }
-var RESULT, calibratedHook;
+var RESULT, REJECTS, calibratedHook;
 var init_calibrate = __esmMin((() => {
 	init_dom();
 	init_panes();
@@ -22292,8 +22454,11 @@ var init_calibrate = __esmMin((() => {
 	init_api();
 	init_admin_session();
 	init_guest_lock();
+	init_camera_notice();
+	init_icons();
 	init_calib_result();
 	RESULT = null;
+	REJECTS = 0;
 	calibratedHook = null;
 }));
             
@@ -22417,6 +22582,808 @@ var init_pane_nav = __esmMin((() => {
 	viewMoved = () => {};
 }));
             
+                              
+                                                               
+function segBtn(label, on, small = false) {
+	const b = document.createElement("button");
+	b.type = "button";
+	b.className = (small ? "min-h-[44px] px-2.5 rounded-theme text-xs font-bold " : "min-h-[44px] px-3 rounded-theme text-sm font-bold ") + (on ? "bg-accent text-accent-contrast" : "bg-surface-2");
+	b.setAttribute("aria-pressed", on ? "true" : "false");
+	b.textContent = label;
+	return b;
+}
+                                                                                           
+function seatRows(s, c, names, answer) {
+	const opts = seatOpts(s, c);
+	if (!opts.length) return null;
+	const answers = seatAnswers(s, c);
+	const wrap = document.createElement("div");
+	wrap.className = "flex flex-col gap-2";
+	wrap.dataset.playSeats = opts.map((o) => o.id).join(" ");
+	names.forEach((name, i) => {
+		const card = document.createElement("div");
+		card.className = "rounded-theme bg-surface-1 px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1";
+		const nm = document.createElement("div");
+		nm.className = "font-bold text-sm truncate flex-1 min-w-[7rem]";
+		nm.textContent = name;
+		const keys = document.createElement("div");
+		keys.className = "flex flex-wrap items-center gap-x-3 gap-y-1";
+		card.append(nm, keys);
+		for (const o of opts) {
+			const choices = seatChoices(o, answers[o.id], i);
+			const set = (v) => {
+				const row = [...answers[o.id]];
+				row[i] = v;
+				answer(o.id, row);
+			};
+			if (o.kind === "pick") {
+				const sel = document.createElement("select");
+				sel.className = "min-h-[44px] px-3 rounded-theme bg-surface-2 text-base font-bold";
+				sel.setAttribute("aria-label", name + " " + o.label.toLowerCase());
+				for (const ch of choices) {
+					const op = document.createElement("option");
+					op.value = String(ch.v);
+					op.textContent = ch.label;
+					op.selected = String(ch.v) === String(answers[o.id][i]);
+					sel.appendChild(op);
+				}
+				sel.onchange = () => {
+					const hit = choices.find((ch) => String(ch.v) === sel.value);
+					if (hit) set(hit.v);
+				};
+				keys.appendChild(sel);
+			} else if (o.kind === "toggle") {
+				const on = answers[o.id][i] === "on";
+				const b = segBtn(o.label, on, true);
+				b.setAttribute("aria-label", name + " " + o.label.toLowerCase());
+				b.onclick = () => set(on ? "off" : "on");
+				keys.appendChild(b);
+			} else {
+				const row = document.createElement("div");
+				row.className = "flex flex-wrap gap-1";
+				row.setAttribute("aria-label", name + " " + o.label.toLowerCase());
+				for (const ch of choices) {
+					const b = segBtn(ch.label, String(ch.v) === String(answers[o.id][i]), true);
+					b.onclick = () => set(ch.v);
+					row.appendChild(b);
+				}
+				keys.appendChild(row);
+			}
+		}
+		wrap.appendChild(card);
+	});
+	return wrap;
+}
+var init_seat_rows = __esmMin((() => {
+	init_setup_schema();
+}));
+            
+                                     
+                                                          
+function body(players, c0) {
+	const c = {
+		...c0,
+		values: settle(TOURNAMENT, c0)
+	};
+	const v = c.values;
+	const out = {
+		format: v.format,
+		start: v.start,
+		out: v.finish,
+		legs_to_win: winsOf(v.best_of),
+		ranked: v.ranked === true && !rankedWhy(c),
+		starter_mode: v.starter,
+		handicap: v.handicap === true
+	};
+	const last = finalWins(c);
+	if (knockout(c) && last) out.final_legs_to_win = last;
+	if (pool(c) && Number(v.target_games)) out.target_games = Number(v.target_games);
+	if (players.length) {
+		const rules = handicapOn(c) ? seatRules({
+			...c,
+			n: players.length
+		}) : [];
+		out.entrants = players.map((name, i) => ({
+			name,
+			...rules[i] && rules[i].start !== v.start ? { start: rules[i].start } : {},
+			...rules[i] && rules[i].out !== v.finish ? { out: rules[i].out } : {}
+		}));
+	}
+	return out;
+}
+function tournamentValues(starter) {
+	return {
+		format: "single_elim",
+		target_games: 3,
+		start: 501,
+		finish: "double",
+		best_of: 3,
+		final_of: 0,
+		starter,
+		handicap: false,
+		ranked: true
+	};
+}
+function tournamentBody(name, c, players = []) {
+	return {
+		name,
+		...body(players, c)
+	};
+}
+                                               
+function seatRules(c) {
+	const a = seatAnswers(TOURNAMENT, c);
+	return a.start.map((start, i) => ({
+		start: Number(start),
+		out: a.double_out[i] === "off" ? "straight" : "double"
+	}));
+}
+                                                                                                  
+function planOf(c0, listed) {
+	const c = {
+		...c0,
+		values: settle(TOURNAMENT, c0)
+	};
+	const v = c.values;
+	return {
+		format: String(v.format),
+		players: c.n,
+		legs_to_win: winsOf(v.best_of),
+		final_legs_to_win: knockout(c) ? finalWins(c) : null,
+		start: Number(v.start),
+		out: String(v.finish),
+		starter_mode: String(v.starter),
+		target_games: pool(c) ? Number(v.target_games) || null : null,
+		handicap: v.handicap === true,
+		seats: listed && handicapOn(c) ? seatRules(c) : void 0
+	};
+}
+function playoffsOf(c0) {
+	const c = {
+		...c0,
+		values: settle(PLAYOFFS, c0)
+	};
+	if (!size(c)) return {
+		size: 0,
+		legs_to_win: 1,
+		bronze: false
+	};
+	const last = size(c) >= 4 ? finalWins(c) : null;
+	return {
+		size: size(c),
+		legs_to_win: winsOf(c.values.best_of),
+		...last ? { final_legs_to_win: last } : {},
+		bronze: size(c) >= 4 && c.values.bronze === true
+	};
+}
+var winsOf, legsLabel, rulesText, FORMATS, formatLabel, FORMAT_NOTES, knockout, pool, LENGTHS, bestOf, finalOf, finalWins, rankedWhy, TOURNAMENT_STARTS, TOURNAMENT, PARTY_VALUES, MONTHS, partyName, starterFor, SIZES, size, PLAYOFFS;
+var init_tournament_setup = __esmMin((() => {
+	init_setup_schema();
+	winsOf = (bestOf) => (Number(bestOf) + 1) / 2;
+	legsLabel = (legs) => legs ? "best of " + (2 * legs - 1) : "";
+	rulesText = (start, out) => `${start || 501} ${out === "straight" ? "straight" : "double"} out`;
+	FORMATS = {
+		open_pool: "Open pool",
+		single_elim: "Single elimination",
+		double_elim: "Double elimination",
+		round_robin: "Round robin"
+	};
+	formatLabel = (f) => FORMATS[f] || f;
+	FORMAT_NOTES = {
+		open_pool: "Whoever is free plays, in any order. Join or leave at any time, then playoffs or crown the leader.",
+		single_elim: "One lost match and you are out.",
+		double_elim: "Two lost matches and you are out.",
+		round_robin: "Everybody plays everybody once."
+	};
+	knockout = (c) => c.values.format === "single_elim" || c.values.format === "double_elim";
+	pool = (c) => c.values.format === "open_pool";
+	LENGTHS = [
+		1,
+		3,
+		5,
+		7
+	].map((v) => ({
+		v,
+		label: String(v)
+	}));
+	bestOf = (when) => ({
+		kind: "seg",
+		id: "best_of",
+		label: "Best of",
+		unit: "legs",
+		def: 3,
+		choices: LENGTHS,
+		when
+	});
+	finalOf = (when) => ({
+		kind: "seg",
+		id: "final_of",
+		label: "Final",
+		unit: "legs",
+		def: 0,
+		choices: [{
+			v: 0,
+			label: "Same"
+		}, ...LENGTHS.slice(1).map((ch) => ({
+			...ch,
+			when: (c) => Number(ch.v) > Number(c.values.best_of)
+		}))],
+		when: (c) => when(c) && Number(c.values.best_of) < 7
+	});
+	finalWins = (c) => Number(c.values.final_of) ? winsOf(c.values.final_of) : null;
+	rankedWhy = (c) => {
+		if (c.values.handicap === true) return "Ranked is played without handicap.";
+		if (c.values.start !== 501 || c.values.finish !== "double") return "Ranked is 501 with double out.";
+		if (Number(c.values.best_of) < 3 && !(knockout(c) && Number(c.values.final_of) >= 3)) return "Ranked needs best of 3 or longer.";
+		return "";
+	};
+	TOURNAMENT_STARTS = [
+		501,
+		301,
+		170
+	].map((v) => ({
+		v,
+		label: String(v)
+	}));
+	TOURNAMENT = {
+		...BASE_SETUP,
+		seat: [{
+			kind: "seg",
+			id: "start",
+			label: "Start",
+			choices: TOURNAMENT_STARTS,
+			when: handicapOn,
+			def: (c) => Number(c.values.start) || 501
+		}, {
+			kind: "toggle",
+			id: "double_out",
+			label: "Double out",
+			choices: ON_OFF,
+			when: handicapOn,
+			def: (c) => c.values.finish === "straight" ? "off" : "on"
+		}],
+		game: [
+			{
+				kind: "seg",
+				id: "format",
+				label: "Format",
+				def: "single_elim",
+				wrap: true,
+				choices: Object.keys(FORMATS).map((v) => ({
+					v,
+					label: FORMATS[v]
+				})),
+				note: (c) => FORMAT_NOTES[String(c.values.format)] || ""
+			},
+			{
+				kind: "seg",
+				id: "target_games",
+				label: "Games each",
+				def: 3,
+				when: pool,
+				choices: [
+					{
+						v: 2,
+						label: "2"
+					},
+					{
+						v: 3,
+						label: "3"
+					},
+					{
+						v: 4,
+						label: "4"
+					},
+					{
+						v: 0,
+						label: "All"
+					}
+				]
+			},
+			{
+				kind: "seg",
+				id: "start",
+				label: "Starting score",
+				def: 501,
+				choices: TOURNAMENT_STARTS
+			},
+			{
+				kind: "seg",
+				id: "finish",
+				label: "Finish",
+				def: "double",
+				choices: OUTS
+			},
+			{
+				kind: "toggle",
+				id: "handicap",
+				label: "Handicap",
+				def: false,
+				note: (c) => c.values.handicap === true ? "Each player can have their own start and finish." : ""
+			}
+		],
+		match: [
+			bestOf(),
+			finalOf(knockout),
+			{
+				...STARTER,
+				id: "starter",
+				choices: [{
+					v: "off",
+					label: "First player"
+				}, ...STARTER.choices]
+			},
+			{
+				kind: "toggle",
+				id: "ranked",
+				label: "Ranked",
+				def: true,
+				enabled: (c) => !rankedWhy(c),
+				note: (c) => rankedWhy(c) || (c.values.ranked === true ? "A match counts when both players have a Player ID." : "")
+			}
+		],
+		build: (_mode, players, c) => ({
+			mode: "tournament",
+			cfg: body(players, c)
+		})
+	};
+	PARTY_VALUES = {
+		format: "open_pool",
+		best_of: 1,
+		starter: "bulloff_nearest",
+		ranked: false
+	};
+	MONTHS = [
+		"Jan",
+		"Feb",
+		"Mar",
+		"Apr",
+		"May",
+		"Jun",
+		"Jul",
+		"Aug",
+		"Sep",
+		"Oct",
+		"Nov",
+		"Dec"
+	];
+	partyName = (d) => `Party ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+	starterFor = (legs, settings, picked) => picked ?? (legs === 1 ? "bulloff_nearest" : settings);
+	SIZES = [
+		{
+			v: 0,
+			label: "Crown the leader",
+			when: (c) => c.values.played !== 0
+		},
+		{
+			v: 2,
+			label: "Final",
+			when: (c) => c.n >= 2
+		},
+		{
+			v: 4,
+			label: "Top 4",
+			when: (c) => c.n >= 4
+		},
+		{
+			v: 8,
+			label: "Top 8",
+			when: (c) => c.n >= 8
+		}
+	];
+	size = (c) => Number(c.values.size);
+	PLAYOFFS = {
+		...BASE_SETUP,
+		game: [{
+			kind: "seg",
+			id: "size",
+			label: "Who plays on",
+			def: 2,
+			wrap: true,
+			choices: SIZES,
+			note: (c) => size(c) === 2 ? "The two best of the table play for the win." : size(c) ? `Two semi-finals${size(c) === 8 ? " after four quarter-finals" : ""}, then the final.` : ""
+		}, {
+			kind: "toggle",
+			id: "bronze",
+			label: "Match for 3rd place",
+			def: false,
+			when: (c) => size(c) >= 4
+		}],
+		match: [bestOf((c) => size(c) > 0), finalOf((c) => size(c) >= 4)]
+	};
+}));
+            
+                                    
+                                                                                 
+function matchCount(format, players, targetGames) {
+	const pairs = players * (players - 1) / 2;
+	switch (format) {
+		case "single_elim": return [players - 1, players - 1];
+		case "double_elim": return [2 * players - 2, 2 * players - 1];
+		case "round_robin": return [pairs, pairs];
+		case "open_pool": {
+			const n = targetGames ? Math.min(pairs, Math.ceil(players * targetGames / 2)) : pairs;
+			return [n, n];
+		}
+		default: return [0, 0];
+	}
+}
+function legFactor(p) {
+	if (!p.handicap) return factor(p.start, p.out);
+	if (!p.seats || !p.seats.length) return HANDICAP_GUESS;
+	return p.seats.reduce((sum, s) => sum + factor(s.start ?? p.start, s.out ?? p.out), 0) / p.seats.length;
+}
+function total(p, pace, usual, most, finals) {
+	const f = legFactor(p);
+	const bull = p.starter_mode.startsWith("bulloff") ? BULLOFF_MIN : 0;
+	const last = p.final_legs_to_win || p.legs_to_win;
+	const sum = (n, legs, leg, gap) => ((n - finals) * legs(p.legs_to_win) + finals * legs(last)) * leg * f + n * (gap + bull);
+	return {
+		matches: usual,
+		avgMin: sum(usual, usualLegs, pace.leg_501_do_avg_min, pace.gap_avg_min),
+		maxMin: sum(most, allLegs, pace.leg_501_do_slow_min, pace.gap_max_min)
+	};
+}
+function estimateTournament(p, pace) {
+	if (!pace || p.players < 2) return null;
+	const [usual, most] = matchCount(p.format, p.players, p.target_games ?? null);
+	if (!usual) return null;
+	return total(p, pace, usual, most, p.format.endsWith("_elim") ? 1 : 0);
+}
+function estimatePlayoffs(p, o, pace) {
+	if (!pace || o.size < 2) return null;
+	const n = o.size - 1 + (o.bronze && o.size > 2 ? 1 : 0);
+	return total({
+		...p,
+		legs_to_win: o.legs_to_win,
+		final_legs_to_win: o.final_legs_to_win
+	}, pace, n, n, 1);
+}
+function span(min) {
+	const m = Math.max(5, Math.round(min / 5) * 5);
+	const h = Math.floor(m / 60);
+	return [h ? h + " h" : "", m % 60 ? m % 60 + " min" : ""].filter(Boolean).join(" ");
+}
+function estimateText(e) {
+	return `${e.matches} match${e.matches === 1 ? "" : "es"} · about ${span(e.avgMin)}, up to ${span(e.maxMin)}`;
+}
+function longNote(format, e) {
+	if (!e || e.avgMin <= LONG_EVENING_MIN) return "";
+	return `That is a long evening on one board. ${format === "open_pool" ? "Fewer games each" : "An open pool"}, best of 1, or 301 or 170 make it shorter.`;
+}
+var START, STRAIGHT_OUT, HANDICAP_GUESS, BULLOFF_MIN, LONG_EVENING_MIN, USUAL_LEGS, usualLegs, allLegs, factor;
+var init_tournament_time = __esmMin((() => {
+	START = {
+		501: 1,
+		301: .72,
+		170: .52
+	};
+	STRAIGHT_OUT = .75;
+	HANDICAP_GUESS = .85;
+	BULLOFF_MIN = .5;
+	LONG_EVENING_MIN = 210;
+	USUAL_LEGS = {
+		1: 1,
+		2: 2.4,
+		3: 4,
+		4: 5.6
+	};
+	usualLegs = (first) => USUAL_LEGS[first] ?? first * 1.4;
+	allLegs = (first) => 2 * first - 1;
+	factor = (start, out) => (START[start] ?? 1) * (out === "straight" ? STRAIGHT_OUT : 1);
+}));
+            
+                                        
+                                                                                 
+async function loadPace() {
+	const r = await boardJson("/tournament/pace");
+	if (r.ok && r.body) pace$1 = r.body;
+	return pace$1;
+}
+                                                            
+function openCreateForm(names = []) {
+	players = [...names];
+	seats = {};
+	starter = null;
+	values$1 = {
+		...tournamentValues(loadStarterMode()),
+		...listed() ? PARTY_VALUES : {}
+	};
+	$("t-create-name").value = listed() ? partyName(                new Date()) : "";
+	render$1();
+	loadPace().then(renderTime);
+}
+function render$1() {
+	values$1.starter = starterFor((Number(values$1.best_of) + 1) / 2, loadStarterMode(), starter);
+	values$1 = settle(TOURNAMENT, ctx$1());
+	const c = ctx$1();
+	const box = $("t-create-opts");
+	box.innerHTML = shown$1(allOpts(TOURNAMENT), c).map((o) => optHtml(o, c, "t-create-")).join("");
+	wireOpts(box, values$1, (id, raw) => {
+		const o = allOpts(TOURNAMENT).find((x) => x.id === id);
+		if (!o) return;
+		values$1[id] = coerce(o, raw);
+		if (id === "starter") starter = String(values$1[id]);
+		render$1();
+	});
+	renderPlayers();
+	renderTime();
+}
+function renderPlayers() {
+	$("t-create-players").classList.toggle("hidden", !listed());
+	const box = $("t-create-names");
+	box.textContent = "";
+	if (!listed()) return;
+	const rows = seatRows(TOURNAMENT, ctx$1(), players, (id, row) => {
+		seats = {
+			...seats,
+			[id]: row
+		};
+		render$1();
+	});
+	if (rows) box.appendChild(rows);
+	else box.textContent = players.join(" · ");
+}
+function renderTime() {
+	const plan = planOf(ctx$1(), listed());
+	const e = estimateTournament(plan, pace$1);
+	$("t-create-time").classList.toggle("hidden", !e);
+	if (!e) return;
+	$("t-create-guess").classList.toggle("hidden", listed());
+	const seg = $("t-create-n");
+	seg.innerHTML = GUESSES.map((n) => radio(String(n), "data-n=\"" + n + "\"", n === guess)).join("");
+	for (const b of seg.querySelectorAll("[data-n]")) b.onclick = () => {
+		guess = Number(b.dataset.n);
+		render$1();
+	};
+	$("t-create-estimate").textContent = estimateText(e);
+	$("t-create-long").textContent = longNote(plan.format, e);
+	$("t-create-pace").textContent = pace$1?.source === "board" ? "Reckoned from the last matches on this board." : "Reckoned from a usual pace.";
+}
+                                                  
+function createRequest() {
+	const name = ($("t-create-name").value || "").trim();
+	return name.length < 2 ? { error: "give it a name" } : { body: tournamentBody(name, ctx$1(), players) };
+}
+var GUESSES, values$1, seats, players, guess, starter, pace$1, listed, ctx$1;
+var init_tournament_create = __esmMin((() => {
+	init_dom();
+	init_api();
+	init_opt_controls();
+	init_setup_schema();
+	init_seat_rows();
+	init_tournament_setup();
+	init_tournament_time();
+	init_settings();
+	GUESSES = [
+		4,
+		6,
+		8,
+		10
+	];
+	values$1 = tournamentValues("bulloff_nearest");
+	seats = {};
+	players = [];
+	guess = 6;
+	starter = null;
+	pace$1 = null;
+	listed = () => players.length > 0;
+	ctx$1 = () => ({
+		n: listed() ? players.length : guess,
+		values: values$1,
+		seats
+	});
+}));
+            
+                                    
+function entrantName$1(t, id) {
+	if (!id || !t) return "TBD";
+	const e = t.entrants && t.entrants[id];
+	if (!e) return "?";
+	return e.retired ? e.name + " (retired)" : e.name;
+}
+                                                                                          
+function openPairs(slots, picked) {
+	if (!picked.length) return slots;
+	const hits = (s) => [s.a, s.b].filter((id) => id !== null && picked.includes(id)).length;
+	return slots.filter((s) => hits(s) === Math.min(2, picked.length));
+}
+function noPairsText(t, picked) {
+	if (picked.length > 1) return "They have already played each other. Tap another player, or clear.";
+	return picked.length ? entrantName$1(t, picked[0]) + " has played everybody here." : "Everybody has played everybody.";
+}
+function poolMeta(t) {
+	const n = Object.keys(t.engine?.results || {}).length;
+	return [
+		formatLabel(t.format),
+		rulesText(t.cfg.start, t.cfg.out),
+		legsLabel(t.cfg.legs_to_win),
+		t.cfg.handicap ? "handicap" : "",
+		n + " played"
+	].filter(Boolean).join(" · ");
+}
+function gamesPlayed(t) {
+	return Object.fromEntries((t.standings || []).map((r) => [r.entrant, r.played || 0]));
+}
+                                                                                
+function poolDoneText(t) {
+	const goal = t.cfg.target_games;
+	const here = (t.standings || []).filter((r) => !r.left);
+	if (!goal || !here.length || here.some((r) => (r.played || 0) < goal)) return "";
+	return `Everybody has played ${goal} games. Play on, or start the playoffs.`;
+}
+                                                                              
+function friendlyWhy(why) {
+	return why ? {
+		start: "ranked is 501",
+		out: "ranked is double out",
+		handicap: "handicap",
+		legs: "one leg is never ranked"
+	}[why] || "" : "";
+}
+var pairsLine;
+var init_tournament_pool$1 = __esmMin((() => {
+	init_tournament_setup();
+	pairsLine = (t, s) => entrantName$1(t, s.a) + " vs " + entrantName$1(t, s.b);
+}));
+            
+                                          
+function openPlayoffs(detail) {
+	t = detail;
+	const played = Object.keys(detail.engine?.results || {}).length;
+	values = {
+		size: seeds().length >= 4 ? 4 : 2,
+		bronze: false,
+		best_of: 3,
+		final_of: 0,
+		played
+	};
+	render();
+	loadPace().then((p) => {
+		pace = p;
+		render();
+	});
+}
+function render() {
+	if (!t) return;
+	values = settle(PLAYOFFS, ctx());
+	const c = ctx();
+	const box = $("t-po-opts");
+	box.innerHTML = shown$1(allOpts(PLAYOFFS), c).map((o) => optHtml(o, c, "t-po-")).join("");
+	wireOpts(box, values, (id, raw) => {
+		const o = allOpts(PLAYOFFS).find((x) => x.id === id);
+		if (!o) return;
+		values[id] = coerce(o, raw);
+		render();
+	});
+	const p = playoffsOf(c);
+	const who = $("t-po-seeds");
+	who.textContent = "";
+	for (const id of seeds().slice(0, p.size || 1)) {
+		const li = document.createElement("li");
+		li.textContent = entrantName$1(t, id);
+		who.appendChild(li);
+	}
+	const open = (t.playable_slots || []).length;
+	$("t-po-open").textContent = open ? (open === 1 ? "1 pool match stays unplayed." : open + " pool matches stay unplayed.") + " Nobody can join after this." : "Every pool match is played.";
+	const e = estimatePlayoffs({
+		format: "open_pool",
+		players: seeds().length,
+		legs_to_win: p.legs_to_win,
+		start: Number(t.cfg.start) || 501,
+		out: String(t.cfg.out || "double"),
+		starter_mode: String(t.cfg.starter_mode || "off"),
+		handicap: t.cfg.handicap,
+		seats: t.cfg.handicap ? seeds().slice(0, p.size).map((id) => t.entrants[id]) : void 0
+	}, p, pace);
+	$("t-po-estimate").textContent = e ? estimateText(e) : "";
+	$("t-po-go").textContent = p.size ? "Start playoffs" : "Crown " + entrantName$1(t, seeds()[0]);
+}
+var t, values, pace, seeds, ctx, playoffsRequest;
+var init_tournament_playoffs = __esmMin((() => {
+	init_dom();
+	init_opt_controls();
+	init_setup_schema();
+	init_tournament_setup();
+	init_tournament_pool$1();
+	init_tournament_time();
+	init_tournament_create();
+	t = null;
+	values = {};
+	pace = null;
+	seeds = () => (t?.standings || []).filter((r) => !r.left).map((r) => r.entrant);
+	ctx = () => ({
+		n: seeds().length,
+		values
+	});
+	playoffsRequest = () => ({ ...playoffsOf(ctx()) });
+}));
+            
+                                      
+function forgetReady() {
+	ready = [];
+	all = false;
+}
+                                                                        
+function poolMatches(t, slots) {
+	ready = ready.filter((id) => t.entrants[id] && !t.entrants[id].retired);
+	return openPairs(slots, ready);
+}
+function renderReady(t, show, redraw) {
+	const block = $("t-who");
+	block.classList.toggle("hidden", !show);
+	block.classList.toggle("flex", show);
+	if (!show) return;
+	const clear = $("t-who-clear");
+	clear.classList.toggle("invisible", !ready.length);
+	clear.onclick = () => {
+		forgetReady();
+		redraw();
+	};
+	const box = $("t-who-chips");
+	box.innerHTML = "";
+	const n = gamesPlayed(t);
+	for (const [id, e] of Object.entries(t.entrants)) {
+		if (e.retired) continue;
+		const on = ready.includes(id);
+		const b = document.createElement("button");
+		b.type = "button";
+		b.setAttribute("aria-pressed", on ? "true" : "false");
+		b.className = "font-bold" + (on ? " bg-accent text-accent-contrast" : "");
+		const colour = st.PLAYER_COLORS[e.name.toLowerCase()];
+		if (colour) {
+			const dot = document.createElement("i");
+			dot.style.background = colour;
+			b.appendChild(dot);
+		}
+		b.appendChild(document.createTextNode(e.name + " · " + (n[id] || 0)));
+		b.onclick = () => {
+			ready = on ? ready.filter((x) => x !== id) : [...ready, id];
+			all = false;
+			redraw();
+		};
+		box.appendChild(b);
+	}
+}
+                                                                                         
+function startKey(t, s) {
+	return "<button type=\"button\" data-start=\"" + esc$5(s.slot_id) + "\" aria-label=\"Start " + esc$5(pairsLine(t, s)) + "\" class=\"flex-none px-4 rounded-theme bg-surface-3 active:bg-surface-1 font-bold text-sm\">Start</button>";
+}
+                                                
+function poolListHtml(t, matches) {
+	if (!matches.length) return "<div class=\"text-sm text-ink-muted\">" + esc$5(noPairsText(t, ready)) + "</div>";
+	const rest = matches.slice(1);
+	if (!rest.length) return "";
+	const rows = all ? rest : rest.slice(0, SHORT_LIST);
+	return "<div class=\"text-xs text-ink-faint\">More open matches</div>" + rows.map((s) => "<div class=\"flex items-center gap-2 rounded-theme bg-surface-2 pl-3 pr-1.5 py-1.5\" data-pair=\"" + esc$5(s.slot_id) + "\"><span class=\"flex-1 min-w-0 break-words text-sm font-semibold\">" + esc$5(pairsLine(t, s)) + "</span>" + startKey(t, s) + "</div>").join("") + (rest.length > rows.length ? "<button type=\"button\" id=\"t-pool-all\" class=\"self-start px-4 rounded-theme bg-surface-2 font-bold text-sm\">Show all " + matches.length + " matches</button>" : "");
+}
+function showAllMatches() {
+	all = true;
+}
+                                                                          
+function poolTableHtml(t, done) {
+	const tag = (id, r) => {
+		const e = t.entrants[id] || { name: "" };
+		return [t.cfg.handicap && (e.start || e.out) ? rulesText(e.start || t.cfg.start, e.out || t.cfg.out) : "", r.left ? "left" : r.qualified === false ? "fewer than 2 games" : ""].filter(Boolean).join(" · ");
+	};
+	return "<div class=\"grid grid-cols-[2rem_minmax(0,1fr)_3.5rem_3.25rem_2.75rem] gap-2 px-3 items-center text-xs text-ink-faint\"><span>#</span><span>Player</span><span class=\"text-right\">W–L</span><span class=\"text-right\">Win %</span><span class=\"text-right\">+/−</span></div>" + (t.standings || []).map((r, i) => {
+		const note = tag(r.entrant, r);
+		const first = done && i === 0;
+		const d = r.leg_diff || 0;
+		return "<div class=\"grid grid-cols-[2rem_minmax(0,1fr)_3.5rem_3.25rem_2.75rem] gap-2 px-3 items-center rounded-theme py-1.5 text-sm tabular-nums " + (first ? "bg-accent/10 ring-1 ring-accent-text/40" : "bg-surface-1") + "\" data-row=\"" + esc$5(r.entrant) + "\"><span class=\"text-ink-faint\">" + esc$5(r.rank) + "</span><span class=\"min-w-0 break-words font-semibold" + (r.left ? " text-ink-muted" : "") + "\">" + esc$5(t.entrants[r.entrant]?.name || "?") + (note ? "<span class=\"block text-xs font-normal text-ink-muted\">" + esc$5(note) + "</span>" : "") + "</span><span class=\"text-right\">" + esc$5(r.wins) + "–" + esc$5(r.losses) + "</span><span class=\"text-right\">" + (r.played ? esc$5(r.win_pct) : "–") + "</span><span class=\"text-right\">" + (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d) + "</span></div>";
+	}).join("");
+}
+var SHORT_LIST, ready, all;
+var init_tournament_pool = __esmMin((() => {
+	init_dom();
+	init_state();
+	init_tournament_pool$1();
+	init_tournament_setup();
+	SHORT_LIST = 6;
+	ready = [];
+	all = false;
+}));
+            
                                   
                                                                                   
 function currentView() {
@@ -22426,31 +23393,28 @@ function setMsg$1(s) {
 	const el = $("t-msg");
 	if (el) el.textContent = s;
 }
-function bestOfLabel(legs) {
-	if (legs == null) return "";
-	return LEGS_TO_BESTOF[legs] || "first to " + legs;
-}
 function entrantName(eid) {
-	if (!eid || !detail) return "TBD";
-	const e = detail.entrants && detail.entrants[eid];
-	if (!e) return "?";
-	return e.retired ? e.name + " (retired)" : e.name;
+	return entrantName$1(detail, eid);
 }
-function formatLabel(fmt) {
-	return {
-		single_elim: "Single elim",
-		round_robin: "Round robin",
-		double_elim: "Double elim"
-	}[fmt] || fmt;
+                                                                                        
+async function send(path, body, busy, failed) {
+	setMsg$1(busy);
+	const r = await req(path, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body)
+	});
+	setMsg$1(r ? "" : $("msg") && $("msg").textContent || failed);
+	return r;
 }
                                                                                                 
-                                                                            
+                                                                                            
                            
 function navDepth() {
 	const root = $("tournaments-root");
 	if (!root || root.classList.contains("hidden")) return 0;
 	if (screen === "list") return 1;
-	if (screen === "detail" && !$("t-draw-block")?.classList.contains("hidden")) return 3;
+	if (screen === "detail" && (choosingPlayoffs || !$("t-draw-block")?.classList.contains("hidden"))) return 3;
 	return 2;
 }
                                                                                           
@@ -22478,6 +23442,7 @@ function navBack(popovers = true) {
 	const d = navDepth();
 	if (d === 3) {
 		drawOrder = [];
+		choosingPlayoffs = false;
 		renderDetail();
 		viewNavChanged();
 		return true;
@@ -22488,8 +23453,17 @@ function navBack(popovers = true) {
 		return true;
 	}
 	drawOrder = [];
+	if (screen === "create" && createFromPlay) {
+		leaveToPlay();
+		return true;
+	}
 	loadList();
 	return true;
+}
+function leaveToPlay() {
+	createFromPlay = false;
+	setView("play");
+	viewNavChanged();
 }
                                                    
 function onEnterTournaments() {
@@ -22551,58 +23525,38 @@ async function loadList() {
 		box.appendChild(el);
 	}
 }
-function openCreate() {
+function openCreate(names = []) {
 	setMsg$1("");
+	createFromPlay = names.length > 0;
 	showScreen("create");
-	const name = $("t-create-name");
-	if (name) name.value = "";
-	const fmt = $("t-create-format");
-	if (fmt) fmt.value = "single_elim";
-	const bestOf = $("t-create-bestof");
-	if (bestOf) bestOf.value = "3";
-	const fin = $("t-create-final");
-	if (fin) fin.value = "";
-	const rk = $("t-create-ranked");
-	if (rk) rk.checked = true;
-	const starter = $("t-create-starter");
-	if (starter) starter.value = loadStarterMode();
+	openCreateForm(names);
+}
+                                                                              
+function openPartyTournament(names) {
+	setView("tournaments");
+	openCreate(names);
 }
 async function submitCreate() {
-	const name = ($("t-create-name").value || "").trim();
-	if (name.length < 2) {
-		setMsg$1("give it a name");
+	const made = createRequest();
+	if ("error" in made) {
+		setMsg$1(made.error);
 		return;
 	}
-	const format = $("t-create-format").value;
-	const bestof = $("t-create-bestof").value;
-	const legs = BESTOF_TO_LEGS[bestof] || 2;
-	const finalSel = $("t-create-final").value;
-	const final_legs = finalSel ? BESTOF_TO_LEGS[finalSel] || null : null;
-	const ranked = $("t-create-ranked").checked;
-	const starterEl = $("t-create-starter");
-	const starter_mode = starterEl && starterEl.value || loadStarterMode();
-	setMsg$1("creating…");
-	const body = {
-		name,
-		format,
-		legs_to_win: legs,
-		ranked,
-		starter_mode
-	};
-	if (final_legs != null && final_legs !== legs) body.final_legs_to_win = final_legs;
-	const r = await req("/tournament/new", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(body)
-	});
-	if (!r || !r.tournament_id) {
-		setMsg$1($("msg") && $("msg").textContent || "create failed");
-		return;
-	}
-	setMsg$1("");
+	const go = $("t-create-go");
+	go.disabled = true;
+	const r = await send("/tournament/new", made.body, "creating…", "create failed");
+	go.disabled = false;
+	if (!r || !r.tournament_id) return;
+	createFromPlay = false;
 	await openTournament(r.tournament_id);
 }
 async function openTournament(tid) {
+	if (activeTid !== tid) {
+		choosingPlayoffs = false;
+		adding = false;
+		newRules = {};
+		forgetReady();
+	}
 	activeTid = tid;
 	showScreen("detail");
 	await loadDetail(tid);
@@ -22631,18 +23585,24 @@ function renderDetail() {
 	if (nameEl) nameEl.textContent = detail.name || "Tournament";
 	const cfg = detail.cfg || {};
 	if (metaEl) metaEl.textContent = [
-		formatLabel(detail.format || ""),
-		bestOfLabel(cfg.legs_to_win),
-		cfg.final_legs_to_win ? "final " + bestOfLabel(cfg.final_legs_to_win) : null,
-		cfg.ranked ? "ranked when eligible" : "friendly",
+		isPool() ? poolMeta(detail) : null,
+		...isPool() ? [] : [
+			formatLabel(detail.format || ""),
+			rulesText(cfg.start, cfg.out),
+			legsLabel(cfg.legs_to_win),
+			cfg.final_legs_to_win ? "final " + legsLabel(cfg.final_legs_to_win) : null,
+			cfg.handicap ? "handicap" : null
+		],
+		cfg.ranked ? "ranked when both have an ID" : "friendly",
 		detail.cancelled ? "deleted" : detail.completed ? "complete" : null
 	].filter(Boolean).join(" · ");
-	const preDraw = detail.order == null;
-	const drawn = detail.order != null;
+	const drawn = isPool() || detail.order != null;
+	const preDraw = !drawn;
 	const finished = !!(detail.completed || detail.cancelled);
 	const entrantsBlock = $("t-entrants-block");
 	const drawBlock = $("t-draw-block");
 	const bracketBlock = $("t-bracket-block");
+	const playoffsBlock = $("t-playoffs-block");
 	const cancelBtn = $("t-menu-cancel");
 	if (cancelBtn) cancelBtn.classList.toggle("hidden", finished);
 	$("t-menu-void")?.classList.toggle("hidden", !(detail.in_flight && detail.live_match));
@@ -22653,7 +23613,8 @@ function renderDetail() {
 	for (const el of [
 		entrantsBlock,
 		drawBlock,
-		bracketBlock
+		bracketBlock,
+		playoffsBlock
 	]) {
 		if (!el) continue;
 		el.classList.add("hidden");
@@ -22661,22 +23622,25 @@ function renderDetail() {
 	}
 	if (finished && preDraw) {
 		showEntrantsBlock();
-		const addRow = $("t-entrant-name")?.parentElement;
-		const gotoDraw = $("t-goto-draw");
-		if (addRow) addRow.classList.add("hidden");
-		if (gotoDraw) gotoDraw.classList.add("hidden");
-		$("t-roster")?.classList.add("hidden");
+		$("t-add")?.classList.add("hidden");
+		$("t-goto-draw")?.classList.add("hidden");
 	} else if (preDraw && screen === "detail") {
-		const addRow = $("t-entrant-name")?.parentElement;
-		const gotoDraw = $("t-goto-draw");
-		if (addRow) addRow.classList.remove("hidden");
-		if (gotoDraw) gotoDraw.classList.remove("hidden");
+		$("t-add")?.classList.remove("hidden");
+		$("t-goto-draw")?.classList.remove("hidden");
 		if (drawOrder.length && Object.keys(detail.entrants || {}).length >= 2 && drawOrder.every((id) => detail.entrants[id])) showDrawBlock();
 		else showEntrantsBlock();
-	} else if (drawn) showBracketBlock();
+	} else if (choosingPlayoffs && canPlayOff()) {
+		playoffsBlock?.classList.remove("hidden");
+		playoffsBlock?.classList.add("flex");
+	} else if (drawn) {
+		choosingPlayoffs = false;
+		showBracketBlock();
+	}
 }
 function showEntrantsBlock() {
 	drawOrder = [];
+	$("t-goto-draw")?.before($("t-add"));
+	paintAdd(false);
 	const block = $("t-entrants-block");
 	if (block) {
 		block.classList.remove("hidden");
@@ -22690,6 +23654,33 @@ function showEntrantsBlock() {
 	const go = $("t-goto-draw");
 	if (go) go.disabled = entries.length < 2;
 	loadRoster();
+}
+                                                               
+function paintAdd(quiet) {
+	const go = $("t-entrant-add");
+	if (go) go.className = "px-4 py-2 rounded-theme font-bold " + (quiet ? "bg-surface-3 active:bg-surface-2" : "bg-accent active:bg-accent-active text-accent-contrast");
+	const box = $("t-add-rules");
+	if (!box) return;
+	box.textContent = "";
+	const cfg = detail?.cfg || {};
+	if (!cfg.handicap) return;
+	const rows = seatRows(TOURNAMENT, {
+		n: 2,
+		values: {
+			...tournamentValues("off"),
+			start: cfg.start || 501,
+			finish: cfg.out || "double",
+			handicap: true
+		},
+		seats: newRules
+	}, ["The next player"], (id, row) => {
+		newRules = {
+			...newRules,
+			[id]: row
+		};
+		paintAdd(quiet);
+	});
+	if (rows) box.appendChild(rows);
 }
                                                                                   
                              
@@ -22712,8 +23703,7 @@ function renderRoster() {
 	const box = $("t-roster");
 	if (!box) return;
 	box.innerHTML = "";
-	const addRow = $("t-entrant-name")?.parentElement;
-	const open = !!detail && detail.order == null && !(detail.completed || detail.cancelled) && !(addRow && addRow.classList.contains("hidden"));
+	const open = !!detail && (inPool() || detail.order == null) && !(detail.completed || detail.cancelled) && !$("t-add")?.classList.contains("hidden");
 	const entered = enteredNames();
 	const free = roster$1.filter((p) => p.name && !entered.has(p.name.trim().toLowerCase()) && !closedName(p));
 	if (!open || !free.length) {
@@ -22741,24 +23731,30 @@ function renderRoster() {
 		box.appendChild(b);
 	}
 }
-                                                                                                     
+                                                                                                        
+                                                                               
 function enteredNames() {
-	return new Set(Object.values(detail?.entrants || {}).map((e) => String(e?.name || "").trim().toLowerCase()));
+	return new Set(Object.values(detail?.entrants || {}).filter((e) => !e?.retired).map((e) => String(e?.name || "").trim().toLowerCase()));
 }
                                                                                 
 async function postEntrant(name) {
 	if (!activeTid) return false;
-	setMsg$1("adding…");
-	if (!await req("/tournament/" + encodeURIComponent(activeTid) + "/entrant", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ name })
-	})) {
-		setMsg$1($("msg") && $("msg").textContent || "add failed");
-		return false;
-	}
-	setMsg$1("");
+	const own = newRules.start?.[0], out = newRules.double_out?.[0];
+	const body = {
+		name,
+		...own ? { start: own } : {},
+		...out ? { out: out === "off" ? "straight" : "double" } : {}
+	};
+	const r = await send(cupPath("/entrant"), body, "adding…", "add failed");
+	if (!r) return false;
+	const back = !!detail?.entrants?.[r.entrant_id]?.retired;
+	newRules = {};
 	await loadDetail(activeTid);
+	const e = detail?.entrants?.[r.entrant_id];
+	if (back && e) {
+		const cfg = detail.cfg || {};
+		setMsg$1(e.name + " is back" + (cfg.handicap ? " · " + rulesText(e.start || cfg.start, e.out || cfg.out) : ""));
+	}
 	return true;
 }
 async function addEntrant() {
@@ -22831,17 +23827,30 @@ function shuffleDraw() {
 }
 async function confirmDraw() {
 	if (!activeTid || drawOrder.length < 2) return;
-	setMsg$1("drawing…");
-	if (!await req("/tournament/" + encodeURIComponent(activeTid) + "/draw", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ order: drawOrder })
-	})) {
-		setMsg$1($("msg") && $("msg").textContent || "draw failed");
-		return;
-	}
+	if (!await send(cupPath("/draw"), { order: drawOrder }, "drawing…", "draw failed")) return;
 	drawOrder = [];
-	setMsg$1("");
+	await loadDetail(activeTid);
+}
+                                                                         
+function canPlayOff() {
+	return inPool() && !!detail.engine && !detail.in_flight && (detail.standings || []).filter((r) => !r.left).length >= 2;
+}
+function showPlayoffs() {
+	if (!canPlayOff()) return;
+	choosingPlayoffs = true;
+	openPlayoffs(detail);
+	renderDetail();
+	viewNavChanged();
+}
+async function submitPlayoffs() {
+	if (!activeTid) return;
+	const go = $("t-po-go");
+	go.disabled = true;
+	const r = await send(cupPath("/playoffs"), playoffsRequest(), "starting the playoffs…", "could not start the playoffs");
+	go.disabled = false;
+	if (!r) return;
+	choosingPlayoffs = false;
+	adding = false;
 	await loadDetail(activeTid);
 }
 function showBracketBlock() {
@@ -22850,59 +23859,107 @@ function showBracketBlock() {
 		block.classList.remove("hidden");
 		block.classList.add("flex");
 	}
-	renderNextUp();
-	renderBracket();
+	const slots = detail.playable_slots || [];
+	const pool = inPool();
+	const matches = pool ? poolMatches(detail, slots) : slots;
+	renderReady(detail, pool && !detail.in_flight && slots.length > 0, showBracketBlock);
+	renderNextUp(matches[0]);
+	renderBracket(matches);
+	renderPoolBar(pool, slots.length);
 	renderStandings();
 }
-function renderNextUp() {
+                                                                            
+function renderNextUp(next) {
 	const nextBox = $("t-next-up");
 	const flightBox = $("t-in-flight");
 	if (!detail || !nextBox || !flightBox) return;
-	if (detail.in_flight && detail.live_match) {
-		nextBox.classList.add("hidden");
-		flightBox.classList.remove("hidden");
-		const lm = detail.live_match;
+	const lm = detail.in_flight && detail.live_match;
+	flightBox.classList.toggle("hidden", !lm);
+	nextBox.classList.toggle("hidden", !!lm || !next || !!(detail.completed || detail.cancelled));
+	if (lm) {
 		const names = lm.players && lm.players.length ? lm.players : (lm.entrants || []).map((id) => entrantName(id));
 		const lab = $("t-in-flight-label");
-		if (lab) lab.textContent = (names[0] || "?") + " vs " + (names[1] || "?") + " · " + bestOfLabel(lm.legs_to_win);
+		if (lab) lab.textContent = (names[0] || "?") + " vs " + (names[1] || "?") + " · " + legsLabel(lm.legs_to_win);
 		return;
 	}
-	flightBox.classList.add("hidden");
-	const nxt = detail.next_match;
-	if (!nxt || detail.completed) {
-		nextBox.classList.add("hidden");
+	if (!next) return;
+	$("t-next-label").textContent = entrantName(next.a) + " vs " + entrantName(next.b);
+	$("t-next-sub").textContent = [
+		ownRules(next.a),
+		ownRules(next.b),
+		legsLabel(next.legs_to_win),
+		rankedLabel(next)
+	].filter(Boolean).join(" · ");
+	$("t-start-match").dataset.slot = next.slot_id;
+}
+                                                                                       
+function ownRules(eid) {
+	const e = eid && detail.entrants[eid];
+	if (!e || !(e.start || e.out)) return "";
+	return e.name + " " + rulesText(e.start || detail.cfg.start, e.out || detail.cfg.out);
+}
+                                                                                                   
+                   
+function renderPoolBar(pool, open) {
+	const bar = $("t-pool-bar");
+	const add = $("t-add");
+	if (!bar || !add) return;
+	bar.classList.toggle("hidden", !pool);
+	bar.classList.toggle("flex", pool);
+	$("t-pool-done").textContent = pool && open ? poolDoneText(detail) : "";
+	$("t-pool-done").classList.toggle("hidden", !$("t-pool-done").textContent);
+	if (!pool) {
+		if (isPool()) add.classList.add("hidden");
 		return;
 	}
-	nextBox.classList.remove("hidden");
-	const lab = $("t-next-label");
-	if (lab) lab.textContent = entrantName(nxt.a) + " vs " + entrantName(nxt.b) + " · " + bestOfLabel(nxt.legs_to_win) + " · " + rankedLabel(nxt.legs_to_win, nxt.a, nxt.b);
+	const waiting = Object.keys(detail.entrants || {}).length < 2;
+	const last = canPlayOff() && !open;
+	const go = $("t-pool-playoffs");
+	go.classList.toggle("hidden", !canPlayOff());
+	go.className = go.className.replace(/ (bg-surface-1 ring-1 ring-tournament-text|bg-accent text-accent-contrast)/, last ? " bg-accent text-accent-contrast" : " bg-surface-1 ring-1 ring-tournament-text");
+	bar.after(add);
+	$("t-pool-add").classList.toggle("hidden", waiting);
+	$("t-pool-add").setAttribute("aria-expanded", adding || waiting ? "true" : "false");
+	add.classList.toggle("hidden", !(adding || waiting));
+	paintAdd(!waiting);
+	if (adding || waiting) loadRoster();
 }
                                                                                              
                                                                                               
                                                                           
                                                                    
-function rankedLabel(legsToWin, a, b) {
+function rankedLabel(s) {
 	if (!detail || !detail.cfg || !detail.cfg.ranked) return "friendly";
-	if (legsToWin < 2) return "friendly (Bo1 never ranks)";
-	const noId = [a, b].filter((e) => e && detail.entrants && detail.entrants[e] && !detail.entrants[e].npub);
+	if (s.friendly) return "friendly (" + friendlyWhy(s.friendly) + ")";
+	const noId = [s.a, s.b].filter((e) => e && detail.entrants && detail.entrants[e] && !detail.entrants[e].npub);
 	if (noId.length) return "friendly (" + noId.map((e) => entrantName(e)).join(" & ") + ": no player ID)";
 	return "ranked";
 }
-function renderBracket() {
+function renderBracket(matches) {
 	const box = $("t-bracket");
 	if (!box || !detail) return;
 	const eng = detail.engine;
 	if (!eng) {
-		box.innerHTML = "<div class=\"text-ink-faint text-sm\">no bracket yet</div>";
+		box.innerHTML = "<div class=\"text-ink-faint text-sm\">" + (isPool() ? "Add two players to begin." : "no bracket yet") + "</div>";
 		return;
 	}
 	const fmt = eng.format || detail.format;
+	if (fmt === "open_pool") {
+		box.innerHTML = eng.playoffs ? renderPlayoffRounds(eng.playoffs) : detail.in_flight || detail.cancelled ? "" : poolListHtml(detail, matches);
+		return;
+	}
 	if (fmt === "single_elim") box.innerHTML = renderSingleElim(eng);
 	else if (fmt === "round_robin") box.innerHTML = renderRoundRobin(eng);
 	else if (fmt === "double_elim") box.innerHTML = renderDoubleElim(eng);
 	else box.innerHTML = "<pre class=\"text-xs text-ink-muted overflow-auto\">" + esc$5(JSON.stringify(eng, null, 2)) + "</pre>";
 }
-function renderSingleElim(eng) {
+                                                                                                 
+function renderPlayoffRounds(po) {
+	if (!po.size) return "";
+	const third = po.bronze ? "<div class=\"mb-2\"><div class=\"text-xs text-ink-faint mb-1\">3rd place</div>" + slotCard("po-bronze", po.bronze_pair[0], po.bronze_pair[1], po.results["po-bronze"], null) + "</div>" : "";
+	return renderSingleElim(po, "po-") + third;
+}
+function renderSingleElim(eng, prefix = "") {
 	const rounds = eng.rounds || [];
 	const results = eng.results || {};
 	const byes = new Set((eng.byes || []).map((b) => Array.isArray(b) ? b[0] : b));
@@ -22911,7 +23968,7 @@ function renderSingleElim(eng) {
 		const nSlots = rounds[r].length;
 		html += "<div class=\"mb-2\"><div class=\"text-xs text-ink-faint mb-1\">Round " + r + (r === rounds.length - 1 ? " · Final" : "") + "</div>";
 		for (let m = 0; m < nSlots; m++) {
-			const sid = "se-r" + r + "-m" + m;
+			const sid = prefix + "se-r" + r + "-m" + m;
 			const a = rounds[r - 1][2 * m];
 			const b = rounds[r - 1][2 * m + 1];
 			const res = results[sid];
@@ -22962,7 +24019,7 @@ function renderDoubleElim(eng) {
 	}
 	return html || "<div class=\"text-ink-faint text-sm\">empty bracket</div>";
 }
-function slotCard(_sid, a, b, res, note) {
+function slotCard(sid, a, b, res, note) {
 	if (note === "bye") return "<div class=\"rounded-theme bg-surface-1 px-3 py-2 mb-1.5\"><div class=\"flex justify-between text-sm font-semibold\"><span class=\"truncate\">" + esc$5(entrantName(a || b || res && res.winner)) + "</span><span class=\"text-ink-faint text-xs\">bye</span></div></div>";
 	const an = entrantName(a);
 	const bn = entrantName(b);
@@ -22975,6 +24032,8 @@ function slotCard(_sid, a, b, res, note) {
 	} else if (a && b && !note) {
 		status = "ready";
 		cls = "bg-surface-2 ring-1 ring-info-active/40";
+		const open = !detail.in_flight && !detail.completed && !detail.cancelled && (detail.playable_slots || []).find((s) => s.slot_id === sid);
+		if (open) return "<div class=\"rounded-theme " + cls + " pl-3 pr-1.5 py-1.5 mb-1.5 flex items-center gap-2\"><span class=\"flex-1 min-w-0 break-words text-sm font-semibold\">" + esc$5(an) + " vs " + esc$5(bn) + "</span>" + startKey(detail, open) + "</div>";
 	} else if (!a || !b) status = note || "waiting";
 	return "<div class=\"rounded-theme " + cls + " px-3 py-2 mb-1.5\"><div class=\"flex justify-between text-sm font-semibold\"><span class=\"truncate\">" + esc$5(an) + "</span><span class=\"text-ink-faint px-1\">vs</span><span class=\"truncate text-right\">" + esc$5(bn) + "</span></div><div class=\"text-xs text-ink-muted mt-0.5 text-right\">" + esc$5(status) + "</div></div>";
 }
@@ -22987,23 +24046,35 @@ function renderStandings() {
 		return;
 	}
 	const complete = !!(detail.completed || detail.engine && detail.engine.complete);
+	const playedOff = isPool() && !!detail.engine?.playoffs?.size;
 	let html = "";
 	if (complete && rows.length) {
 		const w = rows[0];
-		html += "<div class=\"rounded-theme bg-gradient-to-r from-accent/25 via-accent/10 to-transparent ring-1 ring-accent-text/50 px-4 py-3 mb-2 text-center\"><div class=\"text-3xl leading-none\">🏆</div><div class=\"text-[1.6rem] font-extrabold text-accent-text mt-1\">" + esc$5(entrantName(w.entrant)) + "</div><div class=\"text-xs text-accent-text/70 mt-0.5\">tournament winner" + (w.wins != null ? " · " + esc$5(w.wins) + "W " + esc$5(w.losses || 0) + "L" : "") + "</div></div>";
+		html += "<div class=\"rounded-theme bg-gradient-to-r from-accent/25 via-accent/10 to-transparent ring-1 ring-accent-text/50 px-4 py-3 mb-2 text-center\"><div class=\"text-3xl leading-none\">🏆</div><div class=\"text-[1.6rem] font-extrabold text-accent-text mt-1\">" + esc$5(entrantName(w.entrant)) + "</div><div class=\"text-xs text-accent-text/70 mt-0.5\">tournament winner" + (w.wins != null ? " · " + (playedOff ? "pool " : "") + esc$5(w.wins) + "W " + esc$5(w.losses || 0) + "L" : "") + "</div></div>";
 	}
-	html += "<div class=\"text-xs text-ink-faint mb-1\">Standings</div>";
+	html += "<div class=\"text-xs text-ink-faint mb-1\">Standings" + (playedOff ? " · games of the pool" : "") + "</div>";
+	if (isPool()) {
+		box.innerHTML = html + poolTableHtml(detail, complete);
+		return;
+	}
 	for (const row of rows) {
 		const isW = complete && row === rows[0];
 		html += "<div class=\"flex gap-2 text-sm rounded-theme px-3 py-1.5 " + (isW ? "bg-accent/10 ring-1 ring-accent-text/40" : "bg-surface-1") + "\"><span class=\"text-ink-faint w-6\">" + (isW ? "🏆" : "#" + esc$5(row.rank)) + "</span><span class=\"flex-1 font-semibold" + (isW ? " text-accent-text" : "") + "\">" + esc$5(entrantName(row.entrant)) + "</span>" + (row.wins != null ? "<span class=\"" + (isW ? "text-accent-text/90" : "text-ink-muted") + "\">" + esc$5(row.wins) + "W" + (row.losses != null ? " " + esc$5(row.losses) + "L" : "") + "</span>" : "") + (row.note ? "<span class=\"text-accent-text text-xs\">" + esc$5(row.note) + "</span>" : "") + "</div>";
 	}
 	box.innerHTML = html;
 }
-async function startMatch() {
-	if (!activeTid || !detail || !detail.next_match) return;
-	const slotId = detail.next_match.slot_id;
+async function startMatch(slotId) {
+	if (!activeTid || !detail || !slotId || startingMatch) return;
+	startingMatch = true;
+	try {
+		await askAndStart(slotId);
+	} finally {
+		startingMatch = false;
+	}
+}
+async function askAndStart(slotId) {
 	setMsg$1("starting match…");
-	const path = "/tournament/" + encodeURIComponent(activeTid) + "/match/start";
+	const path = cupPath("/match/start");
 	const out = await startWithAnswers((can_ask) => boardPost(path, {
 		slot_id: slotId,
 		can_ask
@@ -23019,6 +24090,7 @@ async function startMatch() {
 		setMsg$1(why);
 		return;
 	}
+	forgetReady();
 	playingTid = activeTid;
 	enterGameFromTournament(r, "");
 }
@@ -23170,6 +24242,7 @@ function retireEntrant() {
 	const box = $("t-retire-list");
 	const pick = $("t-retire-pick");
 	if (!box || !pick) return;
+	$("t-retire-why").textContent = inPool() ? "Who is leaving? Their results stay. + Add player brings them back." : "Retire which player? Their remaining matches become walkovers.";
 	box.innerHTML = "";
 	for (const eid of ids) {
 		const b = document.createElement("button");
@@ -23194,7 +24267,7 @@ function hideRetirePick() {
 async function retireOne(eid) {
 	if (!activeTid || !detail) return;
 	const name = entrantName(eid);
-	if (!confirm("Retire " + name + "? Their remaining matches become walkovers.")) return;
+	if (!confirm("Retire " + name + "? " + (inPool() ? "Their results stay, and they get no more matches." : "Their remaining matches become walkovers."))) return;
 	hideRetirePick();
 	if (!await req("/tournament/" + encodeURIComponent(activeTid) + "/retire", {
 		method: "POST",
@@ -23241,7 +24314,8 @@ function init$9() {
 		submitCreate();
 	};
 	$("t-create-cancel").onclick = () => {
-		loadList();
+		if (createFromPlay) leaveToPlay();
+		else loadList();
 	};
 	$("t-detail-back").onclick = () => {
 		navBack(false);
@@ -23261,7 +24335,23 @@ function init$9() {
 		confirmDraw();
 	};
 	$("t-start-match").onclick = () => {
-		startMatch();
+		startMatch($("t-start-match").dataset.slot);
+	};
+	$("t-bracket").addEventListener("click", (ev) => {
+		const b = ev.target.closest("button");
+		if (b?.dataset.start) startMatch(b.dataset.start);
+		else if (b?.id === "t-pool-all") {
+			showAllMatches();
+			showBracketBlock();
+		}
+	});
+	$("t-pool-add").onclick = () => {
+		adding = !adding;
+		showBracketBlock();
+	};
+	$("t-pool-playoffs").onclick = () => showPlayoffs();
+	$("t-po-go").onclick = () => {
+		submitPlayoffs();
 	};
 	$("t-resume-match").onclick = () => {
 		resumeMatch();
@@ -23286,7 +24376,7 @@ function init$9() {
 		cancelTournament();
 	};
 }
-var BESTOF_TO_LEGS, LEGS_TO_BESTOF, screen, activeTid, detail, drawOrder, playingTid, roster$1, rosterRetried, stripLegKey, stripDismissedThisLeg, RESUMED_MSG;
+var screen, activeTid, detail, drawOrder, createFromPlay, choosingPlayoffs, adding, newRules, startingMatch, playingTid, roster$1, rosterRetried, stripLegKey, stripDismissedThisLeg, isPool, inPool, cupPath, RESUMED_MSG;
 var init_tournaments = __esmMin((() => {
 	init_dom();
 	init_api();
@@ -23298,31 +24388,32 @@ var init_tournaments = __esmMin((() => {
 	init_board();
 	init_users();
 	init_sharing();
-	init_settings();
+	init_tournament_create();
+	init_tournament_playoffs();
+	init_tournament_pool();
+	init_tournament_pool$1();
+	init_tournament_setup();
+	init_seat_rows();
 	init_transport();
 	init_render();
 	init_visit();
-	BESTOF_TO_LEGS = {
-		"1": 1,
-		"3": 2,
-		"5": 3,
-		"7": 4
-	};
-	LEGS_TO_BESTOF = {
-		1: "Bo1",
-		2: "Bo3",
-		3: "Bo5",
-		4: "Bo7"
-	};
 	screen = "list";
 	activeTid = null;
 	detail = null;
 	drawOrder = [];
+	createFromPlay = false;
+	choosingPlayoffs = false;
+	adding = false;
+	newRules = {};
+	startingMatch = false;
 	playingTid = null;
 	roster$1 = [];
 	rosterRetried = false;
 	stripLegKey = null;
 	stripDismissedThisLeg = false;
+	isPool = () => detail?.format === "open_pool";
+	inPool = () => isPool() && !detail.completed && !detail.cancelled && (!detail.engine || detail.engine.phase === "pool");
+	cupPath = (step = "") => "/tournament/" + encodeURIComponent(activeTid || "") + step;
 	RESUMED_MSG = "Match resumed from the last confirmed dart — pull any darts in the board before you throw.";
 }));
             
@@ -23666,6 +24757,10 @@ async function onShelfTap(t) {
 		flashToast(reason);
 		return;
 	}
+	if (t.opens === "tournament") {
+		openPartyTournament([...lineup]);
+		return;
+	}
 	if (t.instant) {
 		const cfg = { players: [...lineup] };
 		await launchPlay(t.mode, [...lineup], cfg);
@@ -23845,69 +24940,16 @@ function paintOpts() {
 		body.appendChild(note);
 	}
 	for (const o of shown$1(allOpts(optsSetup), c)) paintOpt(o);
-	const seatList = seatOpts(optsSetup, c);
-	if (seatList.length) {
-		const answers = seatAnswers(optsSetup, c);
-		const wrap = document.createElement("div");
-		wrap.className = "flex flex-col gap-2 mt-2 pt-3 border-t border-surface-2";
-		wrap.dataset.playSeats = seatList.map((o) => o.id).join(" ");
-		lineup.forEach((name, i) => {
-			const card = document.createElement("div");
-			card.className = "rounded-theme bg-surface-1 px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1";
-			const nm = document.createElement("div");
-			nm.className = "font-bold text-sm truncate flex-1 min-w-[7rem]";
-			nm.textContent = name;
-			const keys = document.createElement("div");
-			keys.className = "flex flex-wrap items-center gap-x-3 gap-y-1";
-			card.append(nm, keys);
-			for (const o of seatList) {
-				const choices = seatChoices(o, answers[o.id], i);
-				const set = (v) => {
-					const row = [...answers[o.id]];
-					row[i] = v;
-					optsSeats = {
-						...optsSeats,
-						[o.id]: row
-					};
-					paintOpts();
-				};
-				if (o.kind === "pick") {
-					const sel = document.createElement("select");
-					sel.className = "min-h-[44px] px-3 rounded-theme bg-surface-2 text-base font-bold";
-					sel.setAttribute("aria-label", name + " " + o.label.toLowerCase());
-					for (const ch of choices) {
-						const op = document.createElement("option");
-						op.value = String(ch.v);
-						op.textContent = ch.label;
-						op.selected = String(ch.v) === String(answers[o.id][i]);
-						sel.appendChild(op);
-					}
-					sel.onchange = () => {
-						const hit = choices.find((ch) => String(ch.v) === sel.value);
-						if (hit) set(hit.v);
-					};
-					keys.appendChild(sel);
-				} else if (o.kind === "toggle") {
-					const on = answers[o.id][i] === "on";
-					const b = segBtn(o.label, on, true);
-					b.setAttribute("aria-label", name + " " + o.label.toLowerCase());
-					b.onclick = () => set(on ? "off" : "on");
-					keys.appendChild(b);
-				} else {
-					const row = document.createElement("div");
-					row.className = "flex flex-wrap gap-1";
-					row.setAttribute("aria-label", name + " " + o.label.toLowerCase());
-					for (const ch of choices) {
-						const b = segBtn(ch.label, String(ch.v) === String(answers[o.id][i]), true);
-						b.onclick = () => set(ch.v);
-						row.appendChild(b);
-					}
-					keys.appendChild(row);
-				}
-			}
-			wrap.appendChild(card);
-		});
-		body.appendChild(wrap);
+	const seats = seatRows(optsSetup, c, lineup, (id, row) => {
+		optsSeats = {
+			...optsSeats,
+			[id]: row
+		};
+		paintOpts();
+	});
+	if (seats) {
+		seats.classList.add("mt-2", "pt-3", "border-t", "border-surface-2");
+		body.appendChild(seats);
 	}
 	if (calloutsOffered() && PARTY_SHELF.some((t) => t.mode === optsMode)) body.appendChild(calloutsRow());
 }
@@ -24139,7 +25181,7 @@ function init$8() {
 	};
 	if (getView() === "play") refreshPlay();
 }
-var lineup, roster, statuses, toastTimer, teamsMode, teams, optsMode, optsSetup, optsValues, optsSeats, KILLER_NUMBERS_KEY, optsOpen, segBtn;
+var lineup, roster, statuses, toastTimer, teamsMode, teams, optsMode, optsSetup, optsValues, optsSeats, KILLER_NUMBERS_KEY, optsOpen;
 var init_play = __esmMin((() => {
 	init_dom();
 	init_api();
@@ -24157,6 +25199,7 @@ var init_play = __esmMin((() => {
 	init_settings();
 	init_users();
 	init_callouts();
+	init_tournaments();
 	init_guest();
 	init_icons();
 	init_renew();
@@ -24164,6 +25207,7 @@ var init_play = __esmMin((() => {
 	init_sharing();
 	init_help();
 	init_labels();
+	init_seat_rows();
 	init_mode_tips();
 	init_rematch();
 	lineup = [];
@@ -24178,14 +25222,6 @@ var init_play = __esmMin((() => {
 	optsSeats = {};
 	KILLER_NUMBERS_KEY = "ocd-play-killer-numbers";
 	optsOpen = false;
-	segBtn = (label, on, small = false) => {
-		const b = document.createElement("button");
-		b.type = "button";
-		b.className = (small ? "min-h-[44px] px-2.5 rounded-theme text-xs font-bold " : "min-h-[44px] px-3 rounded-theme text-sm font-bold ") + (on ? "bg-accent text-accent-contrast" : "bg-surface-2");
-		b.setAttribute("aria-pressed", on ? "true" : "false");
-		b.textContent = label;
-		return b;
-	};
 }));
             
                             
@@ -25637,7 +26673,7 @@ var clipReady = Promise.resolve();
 function show$1(id, on) {
 	$(id).classList.toggle("hidden", !on);
 }
-function say(text) {
+function say$1(text) {
 	$("fb-rec-msg").textContent = text;
 }
 function paint() {
@@ -25683,7 +26719,7 @@ async function recordInBrowser() {
 		stream = null;
 		const board = await boardMicAvailable();
 		mode = board ? "board" : null;
-		say(board ? "This screen may not use its microphone — record on the board’s instead." : "This screen may not use a microphone.");
+		say$1(board ? "This screen may not use its microphone — record on the board’s instead." : "This screen may not use a microphone.");
 		paint();
 		return;
 	}
@@ -25705,7 +26741,7 @@ async function recordInBrowser() {
 		const blob = new Blob(chunks, { type: rec?.mimeType || mime || "audio/webm" });
 		rec = null;
 		if (blob.size > 15e5) {
-			say("That note is too long to send — record a shorter one.");
+			say$1("That note is too long to send — record a shorter one.");
 			paint();
 			settle();
 			return;
@@ -25719,7 +26755,7 @@ async function recordInBrowser() {
 			settle();
 		};
 		fr.onerror = () => {
-			say("The note could not be read.");
+			say$1("The note could not be read.");
 			paint();
 			settle();
 		};
@@ -25776,7 +26812,7 @@ async function playBoardClip() {
 async function recordOnBoard() {
 	const out = await boardPost("/feedback/mic/start", {});
 	if (!out.ok) {
-		say(out.detail || "The board’s microphone did not start.");
+		say$1(out.detail || "The board’s microphone did not start.");
 		return;
 	}
 	clipToken = out.body && out.body.clip_token || "";
@@ -25798,7 +26834,7 @@ async function stop() {
 	if (boardClip) try {
 		await playBoardClip();
 	} catch {}
-	else say("Nothing was recorded.");
+	else say$1("Nothing was recorded.");
 	paint();
 }
 async function boardMicAvailable() {
@@ -25830,7 +26866,7 @@ async function discardVoice() {
                                                                                       
 async function resetVoice() {
 	await discardVoice();
-	say("");
+	say$1("");
 	const md = navigator.mediaDevices;
 	mode = voiceMode({
 		hosted: isHostedSession(),
@@ -25861,7 +26897,7 @@ function voiceSent() {
 }
 function init$5() {
 	$("fb-rec").onclick = () => {
-		say("");
+		say$1("");
 		mode === "browser" ? recordInBrowser() : recordOnBoard();
 	};
 	$("fb-rec-stop").onclick = () => {
@@ -28595,6 +29631,50 @@ function init$1() {
 	};
 }
             
+                                
+var UNREAD = "The numbers could not be read this time.";
+                                                               
+function orientStatus(s, k) {
+	if (!s) return {
+		tone: "",
+		line: "Tap the 20 in the picture",
+		note: "The board could not find it by itself this time.",
+		back: null
+	};
+	const ask = "Is the 20 at the top?";
+	if (s.from === "before") return {
+		tone: "",
+		line: ask,
+		back: null,
+		note: (s.k === k ? "It was there at your last calibration. " : "You turned it. ") + UNREAD
+	};
+	if (s.k !== k) return {
+		tone: "warn",
+		line: "The numbers say something else",
+		back: s.k,
+		note: "The board read the 20 in another place. Look for the printed 20: is it really at the top now?"
+	};
+	if (s.before !== void 0) return {
+		tone: "warn",
+		line: ask,
+		back: null,
+		note: "The numbers say so, but it was somewhere else at your last calibration. That is fine if you turned the board or this camera since then."
+	};
+	return {
+		tone: "ok",
+		line: "✓ The board found the 20",
+		back: null,
+		note: s.from === "both" ? "The numbers around the board and your last calibration say the same." : "It read the numbers around the board."
+	};
+}
+                                                                                                                 
+                                                                    
+function tappedFields(x, y, size) {
+	const dx = x - size / 2, dy = y - size / 2;
+	if (Math.hypot(dx, dy) < size * .1) return null;
+	return (Math.round(Math.atan2(dx, -dy) * 180 / Math.PI / 18) + 20) % 20;
+}
+            
                              
 init_dom();
 init_panes();
@@ -28603,24 +29683,31 @@ init_theme();
 init_state();
 init_score();
 init_transport();
-init_admin_session();
 init_calib_result();
+init_icons();
 init_calibrate();
 var WIZ = {
 	cams: [],
 	idx: 0,
-	previews: {}
+	previews: {},
+	extent: 200,
+	suggested: {}
 };
+                                                                                                           
+var asked = 0;
 var LABELS = {};
 function wizard() {
 	return WIZ;
 }
+                                                                                      
+var DRAWN_MM = 184;
 function orientOverlay() {
+	const r = 100 * DRAWN_MM / wizard().extent, small = 8 * r / 100, big = 11 * r / 100;
 	let s = "<svg class=\"absolute inset-0 pointer-events-none\" viewBox=\"0 0 200 200\" style=\"width:100%;height:100%\">";
-	s += "<circle cx=\"100\" cy=\"100\" r=\"92\" fill=\"none\" stroke=\"" + themeColor("accent-text") + "\" stroke-width=\"0.4\" opacity=\"0.3\"/>";
+	s += "<circle cx=\"100\" cy=\"100\" r=\"" + r.toFixed(1) + "\" fill=\"none\" stroke=\"" + themeColor("accent-text") + "\" stroke-width=\"0.4\" opacity=\"0.3\"/>";
 	for (let j = 0; j < 20; j++) {
-		const th = (90 - j * 18) * Math.PI / 180, x = 100 + 92 * Math.cos(th), y = 100 - 92 * Math.sin(th), top = j === 0;
-		s += "<text class=\"board-num\" x=\"" + x.toFixed(1) + "\" y=\"" + y.toFixed(1) + "\" text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"" + (top ? 10 : 7.4) + "\" fill=\"" + (top ? themeColor("ink-bright") : themeColor("accent-text")) + "\" stroke=\"#000\" stroke-width=\"0.7\" paint-order=\"stroke\">" + SECTOR_ORDER[j] + "</text>";
+		const th = (90 - j * 18) * Math.PI / 180, x = 100 + r * Math.cos(th), y = 100 - r * Math.sin(th), top = j === 0;
+		s += "<text class=\"board-num\" x=\"" + x.toFixed(1) + "\" y=\"" + y.toFixed(1) + "\" text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"" + (top ? big : small).toFixed(1) + "\" fill=\"" + (top ? themeColor("ink-bright") : themeColor("accent-text")) + "\" stroke=\"#000\" stroke-width=\"0.7\" paint-order=\"stroke\">" + SECTOR_ORDER[j] + "</text>";
 	}
 	return s + "</svg>";
 }
@@ -28635,7 +29722,31 @@ function resetWayOut() {
 	closeBtn.textContent = "Cancel";
 	closeBtn.classList.add("su-cancel");
 	closeBtn.classList.remove("su-start");
-	$("orient-status").removeAttribute("data-tone");
+	say("");
+}
+                                                                                                   
+function say(line, note = "", tone = "", back = null) {
+	$("orient-msg").textContent = line;
+	const n = $("orient-note"), use = $("orient-use");
+	$("orient-why").textContent = note;
+	n.classList.toggle("hidden", !note);
+	use.classList.toggle("hidden", back === null);
+	use.onclick = () => {
+		const c = shownCam();
+		if (c && back !== null) turnTo(c, back);
+	};
+	if (tone) $("orient-status").setAttribute("data-tone", tone);
+	else $("orient-status").removeAttribute("data-tone");
+}
+function shownCam() {
+	const w = wizard();
+	return w.cams[w.idx] || "";
+}
+function sayCamera() {
+	const c = shownCam();
+	if (!c) return;
+	const s = orientStatus(wizard().suggested[c], st.orientK[c]);
+	say(s.line, s.note, s.tone, s.back);
 }
 function renderOrientStep() {
 	const w = wizard();
@@ -28654,7 +29765,13 @@ function renderOrientStep() {
 	const last = i === cams.length - 1;
 	const first = i === 0;
 	$("orient-step").textContent = stepText();
-	$("orient-cams").innerHTML = "<div class=\"cal-orient\"><div class=\"cal-orient-pic relative aspect-square\"><img id=\"oimg" + c + "\" src=\"data:image/jpeg;base64," + esc$5(w.previews[c] || "") + "\" class=\"w-full h-full object-contain rounded-theme bg-black\"/>" + orientOverlay() + "</div><div class=\"cal-orient-ctl\"><div class=\"flex gap-3 items-center justify-center\"><button type=\"button\" onclick=\"orot('" + c + "',1)\" aria-label=\"Turn the picture anticlockwise\" class=\"px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 text-xl\">◀</button><span id=\"ok" + c + "\" class=\"sr-only\">" + esc$5(turnWords(st.orientK[c])) + "</span><button type=\"button\" onclick=\"orot('" + c + "',-1)\" aria-label=\"Turn the picture clockwise\" class=\"px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 text-xl\">▶</button></div><p class=\"cal-orient-hint\">Tap ◀ ▶ until the board's <b class=\"text-accent-text\">20</b> sits under the big “20” at the top.</p></div></div>";
+	$("orient-cams").innerHTML = "<div class=\"cal-orient\"><div class=\"cal-orient-pic relative aspect-square\"><img id=\"oimg" + c + "\" src=\"data:image/jpeg;base64," + esc$5(w.previews[c] || "") + "\" class=\"w-full h-full object-contain rounded-theme bg-black\"/>" + orientOverlay() + "</div><div class=\"cal-orient-ctl\"><div class=\"flex gap-3 items-center justify-center\"><button type=\"button\" onclick=\"orot('" + c + "',1)\" aria-label=\"Turn the picture anticlockwise\" class=\"cal-turn\">" + icon("turnleft") + "</button><span id=\"ok" + c + "\" class=\"sr-only\">" + esc$5(turnWords(st.orientK[c])) + "</span><button type=\"button\" onclick=\"orot('" + c + "',-1)\" aria-label=\"Turn the picture clockwise\" class=\"cal-turn\">" + icon("turnright") + "</button></div><p class=\"cal-orient-hint\">The <b class=\"text-accent-text\">20</b> printed on the board belongs at the top. Tap it and it jumps there.</p></div></div>";
+	$("oimg" + c).onclick = (e) => {
+		const box = $("oimg" + c).getBoundingClientRect();
+		const fields = tappedFields(e.clientX - box.left, e.clientY - box.top, box.width);
+		if (fields) turnTo(c, st.orientK[c] + fields);
+	};
+	sayCamera();
 	$("orient-back").classList.toggle("hidden", first);
 	$("orient-next").classList.toggle("hidden", last);
 	$("orient-confirm").classList.toggle("hidden", !last);
@@ -28670,66 +29787,67 @@ async function openOrient(fitNote) {
 		showCalibResult();
 	};
 	showScreen$1("orient-pane");
-	$("orient-msg").textContent = "capturing & auto-detecting…";
+	wizard().cams = [];
 	$("orient-cams").innerHTML = "";
 	$("orient-step").textContent = "";
 	$("orient-back").classList.add("hidden");
 	$("orient-next").classList.add("hidden");
 	$("orient-confirm").classList.add("hidden");
 	resetWayOut();
+	say("Reading the numbers around the board…");
 	boardJson("/status").then((out) => {
 		LABELS = out.ok ? camLabelsFrom(out.body) : {};
 		if (wizard().cams.length) $("orient-step").textContent = stepText();
 	}).catch(() => {});
-	let prop = {};
-	try {
-		const ar = await boardFetch("/calibrate/orientation/autodetect", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				...adminHeaders()
-			},
-			body: "{}"
-		});
-		if (ar.ok) prop = (await ar.json()).proposed || {};
-	} catch (_e) {}
+	const found = await boardJson("/calibrate/orientation/autodetect", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: "{}"
+	});
+	const prop = found.ok && found.body && found.body.proposed || {};
 	const q = Object.keys(prop).map((c) => "k" + c + "=" + prop[c].k).join("&");
-	let d;
+	let d = null;
 	try {
 		d = await (await boardFetch("/calibrate/orientation/preview" + (q ? "?" + q : ""))).json();
-	} catch (_e) {
-		$("orient-msg").textContent = "preview failed — retry";
+	} catch (_e) {}
+	if (!Object.keys(d && d.cams || {}).length) {
+		say("No picture from the cameras", "Press Cancel and open this page again.", "warn");
 		return;
 	}
-	const np = Object.keys(prop).length;
-	$("orient-msg").textContent = np ? "🤖 auto-detected " + np + " camera" + (np > 1 ? "s" : "") + " — check each page, then Confirm" : ROTATE_HINT;
 	st.orientK = {};
 	const cams = Object.keys(d.cams || {}).filter((c) => /^\w+$/.test(c)).sort();
 	const w = wizard();
 	w.cams = cams;
 	w.idx = 0;
 	w.previews = {};
+	w.suggested = prop;
+	w.extent = d.extent_mm || 200;
 	for (const c of cams) {
 		st.orientK[c] = d.cams[c].k;
 		w.previews[c] = d.cams[c].jpeg_b64 || "";
 	}
 	renderOrientStep();
 }
-async function orot(c, delta) {
-	st.orientK[c] = ((st.orientK[c] + delta) % 20 + 20) % 20;
+function orot(c, delta) {
+	return turnTo(c, st.orientK[c] + delta);
+}
+async function turnTo(c, k) {
+	st.orientK[c] = (k % 20 + 20) % 20;
+	sayCamera();
+	const turn = ++asked;
 	const lab = $("ok" + c);
 	if (lab) lab.textContent = turnWords(st.orientK[c]);
 	const q = Object.keys(st.orientK).map((k) => "k" + k + "=" + st.orientK[k]).join("&");
 	try {
 		const d = await (await boardFetch("/calibrate/orientation/preview?" + q)).json();
+		if (turn !== asked) return;
 		if (d.cams[c] && d.cams[c].jpeg_b64) {
 			wizard().previews[c] = d.cams[c].jpeg_b64;
 			const img = $("oimg" + c);
 			if (img) img.src = "data:image/jpeg;base64," + d.cams[c].jpeg_b64;
 		}
-		if ($("orient-msg").textContent === PREVIEW_STALE) $("orient-msg").textContent = ROTATE_HINT;
 	} catch (_e) {
-		$("orient-msg").textContent = PREVIEW_STALE;
+		if (turn === asked) say("The picture did not follow", "It still shows the turn before. Tap again.", "warn");
 	}
 }
 function stepText() {
@@ -28740,8 +29858,6 @@ function stepText() {
 function turnWords(k) {
 	return "turned " + k + " of 20 sectors";
 }
-var PREVIEW_STALE = "preview failed — the picture is stale, tap ◀ ▶ again";
-var ROTATE_HINT = "Check each camera, then Confirm all";
 function orientNext() {
 	const w = wizard();
 	if (w.idx < w.cams.length - 1) {
@@ -28756,8 +29872,20 @@ function orientBack() {
 		renderOrientStep();
 	}
 }
+                                                                                                      
+function showSaved() {
+	const w = wizard();
+	$("orient-step").textContent = "";
+	$("orient-fit").classList.add("hidden");
+	$("orient-cams").innerHTML = "<div class=\"cal-shots-grid w-full\">" + w.cams.map((c) => "<figure class=\"m-0\"><div class=\"relative aspect-square\"><img src=\"data:image/jpeg;base64," + esc$5(w.previews[c] || "") + "\" alt=\"\" class=\"w-full h-full object-contain rounded-theme bg-black\"/>" + orientOverlay() + "</div><figcaption class=\"cal-shot-cap\">" + esc$5(camLabel(LABELS, c)) + "</figcaption></figure>").join("") + "</div><button type=\"button\" id=\"orient-again\" class=\"cal-link\">Something looks wrong? Check them again</button>";
+	$("orient-again").onclick = () => {
+		w.idx = 0;
+		resetWayOut();
+		renderOrientStep();
+	};
+}
 async function confirmOrient() {
-	$("orient-msg").textContent = "saving…";
+	say("Saving…");
 	const cams = {};
 	for (const c in st.orientK) cams[c] = st.orientK[c];
 	const r = await req("/calibrate/orientation", {
@@ -28766,8 +29894,8 @@ async function confirmOrient() {
 		body: JSON.stringify({ cams })
 	});
 	if (r && r.ok) {
-		$("orient-msg").textContent = "✓ orientation saved — look at the cameras if anything still looks off, or press Done";
-		$("orient-status").setAttribute("data-tone", "ok");
+		showSaved();
+		say("✓ Your board is ready", "It knows where every field is. Have a good game!", "ok");
 		$("orient-confirm").classList.add("hidden");
 		$("orient-next").classList.add("hidden");
 		$("orient-back").classList.add("hidden");
@@ -28778,7 +29906,7 @@ async function confirmOrient() {
 			closeBtn.classList.add("su-start");
 		}
 		noteOrientationSaved(r.orientation_confirmed !== false);
-	} else $("orient-msg").textContent = $("msg").textContent || "save failed";
+	} else say($("msg").textContent || "save failed", "", "warn");
 }
 function init() {
 	window.openOrient = openOrient;
@@ -30224,9 +31352,6 @@ video {
 .max-h-\[100dvh\] {
   max-height: 100dvh;
 }
-.max-h-\[80vh\] {
-  max-height: 80vh;
-}
 .max-h-full {
   max-height: 100%;
 }
@@ -30302,9 +31427,6 @@ video {
 .min-w-\[7rem\] {
   min-width: 7rem;
 }
-.max-w-2xl {
-  max-width: 42rem;
-}
 .max-w-\[14rem\] {
   max-width: 14rem;
 }
@@ -30340,6 +31462,9 @@ video {
 }
 .flex-\[7\] {
   flex: 7;
+}
+.flex-none {
+  flex: none;
 }
 .shrink {
   flex-shrink: 1;
@@ -30383,6 +31508,9 @@ video {
 .resize {
   resize: both;
 }
+.list-decimal {
+  list-style-type: decimal;
+}
 .list-disc {
   list-style-type: disc;
 }
@@ -30394,6 +31522,9 @@ video {
 }
 .grid-cols-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.grid-cols-\[2rem_minmax\(0\2c 1fr\)_3\.5rem_3\.25rem_2\.75rem\] {
+  grid-template-columns: 2rem minmax(0,1fr) 3.5rem 3.25rem 2.75rem;
 }
 .grid-cols-\[minmax\(0\2c 1\.4fr\)_5rem_3\.5rem_4\.75rem\] {
   grid-template-columns: minmax(0,1.4fr) 5rem 3.5rem 4.75rem;
@@ -30505,6 +31636,9 @@ video {
 }
 .whitespace-pre-line {
   white-space: pre-line;
+}
+.break-words {
+  overflow-wrap: break-word;
 }
 .break-all {
   word-break: break-all;
@@ -30657,10 +31791,6 @@ video {
 .bg-line {
   --tw-bg-opacity: 1;
   background-color: rgb(var(--c-line) / var(--tw-bg-opacity, 1));
-}
-.bg-ok {
-  --tw-bg-opacity: 1;
-  background-color: rgb(var(--c-ok) / var(--tw-bg-opacity, 1));
 }
 .bg-ok-soft {
   --tw-bg-opacity: 1;
@@ -30821,6 +31951,12 @@ video {
 .pl-5 {
   padding-left: 1.25rem;
 }
+.pl-6 {
+  padding-left: 1.5rem;
+}
+.pr-1\.5 {
+  padding-right: 0.375rem;
+}
 .pr-2 {
   padding-right: 0.5rem;
 }
@@ -30892,10 +32028,6 @@ video {
 .text-sm {
   font-size: 0.875rem;
   line-height: 1.25rem;
-}
-.text-xl {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
 }
 .text-xs {
   font-size: 0.75rem;
@@ -30997,10 +32129,6 @@ video {
 .text-ink-muted {
   --tw-text-opacity: 1;
   color: rgb(var(--c-ink-muted) / var(--tw-text-opacity, 1));
-}
-.text-ok-contrast {
-  --tw-text-opacity: 1;
-  color: rgb(var(--c-ok-contrast) / var(--tw-text-opacity, 1));
 }
 .text-ok-text {
   --tw-text-opacity: 1;
@@ -31122,6 +32250,10 @@ video {
 }
 .ring-ok-text\/40 {
   --tw-ring-color: rgb(var(--c-ok-text) / 0.4);
+}
+.ring-tournament-text {
+  --tw-ring-opacity: 1;
+  --tw-ring-color: rgb(var(--c-tournament-text) / var(--tw-ring-opacity, 1));
 }
 .ring-tournament\/30 {
   --tw-ring-color: rgb(var(--c-tournament) / 0.3);
@@ -32570,6 +33702,21 @@ html.in-app .pg-head{padding-left:52px}
 .cal-shots-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cal-shot-cap{margin-top:4px;font-size:.75rem;text-align:center;color:rgb(var(--c-ink-muted))}
 .cal-shots-note{font-size:.75rem;line-height:1.4;color:rgb(var(--c-ink-faint))}
+.cal-live-pic{width:100%;max-height:calc(100svh - 22rem);-o-object-fit:contain;object-fit:contain;border-radius:var(--radius);background:#000}
+.cal-live-pic:not([src]){aspect-ratio:16/9}
+                                                      
+.cal-live-status{min-height:6.5rem;align-content:start}
+                                                                                 
+.cal-look{margin:0}
+.cal-look-pic{position:relative;overflow:hidden;aspect-ratio:1;border-radius:var(--radius);background:rgb(var(--c-surface-1));
+  border:1px solid rgb(var(--c-line)/.5)}
+.cal-look-pic img{width:100%;height:100%;-o-object-fit:cover;object-fit:cover}
+.cal-look-pic img:not([src]){visibility:hidden}
+.cal-look-pic::after{content:"";position:absolute;inset:0;transform:translateY(-100%);animation:cal-look 1.8s ease-in-out infinite;
+  background:linear-gradient(to bottom,transparent 55%,rgb(var(--c-accent-text)/.35) 97%,rgb(var(--c-accent-text)))}
+@keyframes cal-look{to{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.cal-look-pic::after{animation:none;opacity:0}}
+.cal-cam>span:first-child{white-space:nowrap}
 .cal-step{font-size:1rem;font-weight:700;text-align:center;color:rgb(var(--c-ink-bright))}
 .cal-step:empty{display:none}
 .cal-status .cal-link{min-height:44px}
@@ -32577,27 +33724,32 @@ html.in-app .pg-head{padding-left:52px}
 .cal-cam-bad .cal-link,.cal-status .cal-status-note .cal-link{min-height:0;padding:13px 0;margin:-13px 0}
 .cal-orient{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
                                                                                                     
-.cal-orient-pic{width:min(100%,28rem,calc(100svh - 24rem))}
+.cal-orient-pic{width:min(100%,36rem,max(16rem,calc(100svh - 34rem)))}
+                                                                               
+#orient-note{min-height:2.8em}
+.cal-orient-pic img{cursor:pointer}
 .cal-orient-ctl{display:grid;gap:10px;justify-items:center}
+.cal-turn{display:grid;place-items:center;min-width:72px;min-height:52px;border-radius:var(--radius);background:rgb(var(--c-surface-3));font-size:1.5rem}
+.cal-turn:active{background:rgb(var(--c-surface-2))}
 .cal-orient-hint{font-size:.875rem;line-height:1.4;text-align:center;color:rgb(var(--c-ink-muted))}
 @media (orientation:landscape){
   .cal-orient{flex-direction:row;justify-content:center;align-items:center;gap:20px}
-  .cal-orient-pic{width:min(60%,28rem,calc(100svh - 17rem));flex:none}
+  .cal-orient-pic{width:min(60%,28rem,calc(100svh - 25.5rem));flex:none}
   .cal-orient-ctl{flex:1;max-width:16rem}
 }
 .cal-bar{justify-content:center}
 .cal-bar:empty{display:none}
                                            
                                                                                                        
-                                                                                                     
+                                                                                                                  
                                                                                                  
                                                                                                
-                                                                                               
+                                                                                   
                                                                                                     
 .cam-col{display:flex;flex-direction:column;gap:16px;width:100%;min-width:0}
 .cam-steps:not(.hidden){display:grid;gap:2px;list-style:decimal;padding-left:1.25rem}
 .cam-feeds{display:grid;gap:12px;
-  --cam-w:min(calc(100% - 11.5rem), calc((100svh - 21rem) * 16 / 27))}
+  --cam-w:min(calc(100% - 11.5rem), calc((100svh - 21rem - (var(--cams,3) - 3) * 12px) * 16 / (9 * var(--cams,3))))}
 .cam-row{margin:0;display:grid;grid-template-columns:minmax(0,var(--cam-w)) minmax(0,1fr);gap:10px 16px;align-items:start;align-content:start}
                                                                                            
 .cam-row:is([data-tone="warn"],[data-tone="severe"]) .cam-pic{outline:2px solid rgb(var(--c-warn-text));outline-offset:-2px}
@@ -32626,7 +33778,7 @@ html.in-app .pg-head{padding-left:52px}
 .cam-bar>.su-start{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;white-space:nowrap}
 .cam-ico{width:1.4rem;height:1.4rem}
 @media (orientation:landscape){
-  .cam-feeds{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cam-feeds{grid-template-columns:repeat(var(--cams,3),minmax(0,1fr))}
   .cam-row{grid-template-columns:minmax(0,1fr)}
   .cam-cap{grid-template-columns:minmax(0,1fr) auto;align-items:center;-moz-column-gap:10px;column-gap:10px}
   .cam-cap>.cam-name{grid-column:1;grid-row:1}
@@ -33656,45 +34808,24 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
       
       <section id="t-screen-create" class="hidden flex-col gap-3">
         <h2 class="text-base font-bold">New tournament</h2>
-        <label class="text-sm text-ink-muted">Name
-          <input id="t-create-name" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2" placeholder="Thursday night" autocomplete="off">
-        </label>
-        <label class="text-sm text-ink-muted">Format
-          <select id="t-create-format" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
-            <option value="single_elim">Single elimination</option>
-            <option value="round_robin">Round robin</option>
-            <option value="double_elim">Double elimination</option>
-          </select>
-        </label>
-        <label class="text-sm text-ink-muted">Match length
-          <select id="t-create-bestof" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
-            <option value="1">Best of 1</option>
-            <option value="3" selected>Best of 3</option>
-            <option value="5">Best of 5</option>
-            <option value="7">Best of 7</option>
-          </select>
-        </label>
-        <label class="text-sm text-ink-muted">Final (optional longer)
-          <select id="t-create-final" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
-            <option value="">Same as above</option>
-            <option value="1">Best of 1</option>
-            <option value="3">Best of 3</option>
-            <option value="5">Best of 5</option>
-            <option value="7">Best of 7</option>
-          </select>
-        </label>
-        <label class="flex items-center gap-2 text-sm text-ink-bright">
-          <input id="t-create-ranked" type="checkbox" checked class="w-5 h-5 rounded-theme">
-          Ranked when eligible (first-to-2+, both claimed)
-        </label>
-        <label class="block text-sm text-ink-muted">Match start
-          <select id="t-create-starter" class="mt-1 w-full px-3 py-2 rounded-theme bg-surface-2">
-            <option value="off">first player starts</option>
-            <option value="random">random</option>
-            <option value="bulloff_nearest" selected>bull-off — nearest dart</option>
-            <option value="bulloff_official">bull-off — official (zones)</option>
-          </select>
-        </label>
+        <div class="su-card">
+          <label class="su-text"><span>Name</span>
+            <input id="t-create-name" placeholder="Thursday night" autocomplete="off">
+          </label>
+          
+          <div id="t-create-opts" class="grid gap-3"></div>
+        </div>
+        
+        <div id="t-create-players" class="su-card hidden">
+          <h3 class="text-sm font-semibold text-ink">Players</h3>
+          <div id="t-create-names" class="text-sm"></div>
+        </div>
+        <div id="t-create-time" class="su-card hidden">
+          <div id="t-create-guess" class="su-row"><span class="su-lbl">With</span><div id="t-create-n" class="su-seg" role="radiogroup" aria-label="Players"></div><span class="su-unit">players</span></div>
+          <div id="t-create-estimate" class="text-base font-bold" role="status"></div>
+          <div id="t-create-long" class="su-note"></div>
+          <div id="t-create-pace" class="su-note"></div>
+        </div>
         
         <div class="flex gap-2">
           <button id="t-create-cancel" type="button" class="px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
@@ -33715,7 +34846,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
             <button id="t-detail-menu" type="button" class="w-10 h-10 rounded-theme bg-surface-2 text-lg" title="More">⋯</button>
             <div id="t-detail-menu-pop" class="hidden absolute right-0 top-11 z-10 w-52 rounded-theme bg-surface-1 ring-1 ring-white/15 shadow-xl overflow-hidden">
               <button id="t-menu-void" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text">Void live match…</button>
-              <button id="t-menu-retire" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-warn-text">Retire entrant…</button>
+              <button id="t-menu-retire" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-warn-text">Retire player…</button>
               <button id="t-menu-cancel" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text border-t border-white/10">Delete tournament…</button>
             </div>
           </div>
@@ -33723,7 +34854,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
 
         
         <div id="t-retire-pick" class="hidden flex-col gap-2 rounded-theme bg-surface-2 ring-1 ring-warn-text/40 p-3">
-          <div class="text-sm font-semibold text-warn-text">Retire which player? Their remaining matches become walkovers.</div>
+          <div id="t-retire-why" class="text-sm font-semibold text-warn-text"></div>
           <div id="t-retire-list" class="flex flex-wrap gap-2"></div>
           <button id="t-retire-cancel" type="button" class="self-start px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-1 font-bold text-sm">Cancel</button>
         </div>
@@ -33732,12 +34863,16 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
         <div id="t-entrants-block" class="hidden flex-col gap-2">
           <h3 class="text-sm font-semibold text-ink">Entrants</h3>
           <div id="t-entrants" class="flex flex-col gap-1.5"></div>
-          <div class="flex gap-2">
-            <input id="t-entrant-name" class="flex-1 px-3 py-2 rounded-theme bg-surface-2" placeholder="add name (3+ letters)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-            <button id="t-entrant-add" type="button" class="px-4 py-2 rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold">Add</button>
-          </div>
           
-          <div id="t-roster" class="su-roster hidden"></div>
+          <div id="t-add" class="flex flex-col gap-2">
+            <div id="t-add-rules"></div>
+            <div class="flex gap-2">
+              <input id="t-entrant-name" class="flex-1 px-3 py-2 rounded-theme bg-surface-2" placeholder="add name (3+ letters)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+              <button id="t-entrant-add" type="button" class="px-4 py-2 rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold">Add</button>
+            </div>
+            
+            <div id="t-roster" class="su-roster hidden"></div>
+          </div>
           <button id="t-goto-draw" type="button" class="w-full py-3 rounded-theme bg-info active:bg-info-active font-bold mt-1 text-info-contrast">Set draw order →</button>
         </div>
 
@@ -33753,10 +34888,31 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
         </div>
 
         
+        <div id="t-playoffs-block" class="hidden flex-col gap-3">
+          <h3 class="text-sm font-semibold text-ink">Playoffs</h3>
+          <div class="su-card">
+            <div id="t-po-opts" class="grid gap-3"></div>
+            <ol id="t-po-seeds" class="list-decimal pl-6 text-sm font-semibold"></ol>
+            <div id="t-po-estimate" class="text-base font-bold" role="status"></div>
+            <div id="t-po-open" class="su-note"></div>
+          </div>
+          <button id="t-po-go" type="button" class="w-full py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start playoffs</button>
+        </div>
+
+        
         <div id="t-bracket-block" class="hidden flex-col gap-3">
+          
+          <div id="t-who" class="hidden flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-ink">Tap who is ready</h3>
+              <button id="t-who-clear" type="button" class="px-3 rounded-theme bg-surface-2 font-bold text-sm">Clear</button>
+            </div>
+            <div id="t-who-chips" class="su-roster"></div>
+          </div>
           <div id="t-next-up" class="hidden rounded-theme bg-ok-soft ring-1 ring-ok-text/40 p-3 text-center">
             <div class="text-xs text-ok-text/80 mb-1">Next up</div>
-            <div id="t-next-label" class="text-base font-bold text-ok-contrast"></div>
+            <div id="t-next-label" class="text-base font-bold text-ink"></div>
+            <div id="t-next-sub" class="text-xs text-ok-text/80 mt-0.5"></div>
             <button id="t-start-match" type="button" class="mt-2 w-full py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start match</button>
           </div>
           <div id="t-in-flight" class="hidden rounded-theme bg-warn-soft ring-1 ring-warn-text/40 p-3 text-center">
@@ -33765,7 +34921,12 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
             <button id="t-resume-match" type="button" class="w-full py-3 rounded-theme bg-warn active:bg-warn-active font-bold text-warn-contrast">Resume match</button>
           </div>
           <div id="t-bracket" class="flex flex-col gap-2"></div>
+          <div id="t-pool-done" class="hidden text-sm text-ink-muted"></div>
           <div id="t-standings" class="flex flex-col gap-1"></div>
+          <div id="t-pool-bar" class="hidden gap-2">
+            <button id="t-pool-add" type="button" aria-expanded="false" class="flex-1 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">+ Add player</button>
+            <button id="t-pool-playoffs" type="button" class="flex-1 rounded-theme bg-surface-1 ring-1 ring-tournament-text font-bold">Start playoffs…</button>
+          </div>
         </div>
       </section>
     </div>
@@ -34208,7 +35369,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
   <h3>If you move or rotate the board</h3>
   <p>Rotating the board to spread the wear moves the <i>numbers</i> without moving anything the
   cameras can see.</p>
-  <p>So afterwards: <b>📷 Cameras → 🎯 Recalibrate → 🧭 Confirm orientation</b>.</p>
+  <p>So afterwards: <b>📷 Cameras → 🎯 Recalibrate → Find the 20</b>.</p>
   <p>Don't stop after
   calibrating — until you confirm, every score can be a whole segment out.</p>
   <p>The app will nag you
@@ -34228,7 +35389,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
     <tr><td>A dart you never threw</td><td>👻 Remove it</td></tr>
     <tr><td>You threw a dart and nothing appeared</td><td>➕ Dart — tap the slot it should be <i>by throw order</i> (often not the empty one), then tap where it landed</td></tr>
     <tr><td>You honestly can't tell where it landed</td><td>If the score is right, accept — don't invent a spot</td></tr>
-    <tr><td>You rotated the board</td><td>📷 Cameras → 🎯 Recalibrate → 🧭 Confirm orientation</td></tr>
+    <tr><td>You rotated the board</td><td>📷 Cameras → 🎯 Recalibrate → Find the 20</td></tr>
   </table>
 
   <p class="g-why">That's everything. Throw normally, fix what's actually wrong, and the board
@@ -34471,6 +35632,7 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
       <button id="admins-off" type="button" class="admins-btn hidden">Turn off PIN protection</button>
       <button id="admins-lock" type="button" class="admins-btn hidden">Lock</button>
     </div>
+    <div id="admins-open" class="text-xs text-ink-faint hidden"></div>
     <div id="admins-pick" class="flex flex-wrap gap-2 hidden"></div>
     <div id="admins-copy-row" class="flex flex-wrap gap-2">
       <button id="admins-copy-to" type="button" class="admins-btn hidden">Copy to another board</button>
@@ -34645,32 +35807,8 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
           <p id="cam-status-note" class="cal-status-note hidden"></p>
           <ol id="cam-status-steps" class="cal-status-note cam-steps hidden"></ol>
         </div>
-        <div id="cam-feeds" class="cam-feeds">
-        <figure class="cam-row" id="cam-row-0">
-          <img id="cam-feed-0" class="cam-pic" alt="">
-          <figcaption class="cam-cap">
-            <b id="cam-label-0" class="cam-name">Camera 1</b>
-            <span id="cam-fit-0" class="cam-state"></span>
-            <button id="cam-toggle-0" type="button" class="cam-raw">Hide rings</button>
-          </figcaption>
-        </figure>
-        <figure class="cam-row" id="cam-row-1">
-          <img id="cam-feed-1" class="cam-pic" alt="">
-          <figcaption class="cam-cap">
-            <b id="cam-label-1" class="cam-name">Camera 2</b>
-            <span id="cam-fit-1" class="cam-state"></span>
-            <button id="cam-toggle-1" type="button" class="cam-raw">Hide rings</button>
-          </figcaption>
-        </figure>
-        <figure class="cam-row" id="cam-row-2">
-          <img id="cam-feed-2" class="cam-pic" alt="">
-          <figcaption class="cam-cap">
-            <b id="cam-label-2" class="cam-name">Camera 3</b>
-            <span id="cam-fit-2" class="cam-state"></span>
-            <button id="cam-toggle-2" type="button" class="cam-raw">Hide rings</button>
-          </figcaption>
-        </figure>
-        </div>
+        
+        <div id="cam-feeds" class="cam-feeds"></div>
         <div id="cam-results" class="cam-results">
           <div id="cam-drift-out" class="flex gap-1 flex-wrap text-sm empty:hidden"></div>
           <div id="cam-verify-out" class="hidden w-full"></div>
@@ -34779,14 +35917,16 @@ body{font-family:var(--font-body);font-synthesis-weight:none}
 <div id="orient-pane" class="fixed inset-0 z-40 bg-app hidden flex-col">
   
   <div class="su-page pg-page pg-act cal-page">
-    <div class="su-head"><h2 class="su-title">Confirm board orientation</h2>
+    <div class="su-head"><h2 class="su-title">Find the 20</h2>
       <button id="orient-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button></div>
     <div class="pg-body cal-body">
       <div class="cal-col">
         <div id="orient-status" class="cal-status">
           <p id="orient-msg" class="cal-status-line"></p>
+          <p id="orient-note" class="hidden cal-status-note"><span id="orient-why"></span>
+            <button id="orient-use" type="button" class="hidden cal-link">Use what the board read</button></p>
           <p id="orient-fit" class="hidden cal-status-note is-ok"></p>
-          <button id="orient-fit-back" type="button" class="hidden cal-link">← check the fit overlays</button>
+          <button id="orient-fit-back" type="button" class="hidden cal-link">See how it fits</button>
         </div>
         <p id="orient-step" class="cal-step"></p>
         <div id="orient-cams" class="flex flex-col gap-3 w-full items-center"></div>

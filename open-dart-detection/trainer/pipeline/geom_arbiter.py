@@ -486,7 +486,7 @@ class GeomArbiter:
 
     # -- guard --------------------------------------------------------------------------------
     def _note_estimate(self, est, cal_key):
-        if est is None or getattr(est, "n_lines", 0) != 3 or est.spread_mm is None:
+        if est is None or getattr(est, "n_lines", 0) < 3 or est.spread_mm is None:
             return
         with self._lock:
             if cal_key != self._guard_key:
@@ -540,7 +540,7 @@ class GeomArbiter:
 
         def run():
             try:
-                job.est = est_fn(frames, prev_frames, Hc, Ud, cams=(0, 1, 2), blob=self.blob, **est_kw)
+                job.est = est_fn(frames, prev_frames, Hc, Ud, cams=tuple(sorted(Hc)), blob=self.blob, **est_kw)
             except Exception as e:  # noqa: BLE001 — reported by finish(), never raised into the decide
                 job.err = "%s: %s" % (type(e).__name__, e)
             job.ms = (time.perf_counter() - job.t0) * 1000.0

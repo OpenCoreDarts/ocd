@@ -62,12 +62,12 @@ def test_a_new_id_waits_for_an_admins_pin_and_a_tap_approves_nothing(board, rout
     r = c.post("/identity/approve", json={"pending_id": b["pending_id"], "approver": owner})
     _admin_pin(r)
     assert identity.load(str(out), "tester2") is None
-    # the PIN approves it, once
+    # the PIN approves it, and stays good for the next thing
     h = _tok(c, owner)
     r = c.post("/identity/approve", json={"pending_id": b["pending_id"]}, headers=h)
     assert r.status_code == 200, r.text
     assert identity.load(str(out), "tester2") is not None
-    assert c.get(A + "/state", headers=h).json()["you"] is None          # the token was used once
+    assert c.get(A + "/state", headers=h).json()["you"]["npub"] == owner
 
 
 def test_the_request_sent_again_with_the_token_goes_straight_on(board):
@@ -119,6 +119,7 @@ def test_free_forget_and_the_words_ask_for_the_pin(board):
     assert c.post("/identity/new", json={"player": "tester2"}, headers=h).status_code == 200
     _admin_pin(c.post("/identity/forget", json={"player": "tester2"}))
     assert identity.load(str(out), "tester2") is not None
+    h = _tok(c, owner)                                                      # a removal asks every time
     assert c.post("/identity/forget", json={"player": "tester2"}, headers=h).status_code == 200
     # Free this name: the tap that worked on an open board approves nothing now
     _admin_pin(c.post("/identity/free", json={"player": "tester2", "approver": owner}))
@@ -126,6 +127,7 @@ def test_free_forget_and_the_words_ask_for_the_pin(board):
     # a board-made ID's 12 words
     c.post("/roster", json={"player": "kiddo"})
     _admin_pin(c.post("/identity/backup", json={"player": "kiddo", "approver": owner}))
+    h = _tok(c, owner)                                                      # and so do the 12 words
     r = c.post("/identity/backup", json={"player": "kiddo"}, headers=h)
     assert r.status_code == 200 and r.json()["token"]
     assert c.post("/identity/backup/show", json={"token": r.json()["token"]}).status_code == 200
@@ -159,7 +161,7 @@ def test_a_household_pass_waits_for_an_admins_pin(board):
     h = _tok(c, owner)
     r = c.post("/guest/household/approve", json={"nonce": o["nonce"], "host_key": o["host_key"]}, headers=h)
     assert r.status_code == 200, r.text
-    assert c.get(A + "/state", headers=h).json()["you"] is None              # used once
+    assert c.get(A + "/state", headers=h).json()["you"]["npub"] == owner
     gid = r.json()["grant_id"]
     _admin_pin(c.post("/guest/end", json={"grant_id": gid}))
     assert c.post("/guest/end", json={"grant_id": gid}, headers=_tok(c, owner)).status_code == 200

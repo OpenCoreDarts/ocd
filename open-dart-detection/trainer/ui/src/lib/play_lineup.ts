@@ -113,7 +113,10 @@ export function clearLineup(): string[] {
 
 import { modesSupportTeams } from './play_teams.ts'
 
-export type ShelfTile = { mode: string; label: string; instant: boolean; minPlayers?: number; maxPlayers?: number }
+/** `opens`: the tile starts no game of its own, it takes the checked players there. */
+export type ShelfTile = {
+  mode: string; label: string; instant: boolean; minPlayers?: number; maxPlayers?: number; opens?: 'tournament'
+}
 
 /** Primary shelf — 7 MultiPlayer-capable modes.*/
 export const PRIMARY_SHELF: ShelfTile[] = [
@@ -142,6 +145,8 @@ export const SECONDARY_SHELF: ShelfTile[] = [
 /** Party shelf — Play-native only; HIDDEN from Trainer home.*/
 export const PARTY_SHELF: ShelfTile[] = [
   { mode: 'party501', label: 'Party 501', instant: false, minPlayers: 2, maxPlayers: Infinity },
+  // 16 is what one open pool takes
+  { mode: 'party_tournament', label: 'Party Tournament', instant: false, minPlayers: 4, maxPlayers: 16, opens: 'tournament' },
   { mode: 'gotcha', label: 'Gotcha', instant: false, minPlayers: 2 },
   { mode: 'killer', label: 'Killer', instant: false, minPlayers: 3 },
   { mode: 'tictactoe', label: 'Tic-Tac-Toe', instant: false, minPlayers: 2 },

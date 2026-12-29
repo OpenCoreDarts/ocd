@@ -18,7 +18,7 @@ import {
   verifyPin,
 } from '../lib/guest_lock.ts'
 import { isHostedSession } from '../lib/online/hosted_player.ts'
-import { type AdminRow, type PadAsk, actionWords, setPadPresenter } from '../lib/admin_session.ts'
+import { type AdminRow, type PadAsk, actionWords, setPadPresenter, useToken } from '../lib/admin_session.ts'
 import { boardFetch } from '../lib/transport.ts'
 
 type Mode =
@@ -111,7 +111,7 @@ async function submitBoard(): Promise<void> {
     // straight to the board: the unlock is never itself sent round the admin retry
     r = await boardFetch('/api/admin/v1/unlock', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ npub: m.pick!.npub, pin, for: purpose }),
+      body: JSON.stringify({ npub: m.pick!.npub, pin, for: purpose, action: m.ask.action }),
     })
     try { body = await r.json() } catch { body = null }
   } catch { r = null }
@@ -119,7 +119,10 @@ async function submitBoard(): Promise<void> {
   if (r && r.ok) {
     mode = null
     closePad()
-    m.onOk(purpose === 'leave_play' ? 'ok' : String((body && body.token) || ''))
+    if (purpose === 'leave_play') { m.onOk('ok'); return }
+    const tok = String((body && body.token) || '')
+    if (tok) useToken(tok, body.admin || m.pick)
+    m.onOk(tok)
     return
   }
   if (r && r.status === 429) { say(String((body && body.detail) || 'Wrong PIN. Try again in 1 minute.')); return }
@@ -157,7 +160,8 @@ function openBoard(ask: PadAsk, onOk: (tok: string) => void, onCancel: () => voi
   const t = $('pin-title'); if (t) t.textContent = 'Enter your PIN'
   const act = $('pin-action')
   if (act) { act.textContent = actionWords(ask.action); act.classList.remove('hidden') }
-  say(mode.pick ? 'Enter ' + mode.pick.name + "'s PIN" : 'An admin approves this: tap your name.')
+  say((ask.again ? 'This asks for a PIN every time. ' : '')
+    + (mode.pick ? 'Enter ' + mode.pick.name + "'s PIN" : 'An admin approves this: tap your name.'))
   paintWho()
   paint()
   showScreen('pin-pane')

@@ -34,7 +34,7 @@ def build_throw_upload(meta: dict, throw_dir: str, jpeg3: bool) -> tuple:
     is incomplete is left out — never sent in another form."""
     mimes = {".png": "image/png", ".webp": "image/webp"}
     files, entries = [], {}
-    for cam in (0, 1, 2):
+    for cam in frames_io.picture_cams(throw_dir):
         e = frames_io.entry(throw_dir, cam)
         if e is None:
             for p in frames_io.cam_files(throw_dir, cam, prefer=("png", "webp")):
@@ -58,7 +58,8 @@ def build_throw_upload(meta: dict, throw_dir: str, jpeg3: bool) -> tuple:
 
 
 def _has_burst(throw_dir: str) -> bool:
-    return any(frames_io.entry(throw_dir, cam) is not None for cam in (0, 1, 2))
+    return any(frames_io.entry(throw_dir, cam) is not None
+               for cam in frames_io.picture_cams(throw_dir))
 
 
 def _read_throw_files(throw_dir: str) -> list:
@@ -805,16 +806,6 @@ class CentralClient:
         r.raise_for_status()
         return r.json()
 
-    def read_orientation(self, images: dict) -> dict:
-        """Calibration orientation autodetect: POST annotated per-cam board images
-        ({cam: jpeg_bytes}) to the central VLM, return {cam: {slot: number}}."""
-        import httpx
-        files = [("files", ("%s.jpg" % cam, jpg, "image/jpeg")) for cam, jpg in images.items()]
-        r = httpx.post("%s/v1/orientation" % self.base, files=files,
-                       headers=self._headers(), timeout=90.0)
-        r.raise_for_status()
-        return r.json().get("cams", {})
-
 
 # How many consecutive job failures before a flush concludes central is unreachable and
 # stops for this cycle. Low enough not to hammer a dead server, high enough that one
@@ -1388,13 +1379,6 @@ class Submitter:
         return self.client.post_identity_restore(
             {"npub": identity.npub, "challenge": ch,
              "sig": sign_challenge(identity, ch, "restore")})
-
-    def read_orientation(self, images: dict) -> dict:
-        """Synchronous VLM orientation read (the calibrate UI waits on it); {} if offline/unconfigured."""
-        try:
-            return self.client.read_orientation(images)
-        except Exception:
-            return {}
 
     def submit_throw(self, meta: dict, throw_dir: str) -> None:
         """Queue a throw (metadata + staged frames) for background upload (returns immediately)."""
@@ -2605,7 +2589,6 @@ class NullCentral:
     def hold_player(self, name: str, npub: str | None, old_names: Iterable[str] = ()) -> int: return 0
     def keep_off_global(self, name: str, npub: str | None, old_names: Iterable[str] = ()) -> int: return 0
     def restore_identity(self, identity) -> dict: raise RuntimeError("no central configured")
-    def read_orientation(self, images: dict) -> dict: return {}
     def get_leaderboard(self, mode: str, limit: int = 20, tag: str | list[str] | None = None,
                         scope: str | None = None, since: float | None = None) -> list: return []
     def get_big_visits(self, *, scope: str, tag: str | None = None, since: float | None = None,

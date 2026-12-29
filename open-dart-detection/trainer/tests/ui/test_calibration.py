@@ -138,8 +138,30 @@ def test_a_failed_camera_shows_its_picture_and_opens_its_live_view(ui):
         headers={"x-cal-ok": "0", "x-cal-why": "few_wires", "x-cal-hint": "blurred", "x-cal-wires": "14"}))
     body.get_by_role("button", name="Live view of Camera 2").click()
     badge = ui.locator("#calib-live-badge")
-    expect(badge).to_contain_text("only 14 of the 20 wires found")
+    expect(badge).to_contain_text("Only 14 of the 20 wires found")
     expect(badge).to_contain_text("turn the lens")
+
+
+def test_the_live_view_ends_with_try_again_once_the_camera_fits(ui):
+    """The one screen for turning a camera: what is wrong, then that it fits, and the next step right there."""
+    fits = {"now": False}
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36" fill="#345"/></svg>'
+
+    def _live(r):
+        head = {"x-cal-ok": "1"} if fits["now"] else {"x-cal-ok": "0", "x-cal-why": "no_board", "x-cal-hint": "blurred"}
+        r.fulfill(status=200, content_type="image/svg+xml", body=svg, headers=head)
+    _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    ui.route("**/calibrate/live/**", _live)
+    ui.locator("#calib-body").get_by_role("button", name="Live view of Camera 2").click()
+    live = ui.locator("#calib-live")
+    expect(live.locator(".su-title")).to_have_text("Camera 2")
+    expect(live).to_contain_text("turn the lens until the wires look sharp")
+    expect(ui.locator("#calib-live-retry")).to_be_hidden()
+    fits["now"] = True
+    expect(live).to_contain_text("✓ Camera 2 fits")
+    with ui.expect_request(lambda r: r.method == "POST" and r.url.endswith("/calibrate")):
+        ui.click("#calib-live-retry")
+    expect(live).to_have_count(0)
 
 
 def test_a_board_that_had_a_calibration_is_warned_about_the_old_one(ui):
@@ -162,9 +184,80 @@ def test_missing_wires_are_counted_and_the_other_cameras_cannot_help(ui):
 def test_a_camera_done_in_an_earlier_try_says_so(ui):
     body = _reject(ui, [_solved(0, kept=True), NO_BOARD, _solved(2)])
     rows = body.locator(".cal-cam")
-    expect(rows.nth(0)).to_contain_text("done in an earlier try")
+    expect(rows.nth(0)).to_have_text("Camera 1✓ still done")
     expect(rows.nth(2)).to_contain_text("done")
-    expect(rows.nth(2)).not_to_contain_text("earlier")
+    expect(rows.nth(2)).not_to_contain_text("still")
+
+
+def test_while_it_calibrates_the_page_shows_what_each_camera_sees(ui):
+    """Several seconds pass before the answer: the page shows that something happens, and on what."""
+    held = []
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36" fill="#345"/></svg>'
+    ui.route("**/camera/*.jpg*", lambda r: r.fulfill(status=200, content_type="image/svg+xml", body=svg))
+    ui.route("**/calibrate", lambda r: held.append(r))
+    ui.evaluate("void window.calibrate()")
+    body = ui.locator("#calib-body")
+    expect(body).to_contain_text("Looking at your board")
+    expect(body).to_contain_text("no darts, no hands")
+    tiles = body.locator(".cal-look")
+    expect(tiles).to_have_count(3)
+    expect(tiles.nth(2)).to_contain_text("Camera 3")
+    for i in range(3):
+        expect(tiles.nth(i).locator("img")).to_have_js_property("naturalWidth", 64)
+    held[0].fulfill(status=409, content_type="application/json", body='{"detail": "Pull the darts first."}')
+    expect(body).to_contain_text("Pull the darts first.")
+    expect(tiles).to_have_count(0)
+
+
+def test_a_camera_that_shows_nothing_yet_leaves_no_broken_picture(ui):
+    ui.route("**/camera/*.jpg*", lambda r: r.fulfill(status=503, body=""))
+    ui.route("**/calibrate", lambda r: None)
+    ui.evaluate("void window.calibrate()")
+    img = ui.locator("#calib-body .cal-look img").first
+    expect(img).to_be_attached()
+    assert img.evaluate("e => getComputedStyle(e).visibility") == "hidden"
+
+
+def test_a_good_fit_is_said_without_numbers_nobody_can_judge(ui):
+    ui.route("**/status", _stub_calibration(ui, fit_clean=True))
+    _start_calibration(ui)
+    fit = ui.locator("#orient-fit")
+    expect(fit).to_have_text("✓ The cameras are calibrated")
+    expect(ui.locator("#orient-fit-back")).to_have_text("See how it fits")
+    expect(ui.locator("#orient-pane .su-title")).to_have_text("Find the 20")
+
+
+def test_repeated_rejections_nudge_to_send_feedback(ui):
+    """The first refusal stays quiet. The second says where help is, also when the page was closed in between."""
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    hint = body.locator("#calib-stuck-hint")
+    expect(hint).to_have_count(0)
+    ui.click("#calib-close")
+    ui.evaluate("window.calibrate()")
+    expect(hint).to_have_text("Still not working? Send feedback so we can help.", timeout=10_000)
+    ui.route("**/feedback/connected", lambda r: r.fulfill(json={"connected": True}))
+    hint.get_by_role("button").click()
+    expect(ui.locator("#fb-text")).to_be_visible(timeout=10_000)
+    ui.click("#fb-close")
+
+
+def test_the_hint_of_an_offline_board_leads_to_the_other_ways_to_write(ui):
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    ui.click("#calib-retry")
+    ui.route("**/feedback/connected", lambda r: r.fulfill(json={"connected": False}))
+    body.locator("#calib-stuck-fb").click(timeout=10_000)
+    expect(ui.locator("#fb-offline")).to_contain_text("hello@ocdarts.com", timeout=10_000)
+
+
+def test_a_saved_calibration_ends_the_count_of_refusals(ui):
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    ui.unroute("**/calibrate")
+    ui.route("**/calibrate", lambda r: r.fulfill(json={"cams": [_solved(c) for c in (0, 1, 2)], "fit_clean": False}))
+    ui.click("#calib-retry")
+    expect(ui.locator("#calib-orient")).to_be_visible(timeout=10_000)
+    ui.unroute_all()
+    body = _reject(ui, [_solved(0), NO_BOARD, _solved(2)])
+    expect(body.locator("#calib-stuck-hint")).to_have_count(0)
 
 
 def test_an_older_board_that_only_says_failed_still_gets_plain_words(ui):
@@ -228,7 +321,7 @@ def re_success(text: str) -> bool:
 
 # --- the result page after the orientation is confirmed --------
 # After the orientation was confirmed, the result page still said
-# "every score is a whole sector off" with the big orange Confirm orientation button,
+# "every score can be a whole field off" with the big orange button for it,
 # which invited confirming the calibration again and starting over.
 
 def _cam(c):
@@ -249,7 +342,7 @@ def _stub_calibration(ui, *, fit_clean, confirmed_after_post=True, status_confir
         route.fulfill(status=200, content_type="application/json", body=_json.dumps({
             "ok": True, "reloaded": True, "cams": [_cam(0), _cam(1), _cam(2)],
             "calibration_id": "cal-new", "orientation_confirmed": False, "fit_clean": fit_clean,
-            "next": "confirm the board orientation now"}))
+            "next": "find the 20 now"}))
 
     def _orient(route):
         state["confirmed"] = confirmed_after_post
@@ -282,12 +375,11 @@ def _start_calibration(ui):
 
 def _assert_done_state(ui):
     body = ui.locator("#calib-body")
-    expect(body).to_contain_text("Calibrated and orientation confirmed", timeout=10_000)
+    expect(body).to_contain_text("The cameras are calibrated and the 20 is confirmed", timeout=10_000)
     text = body.inner_text()
-    assert "sector off" not in text, text
-    assert "orient" not in text.replace("orientation confirmed", "").replace(
-        "Confirm orientation again", "").lower(), text
-    # one filled button, and it leaves; Confirm orientation is a quiet link, not a primary
+    assert "field off" not in text, text
+    assert "orient" not in text.lower(), text
+    # one filled button, and it leaves; checking the 20 again is a quiet link, not a primary
     expect(ui.locator("#calib-done")).to_be_visible()
     expect(ui.locator("#calib-done")).to_have_text("Done")
     expect(ui.locator("#calib-orient")).to_have_count(0)
@@ -308,12 +400,26 @@ def test_after_confirming_the_orientation_the_result_page_says_done(ui):
     expect(ui.locator("#orient-pane")).to_be_visible(timeout=10_000)
     expect(ui.locator("#orient-confirm")).to_be_visible()
     ui.click("#orient-confirm")
-    expect(ui.locator("#orient-msg")).to_contain_text("orientation saved")
+    expect(ui.locator("#orient-msg")).to_contain_text("Your board is ready")
     ui.click("#orient-fit-back")
     expect(ui.locator("#calib-pane")).to_be_visible()
     _assert_done_state(ui)
     ui.click("#calib-done")
     expect(ui.locator("#calib-pane")).to_be_hidden()
+
+
+def test_a_saved_20_ends_with_every_camera_and_no_key_that_does_nothing(ui):
+    """The turn keys would change nothing any more once it is saved. A way back to them stays."""
+    ui.route("**/status", _stub_calibration(ui, fit_clean=True))
+    _start_calibration(ui)
+    ui.click("#orient-confirm")
+    expect(ui.locator("#orient-status")).to_contain_text("Your board is ready")
+    expect(ui.locator("#orient-cams img")).to_have_count(1)         # this board's preview has one camera
+    expect(ui.locator("#orient-cams .cal-turn")).to_have_count(0)
+    ui.click("#orient-again")
+    expect(ui.locator("#orient-cams .cal-turn")).to_have_count(2)
+    expect(ui.locator("#orient-confirm")).to_be_visible()
+    expect(ui.locator("#orient-close")).to_have_text("Cancel")
 
 
 def test_the_result_page_reopened_on_a_confirmed_calibration_says_done(ui):
@@ -331,16 +437,16 @@ def test_the_result_page_reopened_on_a_confirmed_calibration_says_done(ui):
 
 def test_an_unconfirmed_calibration_still_warns_and_asks_to_confirm(ui):
     """Before the orientation is confirmed the page stays as it was — the warning, ⚠ orient
-    on each camera, and the orange Confirm orientation button. Going back without confirming
+    on each camera, and the orange Find the 20 button. Going back without confirming
     keeps all of it."""
     status = _stub_calibration(ui, fit_clean=False)
     ui.route("**/status", status)
     _start_calibration(ui)
     body = ui.locator("#calib-body")
-    expect(body).to_contain_text("every score is a whole sector off", timeout=10_000)
-    expect(body).to_contain_text("⚠ orient")
+    expect(body).to_contain_text("every score can be a whole field off", timeout=10_000)
+    expect(body).not_to_contain_text("orient")
     expect(ui.locator("#calib-orient")).to_be_visible()
-    expect(ui.locator("#calib-orient")).to_contain_text("Confirm orientation")
+    expect(ui.locator("#calib-orient")).to_contain_text("Find the 20")
     expect(ui.locator("#calib-done")).to_have_count(0)
     # the clean-fit route: leave the orientation unconfirmed and look at the overlays again
     ui.unroute("**/calibrate")
@@ -351,7 +457,7 @@ def test_an_unconfirmed_calibration_still_warns_and_asks_to_confirm(ui):
     expect(ui.locator("#orient-pane")).to_be_visible(timeout=10_000)
     ui.click("#orient-fit-back")
     expect(ui.locator("#calib-pane")).to_be_visible()
-    expect(body).to_contain_text("every score is a whole sector off")
+    expect(body).to_contain_text("every score can be a whole field off")
     expect(ui.locator("#calib-orient")).to_be_visible()
     expect(ui.locator("#calib-done")).to_have_count(0)
 
@@ -415,7 +521,7 @@ def test_the_result_page_is_head_status_work_and_the_action_under_it(ui):
         ui.evaluate("window.liveCalibCam(2)")
         expect(ui.locator("#calib-live")).to_contain_text("Camera 3 (right)")
         assert "cam 2" not in ui.locator("#calib-live").inner_text()
-        ui.locator("#calib-live").click(position={"x": 5, "y": 5})
+        ui.click("#calib-live-close")
         expect(ui.locator("#calib-live")).to_have_count(0)
         ui.click("#calib-close")
 
@@ -438,7 +544,7 @@ def test_the_orientation_screen_has_one_status_cell_and_the_action_under_the_cam
         assert "k=" not in seen and "cam 0" not in seen, seen
         _assert_segments(ui, "#orient-pane", "#orient-status", "#orient-cams", "#orient-pane .su-bar")
         ui.click("#orient-confirm")
-        expect(ui.locator("#orient-msg")).to_contain_text("orientation saved")
+        expect(ui.locator("#orient-msg")).to_contain_text("Your board is ready")
         expect(ui.locator("#orient-close")).to_have_text("Done")
         assert "su-start" in (ui.locator("#orient-close").get_attribute("class") or "")
         _assert_segments(ui, "#orient-pane", "#orient-status", "#orient-cams", "#orient-pane .su-bar")

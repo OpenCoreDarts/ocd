@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attemptLine, calibPhase, cameraTrouble, camLabel, camLabelsFrom, liveLine } from './calib_result.ts'
+import { attemptLine, calibPhase, cameraTrouble, camLabel, camLabelsFrom, liveLine, stuckHint } from './calib_result.ts'
 
 test('a camera is named by where it sits, else counted from one', () => {
   const labels = camLabelsFrom({ calibration: { camera_fit: { cams: { '2': { label: 'Camera 3 (right)' } } } } })
@@ -56,11 +56,20 @@ test('a rejected attempt says how far it got and which cameras are left', () => 
 })
 
 test('the live view says when to stop, else what is still wrong', () => {
-  assert.deepEqual(liveLine('Camera 2', { ok: true }, true), { text: 'Camera 2 fits ✓ Close this and press Try again.', ok: true })
-  assert.equal(liveLine('Camera 2', { ok: true }).text, 'Camera 2 fits ✓', 'no Try again where nothing was rejected')
-  assert.match(liveLine('Camera 2', { ok: false, why: 'few_wires', wires: '15' }).text, /^Camera 2: only 15 of the 20 wires found\. /)
-  assert.match(liveLine('Camera 2', { ok: false, why: 'no_board', hint: 'dark' }).text, /too dark/)
+  assert.deepEqual(liveLine('Camera 2', { ok: true }), { line: '✓ Camera 2 fits', note: 'Leave it just like that.', ok: true })
+  const few = liveLine('Camera 2', { ok: false, why: 'few_wires', wires: '15' })
+  assert.equal(few.line, 'Only 15 of the 20 wires found')
+  assert.match(few.note, /Turn the lens/)
+  assert.match(liveLine('Camera 2', { ok: false, why: 'no_board', hint: 'dark' }).note, /too dark/)
   // a board before the reasons: its numbers, or that nothing was found
-  assert.equal(liveLine('Camera 2', { ok: false, reproj: '3.1', rings: 'triple 12/20' }).text, 'Camera 2: 3.1 mm · triple 12/20')
-  assert.match(liveLine('Camera 2', { ok: false }).text, /board not found/)
+  assert.equal(liveLine('Camera 2', { ok: false, reproj: '3.1', rings: 'triple 12/20' }).line, 'Not yet: 3.1 mm · triple 12/20')
+  assert.equal(liveLine('Camera 2', { ok: false }).line, 'Board not found')
+})
+
+test('after two rejections in a row, the stuck hint invites feedback', () => {
+  assert.equal(stuckHint(0), null)
+  assert.equal(stuckHint(1), null)
+  const sh = stuckHint(2)
+  assert.ok(sh)
+  assert.equal([sh.lead, sh.action, sh.tail].join(' '), 'Still not working? Send feedback so we can help.')
 })

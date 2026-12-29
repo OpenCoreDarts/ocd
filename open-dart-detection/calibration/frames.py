@@ -2,8 +2,8 @@
 
 - composed(cal, cam) -> Hc: mirrors the exact logic of the old load_homographies
   (OFF fallback unless source=="confirmed").
-- calibration_id(cal_dir): content-addressed first-16-hex sha256 of the three camN/calibration.json
-  bytes (cam order 0,1,2). Used for RigCalibration PK and per-throw stamping.
+- calibration_id(cal_dir, cams): content-addressed first-16-hex sha256 of the board's camN/calibration.json
+  bytes in camera order. Used for RigCalibration PK and per-throw stamping.
 - relative_rotation_deg(calA, calB, cam): effective board rotation delta (deg) via sampled points
   mapped through each H and their angles around board centre. Never reads angle off matrix directly.
 - apply_rotation, OFF, rot, rot_mm: shared here so training and orientation use one copy
@@ -33,6 +33,10 @@ LEGACY_EXPECTED_ID = "65c344bd8baefc0b"
 # The same id under the name callers use. It is a real calibration: throws can be stamped with it,
 # so an id equal to this one does not mean that a throw carries no stamp.
 ANCHOR_CAL_ID = LEGACY_EXPECTED_ID
+
+# The cameras of a board that names none. Which cameras a board has is its configuration, never what
+# lies on disk: a folder left over from a camera that is gone must not change the board's identity.
+DEFAULT_CAMS = (0, 1, 2)
 
 
 def _load_json(path: str | os.PathLike) -> dict[str, Any]:
@@ -102,16 +106,23 @@ def map_pixel_to_board(cal: str | os.PathLike | dict, cam: int, px: float, py: f
     return _map(H, px, py, undistort_spec(cal, cam))
 
 
+def unconfirmed_k(cam: int) -> int:
+    """The orientation of a camera nobody confirmed yet. The table knows the first three; any other
+    camera reads as not turned, and the board asks for the confirmation either way."""
+    return OFF.get(cam, 0)
+
+
 def composed(cal: str | os.PathLike | dict, cam: int) -> np.ndarray:
     """Return the composed homography for `cam` exactly as the old load_homographies did:
-    raw homography @ rot(18*k) where k comes from orientation if source=="confirmed", else OFF[cam].
+    raw homography @ rot(18*k) where k comes from orientation if source=="confirmed", else unconfirmed_k(cam).
     `cal` may be a directory path containing cam{cam}/calibration.json or the per-cam dict itself.
     """
     cdict = _cal_dict(cal, cam)
     raw = np.array(cdict["homography"], float).reshape(3, 3)
     ori = cdict.get("orientation") or {}
-    k = ori.get("k") if ori.get("source") == "confirmed" and ori.get("k") is not None else OFF[cam]
-    k = int(k) if k is not None else OFF[cam]
+    k = unconfirmed_k(cam)
+    if ori.get("source") == "confirmed" and ori.get("k") is not None:
+        k = int(ori["k"])
     return rot(math.radians(18 * k)) @ raw
 
 
@@ -128,7 +139,7 @@ def camera_azimuth_deg(cal: str | os.PathLike | dict, cam: int) -> float:
     return float(np.degrees(np.arctan2(-G[2, 1], -G[2, 0]))) % 360.0
 
 
-def canonical_camera_order(cal: str | os.PathLike | dict, cams=(0, 1, 2)) -> tuple[int, ...]:
+def canonical_camera_order(cal: str | os.PathLike | dict, cams=DEFAULT_CAMS) -> tuple[int, ...]:
     """The order the model's camera channels must be stacked in — by AZIMUTH, not by USB index.
 
     Channel k is currently physical camera k, which comes from /dev/video enumeration order. That is
@@ -151,7 +162,7 @@ def canonical_camera_order(cal: str | os.PathLike | dict, cams=(0, 1, 2)) -> tup
     return tuple(sorted(cams, key=lambda c: camera_azimuth_deg(cal, c)))
 
 
-def rig_frame(cal: str | os.PathLike | dict, cams=(0, 1, 2)) -> tuple[tuple[int, ...], float]:
+def rig_frame(cal: str | os.PathLike | dict, cams=DEFAULT_CAMS) -> tuple[tuple[int, ...], float]:
     """The portable rig frame: (channel order, φ) — how to make ANY rig's cameras look like the reference frame.
 
     Returns the physical camera per model channel, and the board-degrees rotation φ that carries the
@@ -188,7 +199,7 @@ def rig_frame(cal: str | os.PathLike | dict, cams=(0, 1, 2)) -> tuple[tuple[int,
     return order, camera_azimuth_deg(cal, order[0])
 
 
-def rig_homographies(cal: str | os.PathLike | dict, cams=(0, 1, 2)):
+def rig_homographies(cal: str | os.PathLike | dict, cams=DEFAULT_CAMS):
     """(Hc, order, φ) with each pixel->board homography pre-rotated into the RIG frame.
 
     Hc[n] = R(-φ) · composed(cal, n), so every downstream consumer (warp, coverage masks, shaft
@@ -201,14 +212,23 @@ def rig_homographies(cal: str | os.PathLike | dict, cams=(0, 1, 2)):
     return {n: R @ composed(cal, n) for n in cams}, order, phi
 
 
-def calibration_id(cal_dir: str | os.PathLike) -> str:
-    """First 16 hex chars of sha256 over the raw bytes of cam0/calibration.json +
-    cam1/calibration.json + cam2/calibration.json (in that order). Content-addressed and
-    idempotent; used as PK for RigCalibration and stamped on every throw.
+def has_calibration(cal_dir: str | os.PathLike, cams=DEFAULT_CAMS) -> bool:
+    """Every camera in `cams` has a calibration.json under `cal_dir`. No cameras: no calibration."""
+    return bool(cams) and all(
+        os.path.isfile(os.path.join(str(cal_dir), f"cam{n}/calibration.json")) for n in cams)
+
+
+def calibration_id(cal_dir: str | os.PathLike, cams=DEFAULT_CAMS) -> str:
+    """First 16 hex chars of sha256 over the raw bytes of every camera's camN/calibration.json, in
+    camera order. Content-addressed and idempotent; used as PK for RigCalibration and stamped on
+    every throw. A camera without its file raises: an id over the others would name a geometry the
+    board does not score with.
     """
     cal_dir = str(cal_dir)
+    if not cams:
+        raise ValueError("calibration_id: no cameras")
     parts: list[bytes] = []
-    for n in (0, 1, 2):
+    for n in sorted(cams):
         p = os.path.join(cal_dir, f"cam{n}/calibration.json")
         with open(p, "rb") as f:
             parts.append(f.read())
@@ -295,6 +315,7 @@ def assert_legacy_calibration_pin(cal_dir: str | os.PathLike) -> None:
 # (kept for no behavior change; the impl now lives here).
 __all__ = [
     "OFF",
+    "DEFAULT_CAMS",
     "LEGACY_EXPECTED_ID",
     "ANCHOR_CAL_ID",
     "composed",
@@ -303,6 +324,8 @@ __all__ = [
     "undistort_spec",
     "map_pixel_to_board",
     "calibration_id",
+    "has_calibration",
+    "unconfirmed_k",
     "relative_rotation_deg",
     "drift_deg",
     "assert_legacy_calibration_pin",

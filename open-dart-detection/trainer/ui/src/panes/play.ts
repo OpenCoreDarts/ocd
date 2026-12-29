@@ -31,13 +31,14 @@ import {
   modesSupportTeams, withTeamsConfig, teamSideLabel, type Teams,
 } from '../lib/play_teams.ts'
 import {
-  setupFor, allOpts, initialValues, shown, coerce, settle, shownChoices, seatOpts, seatAnswers, seatChoices,
+  setupFor, allOpts, initialValues, shown, coerce, settle, shownChoices,
   recallSeats, rememberSeats,
 } from '../lib/setup_schema.ts'
 import { loadStarterMode } from './settings.ts'
 import type { ModeSetup, Opt, SeatMemory, SeatValues, Values, Ctx } from '../lib/setup_schema.ts'
 import { validPlayer, openPlayerIdFor } from './users.ts'
 import { calloutsOffered, openCallouts } from './callouts.ts'
+import { openPartyTournament } from './tournaments.ts'
 import { openGuestPane } from './guest.ts'
 import { setIconLabel } from '../lib/icons.ts'
 import { renewedLine } from '../lib/renew.ts'
@@ -45,6 +46,7 @@ import { startGame } from './setup.ts'
 import { askAfterAdding } from './sharing.ts'
 import { showHelp } from './help.ts'
 import { MODE_DESC } from '../lib/labels.ts'
+import { seatRows, segBtn } from '../lib/seat_rows.ts'
 import { modeTip, RULES_FOOT } from '../lib/mode_tips.ts'
 import { nextRematch, type LastGame } from '../lib/rematch.ts'
 
@@ -429,6 +431,10 @@ async function onShelfTap(t: ShelfTile): Promise<void> {
     flashToast(reason)
     return
   }
+  if (t.opens === 'tournament') {
+    openPartyTournament([...lineup])
+    return
+  }
   if (t.instant) {
     // Instant tiles are never 2v2 (X01 & Cricket only).
     const cfg: Record<string, unknown> = { players: [...lineup] }
@@ -501,17 +507,6 @@ function optsCtx(): Ctx {
     offGlobal: lineup.find(p => staysOffGlobal(statuses[p.toLowerCase()])),
     seats: optsSeats,
   }
-}
-
-const segBtn = (label: string, on: boolean, small = false) => {
-  const b = document.createElement('button')
-  b.type = 'button'
-  // a thumb's 44 px (these were 36 px); the chosen one says so
-  b.className = (small ? 'min-h-[44px] px-2.5 rounded-theme text-xs font-bold ' : 'min-h-[44px] px-3 rounded-theme text-sm font-bold ')
-    + (on ? 'bg-accent text-accent-contrast' : 'bg-surface-2')
-  b.setAttribute('aria-pressed', on ? 'true' : 'false')
-  b.textContent = label
-  return b
 }
 
 function paintOpts(): void {
@@ -638,68 +633,13 @@ function paintOpts(): void {
 
   for (const o of shown(allOpts(optsSetup), c)) paintOpt(o)
 
-  // Per-player answers (a handicap's own rules, a Killer number): one row per player, so a full
-  // party still reads as a list. Where the row has no room, all of them go under the name.
-  const seatList = seatOpts(optsSetup, c)
-  if (seatList.length) {
-    const answers = seatAnswers(optsSetup, c)
-    const wrap = document.createElement('div')
-    wrap.className = 'flex flex-col gap-2 mt-2 pt-3 border-t border-surface-2'
-    wrap.dataset.playSeats = seatList.map(o => o.id).join(' ')
-    lineup.forEach((name, i) => {
-      const card = document.createElement('div')
-      card.className = 'rounded-theme bg-surface-1 px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1'
-      const nm = document.createElement('div')
-      nm.className = 'font-bold text-sm truncate flex-1 min-w-[7rem]'
-      nm.textContent = name
-      const keys = document.createElement('div')
-      keys.className = 'flex flex-wrap items-center gap-x-3 gap-y-1'
-      card.append(nm, keys)
-      for (const o of seatList) {
-        const choices = seatChoices(o, answers[o.id], i)
-        const set = (v: string | number) => {
-          const row = [...answers[o.id]]
-          row[i] = v
-          optsSeats = { ...optsSeats, [o.id]: row }
-          paintOpts()
-        }
-        if (o.kind === 'pick') {
-          const sel = document.createElement('select')
-          sel.className = 'min-h-[44px] px-3 rounded-theme bg-surface-2 text-base font-bold'
-          sel.setAttribute('aria-label', name + ' ' + o.label.toLowerCase())
-          for (const ch of choices) {
-            const op = document.createElement('option')
-            op.value = String(ch.v)
-            op.textContent = ch.label
-            op.selected = String(ch.v) === String(answers[o.id][i])
-            sel.appendChild(op)
-          }
-          sel.onchange = () => {
-            const hit = choices.find(ch => String(ch.v) === sel.value)
-            if (hit) set(hit.v)
-          }
-          keys.appendChild(sel)
-        } else if (o.kind === 'toggle') {
-          const on = answers[o.id][i] === 'on'
-          const b = segBtn(o.label, on, true)
-          b.setAttribute('aria-label', name + ' ' + o.label.toLowerCase())
-          b.onclick = () => set(on ? 'off' : 'on')
-          keys.appendChild(b)
-        } else {
-          const row = document.createElement('div')
-          row.className = 'flex flex-wrap gap-1'
-          row.setAttribute('aria-label', name + ' ' + o.label.toLowerCase())
-          for (const ch of choices) {
-            const b = segBtn(ch.label, String(ch.v) === String(answers[o.id][i]), true)
-            b.onclick = () => set(ch.v)
-            row.appendChild(b)
-          }
-          keys.appendChild(row)
-        }
-      }
-      wrap.appendChild(card)
-    })
-    body.appendChild(wrap)
+  const seats = seatRows(optsSetup, c, lineup, (id, row) => {
+    optsSeats = { ...optsSeats, [id]: row }
+    paintOpts()
+  })
+  if (seats) {
+    seats.classList.add('mt-2', 'pt-3', 'border-t', 'border-surface-2')
+    body.appendChild(seats)
   }
 
   if (calloutsOffered() && PARTY_SHELF.some(t => t.mode === optsMode)) body.appendChild(calloutsRow())

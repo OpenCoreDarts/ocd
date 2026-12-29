@@ -4,7 +4,8 @@ reuses this module verbatim for online tournaments, so keep it host-agnostic."""
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,13 @@ class Result:
     slot_id: str
     winner: str            # entrant_id
     legs: tuple            # (winner_legs, loser_legs); walkovers use (0, 0)
+
+
+def _ready(slots, busy=None) -> list:
+    """Slots with both entrants known and none busy, in the given order."""
+    out = set(busy or ())
+    return [s for s in slots if s.a is not None and s.b is not None
+            and s.a not in out and s.b not in out]
 
 
 def _disjoint(slots, busy=None) -> list:
@@ -174,24 +182,23 @@ class SingleElim:
         return list(self._byes)
 
     def next_match(self):
+        slots = self.playable_slots()
+        return slots[0] if slots else None
+
+    def playable_slots(self, busy=None):
+        """Every match that can be played now, the suggested one first."""
+        out = []
+        byes = {b for b, _ in self._byes}
         for r in range(1, self.n_rounds + 1):
             for m in range(len(self.rounds[r])):
                 sid = "se-r%d-m%d" % (r, m)
-                if sid in self.results or any(sid == b for b, _ in self._byes):
-                    continue
-                a, b = self._pair(r, m)
-                if a is not None and b is not None:
-                    return self._slot(r, m)
-        return None
+                if sid not in self.results and sid not in byes:
+                    out.append(self._slot(r, m))
+        return _ready(out, busy)
 
     def playable_matches(self, busy=None):
-        out = []
-        for r in range(1, self.n_rounds + 1):
-            for m in range(len(self.rounds[r])):
-                sid = "se-r%d-m%d" % (r, m)
-                if sid not in self.results and not any(sid == b for b, _ in self._byes):
-                    out.append(self._slot(r, m))
-        return _disjoint(out, busy)
+        """Matches that can run at the same time, on several boards."""
+        return _disjoint(self.playable_slots(), busy)
 
     def record_result(self, res: Result) -> None:
         r, m = self._parse(res.slot_id)
@@ -301,22 +308,19 @@ class RoundRobin:
         return Slot("rr-m%d" % i, a, b, self.legs_to_win, self.legs_to_win >= 2)
 
     def next_match(self):
-        for i in range(len(self.schedule)):
-            if "rr-m%d" % i not in self.results:
-                return self._slot(i)
-        self._maybe_schedule_tiebreaks()
-        for s in self.tb_slots:
-            if s.slot_id not in self.results:
-                return s
-        return None
+        slots = self.playable_slots()
+        return slots[0] if slots else None
 
-    def playable_matches(self, busy=None):
+    def playable_slots(self, busy=None):
         open_ = [self._slot(i) for i in range(len(self.schedule))
                  if "rr-m%d" % i not in self.results]
         if not open_:                       # deciding legs only once the schedule is done
             self._maybe_schedule_tiebreaks()
             open_ = [t for t in self.tb_slots if t.slot_id not in self.results]
-        return _disjoint(open_, busy)
+        return _ready(open_, busy)
+
+    def playable_matches(self, busy=None):
+        return _disjoint(self.playable_slots(), busy)
 
     def record_result(self, res: Result) -> None:
         if res.slot_id.startswith("rr-tb"):
@@ -604,24 +608,20 @@ class DoubleElim:
         return self.legs_to_win
 
     def next_match(self):
-        order = sorted(self.seats.keys(), key=self._order_key)
-        for sid in order:
-            if sid in self.results:
-                continue
-            a, b = self.seats[sid]
-            if a is not None and b is not None:
-                legs = self._slot_legs(sid)
-                return Slot(sid, a, b, legs, legs >= 2)
-        return None
+        slots = self.playable_slots()
+        return slots[0] if slots else None
 
-    def playable_matches(self, busy=None):
+    def playable_slots(self, busy=None):
         out = []
         for sid in sorted(self.seats.keys(), key=self._order_key):
-            a, b = self.seats[sid]
-            if sid not in self.results and a is not None and b is not None:
+            if sid not in self.results:
+                a, b = self.seats[sid]
                 legs = self._slot_legs(sid)
                 out.append(Slot(sid, a, b, legs, legs >= 2))
-        return _disjoint(out, busy)
+        return _ready(out, busy)
+
+    def playable_matches(self, busy=None):
+        return _disjoint(self.playable_slots(), busy)
 
     @staticmethod
     def _order_key(sid):
@@ -950,11 +950,14 @@ class GroupKnockout:
         return out
 
     # -- outputs ---------------------------------------------------------------------------------
+    def playable_slots(self, busy=None):
+        return _ready(self._open_slots(self._view()), busy)
+
     def playable_matches(self, busy=None):
-        return _disjoint(self._open_slots(self._view()), busy)
+        return _disjoint(self.playable_slots(), busy)
 
     def next_match(self):
-        slots = self.playable_matches()
+        slots = self.playable_slots()
         return slots[0] if slots else None
 
     def retire(self, entrant_id: str):
@@ -1039,6 +1042,288 @@ class GroupKnockout:
                 "standings": self.standings(), "complete": self.is_complete()}
 
 
+PLAYOFF_SIZES = (0, 2, 4, 8)     # 0 = no playoffs: the table leader wins
+_PO, _BRONZE = "po-", "po-bronze"
+
+
+class OpenPool:
+    """One pool for an evening where people come and go, then playoffs whose size is picked on the
+    evening.
+
+    Pool: every pair meets at most once, in any order; a new entrant can join at any time, and
+    whoever leaves stops being offered (their played matches stand, nobody is given a win). The
+    pool never ends by itself: start_playoffs closes it, with a bracket (2, 4 or 8) or by crowning
+    the leader (0). Everything but the entrants is derived from the results, whose order is the
+    order they were played in.
+
+    Table: enough games (2, once anyone has 2) -> win rate -> wins -> leg difference per game ->
+    the match between two who are still level -> who joined first."""
+    name = "open_pool"
+
+    def __init__(self, ordered: list[str], legs_to_win: int, final_legs_to_win=None):
+        if len(ordered) < 2:
+            raise ValueError("need at least 2 entrants")
+        if len(set(ordered)) != len(ordered):
+            raise ValueError("duplicate entrant")
+        self.entrants = list(ordered)                   # in the order they joined
+        self.legs_to_win = int(legs_to_win)
+        self.left: set[str] = set()
+        self.results: dict[str, Result] = {}            # in the order they were played
+        self.playoff_size: int | None = None            # None = still in the pool
+        self.playoff_seeds: list[str] = []
+        self.bronze = False
+        self.bracket: SingleElim | None = None
+
+    @property
+    def phase(self) -> str:
+        return "pool" if self.playoff_size is None else "playoffs"
+
+    # -- who plays -------------------------------------------------------------------------------
+    def add_entrant(self, entrant_id: str) -> None:
+        if self.phase != "pool":
+            raise ValueError("the playoffs have started — nobody can join any more")
+        if entrant_id in self.entrants:
+            raise ValueError("duplicate entrant")
+        self.entrants.append(entrant_id)
+
+    def retire_entrant(self, entrant_id: str) -> None:
+        if entrant_id not in self.entrants:
+            raise ValueError("unknown entrant %s" % entrant_id)
+        self.left.add(entrant_id)
+
+    def return_entrant(self, entrant_id: str) -> None:
+        self.left.discard(entrant_id)
+
+    def still_in(self, entrant_id: str) -> bool:
+        """True while a match can still come up for this entrant."""
+        if self.phase == "pool":
+            return entrant_id not in self.left
+        if self.bracket is None or entrant_id not in self.playoff_seeds:
+            return False
+        lost = [sid for sid, res in self.bracket.results.items()
+                if entrant_id in self.bracket._pair(*self.bracket._parse(sid))
+                and res.winner != entrant_id]
+        if not lost:
+            return not self.bracket.is_complete()
+        return self.bronze and _BRONZE not in self.results and lost[0] != self.bracket._final_id()
+
+    # -- the pool --------------------------------------------------------------------------------
+    def _pool_pair(self, slot_id: str) -> tuple[str, str] | None:
+        parts = slot_id.split("-")
+        if len(parts) != 3 or parts[0] != "pool" or not (parts[1].isdigit() and parts[2].isdigit()):
+            return None
+        i, j = int(parts[1]), int(parts[2])
+        return (self.entrants[i], self.entrants[j]) if i < j < len(self.entrants) else None
+
+    def _games(self) -> list[tuple[str, str, Result]]:
+        """(winner, loser, result) of every pool match, in the order they were played."""
+        out = []
+        for sid, res in self.results.items():
+            pair = self._pool_pair(sid)
+            if pair is not None:
+                out.append((res.winner, pair[1] if res.winner == pair[0] else pair[0], res))
+        return out
+
+    def played(self) -> dict[str, int]:
+        n = dict.fromkeys(self.entrants, 0)
+        for w, l, _res in self._games():
+            n[w] += 1
+            n[l] += 1
+        return n
+
+    def _pool_slots(self) -> list[Slot]:
+        games = self._games()
+        played, last = self.played(), dict.fromkeys(self.entrants, 0)
+        for k, (w, l, _res) in enumerate(games, 1):
+            last[w] = last[l] = k
+        just = set(games[-1][:2]) if games else set()
+        rows = []
+        for (i, a), (j, b) in itertools.combinations(enumerate(self.entrants), 2):
+            sid = "pool-%d-%d" % (i, j)
+            if sid in self.results or a in self.left or b in self.left:
+                continue
+            # fewest games first, nobody twice in a row, then whoever has waited longest
+            key = (played[a] + played[b], max(played[a], played[b]), (a in just) + (b in just),
+                   last[a] + last[b], i, j)
+            rows.append((key, Slot(sid, a, b, self.legs_to_win, self.legs_to_win >= 2)))
+        return [s for _key, s in sorted(rows, key=lambda r: r[0])]
+
+    def table(self) -> list[dict]:
+        """The pool's table, everybody in it, whoever left included."""
+        played = self.played()
+        wins, diff = dict.fromkeys(self.entrants, 0), dict.fromkeys(self.entrants, 0)
+        met = {}
+        for w, l, res in self._games():
+            wins[w] += 1
+            diff[w] += res.legs[0] - res.legs[1]
+            diff[l] += res.legs[1] - res.legs[0]
+            met[frozenset((w, l))] = w
+        need = min(2, max(played.values()))
+
+        def level(e):
+            n = played[e] or 1
+            return (played[e] < need, -Fraction(wins[e], n), -wins[e], -Fraction(diff[e], n))
+
+        order = []
+        for _k, grp in itertools.groupby(sorted(self.entrants, key=level), key=level):
+            block = list(grp)                            # sorted() is stable: who joined first
+            if len(block) == 2 and met.get(frozenset(block)) == block[1]:
+                block.reverse()
+            order.extend(block)
+        return [{"entrant": e, "rank": i + 1, "wins": wins[e], "losses": played[e] - wins[e],
+                 "played": played[e], "win_pct": round(100 * wins[e] / (played[e] or 1)),
+                 "leg_diff": diff[e], "qualified": played[e] >= need, "left": e in self.left,
+                 "note": ""}
+                for i, e in enumerate(order)]
+
+    def seeds(self) -> list[str]:
+        """Who the playoffs would take, best first: the table without whoever left."""
+        return [r["entrant"] for r in self.table() if not r["left"]]
+
+    # -- the playoffs ----------------------------------------------------------------------------
+    def start_playoffs(self, size: int, legs_to_win: int, final_legs_to_win: int | None = None,
+                       bronze: bool = False, seeds: list[str] | None = None) -> None:
+        """Close the pool. `seeds` (as journaled) wins over the table, so a refold can never seat
+        the bracket differently."""
+        if self.phase != "pool":
+            raise ValueError("the playoffs have already started")
+        if size not in PLAYOFF_SIZES:
+            raise ValueError("playoffs are for the top 2, 4 or 8")
+        if int(legs_to_win) < 1:
+            raise ValueError("legs_to_win must be at least 1")
+        if size == 0 and not self._games():
+            raise ValueError("play a match first")
+        picked = list(self.seeds() if seeds is None else seeds)[:size or 1]
+        if len(picked) < (size or 1):
+            raise ValueError("not enough players for the top %d" % (size or 1))
+        if len(set(picked)) != len(picked) or not set(picked) <= set(self.entrants):
+            raise ValueError("the playoffs need players of this pool, each once")
+        if bronze and size < 4:
+            raise ValueError("a match for third place needs the top 4 or more")
+        if size:
+            self.bracket = SingleElim(picked, legs_to_win, final_legs_to_win)
+        self.playoff_size, self.playoff_seeds, self.bronze = size, picked, bool(bronze)
+
+    def _bronze_pair(self) -> tuple[str | None, str | None]:
+        """The two beaten semi-finalists, None while a semi-final is open."""
+        br = self.bracket
+        if br is None:
+            return None, None
+        out: list[str | None] = []
+        for m in (0, 1):
+            res = br.results.get("se-r%d-m%d" % (br.n_rounds - 1, m))
+            a, b = br._pair(br.n_rounds - 1, m)
+            out.append(None if res is None else (b if res.winner == a else a))
+        return out[0], out[1]
+
+    def _playoff_slots(self) -> list[Slot]:
+        if self.bracket is None:
+            return []
+        out = [replace(s, slot_id=_PO + s.slot_id) for s in self.bracket.playable_slots()]
+        if self.bronze and _BRONZE not in self.results:
+            a, b = self._bronze_pair()
+            legs = self.bracket.legs_to_win
+            at = next((i for i, s in enumerate(out)
+                       if s.slot_id == _PO + self.bracket._final_id()), len(out))
+            out.insert(at, Slot(_BRONZE, a, b, legs, legs >= 2))     # the final comes last
+        return out
+
+    # -- the format interface --------------------------------------------------------------------
+    def playable_slots(self, busy=None):
+        return _ready(self._pool_slots() if self.phase == "pool" else self._playoff_slots(), busy)
+
+    def playable_matches(self, busy=None):
+        return _disjoint(self.playable_slots(), busy)
+
+    def next_match(self):
+        slots = self.playable_slots()
+        return slots[0] if slots else None
+
+    def record_result(self, res: Result) -> None:
+        sid = res.slot_id
+        if sid in self.results:
+            raise ValueError("slot already has a result: %s" % sid)
+        pair = self._pool_pair(sid)
+        if pair is not None and self.phase == "pool":
+            if res.winner not in pair:
+                raise ValueError("winner %s not in slot %s" % (res.winner, sid))
+        elif sid == _BRONZE and self.bronze:
+            if res.winner is None or res.winner not in self._bronze_pair():
+                raise ValueError("winner %s not in slot %s" % (res.winner, sid))
+        elif sid.startswith(_PO + "se-") and self.bracket is not None:
+            self.bracket.record_result(replace(res, slot_id=sid[len(_PO):]))
+        else:
+            raise ValueError("unknown slot %s" % sid)
+        self.results[sid] = res
+
+    def void_result(self, slot_id: str) -> None:
+        if slot_id not in self.results:
+            raise ValueError("no result at %s" % slot_id)
+        if slot_id.startswith(_PO + "se-") and self.bracket is not None:
+            inner = slot_id[len(_PO):]
+            semi = self.bracket._parse(inner)[0] == self.bracket.n_rounds - 1
+            if semi and _BRONZE in self.results:
+                raise ValueError("downstream %s already played — void it first" % _BRONZE)
+            self.bracket.void_result(inner)
+        elif slot_id != _BRONZE and self.phase != "pool":
+            raise ValueError("the playoffs have started — the pool's results stand")
+        del self.results[slot_id]
+
+    def retire(self, entrant_id: str):
+        """One WAVE of walkovers, in the playoffs only. PURE — records nothing."""
+        return [Result(s.slot_id, s.b if s.a == entrant_id else s.a, (0, 0))
+                for s in self._playoff_slots() if s.a is not None and s.b is not None
+                and entrant_id in (s.a, s.b)]
+
+    def byes(self):
+        return []
+
+    def is_complete(self):
+        if self.phase == "pool":
+            return False
+        if self.bracket is None:
+            return True                                  # the leader was crowned
+        return self.bracket.is_complete() and (not self.bronze or _BRONZE in self.results)
+
+    def standings(self):
+        """The pool's table; once the playoffs run, the bracket's order on top of it."""
+        rows = self.table()
+        if self.phase == "pool":
+            return rows
+        if self.bracket is None:
+            top = list(self.playoff_seeds)
+        else:
+            top = [r["entrant"] for r in self.bracket.standings()]
+            if _BRONZE in self.results:
+                a, b = self._bronze_pair()
+                third = self.results[_BRONZE].winner
+                fourth = b if third == a else a
+                top = [e for e in top if e not in (a, b)]
+                top[2:2] = [e for e in (third, fourth) if e is not None]
+        by_id = {r["entrant"]: r for r in rows}
+        order = top + [r["entrant"] for r in rows if r["entrant"] not in top]
+        done = self.is_complete()
+        return [{**by_id[e], "rank": i + 1, "note": "winner" if done and i == 0 else ""}
+                for i, e in enumerate(order)]
+
+    def state(self):
+        br = self.bracket
+        results = {k: {"winner": v.winner, "legs": list(v.legs)} for k, v in self.results.items()}
+        a, b = self._bronze_pair() if self.bronze else (None, None)
+        return {"format": self.name, "phase": self.phase,
+                "results": {k: v for k, v in results.items() if not k.startswith(_PO)},
+                "open_pairs": len(_ready(self._pool_slots())) if self.phase == "pool" else 0,
+                "playoffs": None if self.playoff_size is None else {
+                    "size": self.playoff_size, "seeds": list(self.playoff_seeds),
+                    "legs_to_win": br.legs_to_win if br else None,
+                    "final_legs_to_win": br.final_legs_to_win if br else None,
+                    "n_rounds": br.n_rounds if br else 0,
+                    "rounds": br.rounds if br else [],
+                    "results": {k: v for k, v in results.items() if k.startswith(_PO)},
+                    "bronze": self.bronze, "bronze_pair": [a, b]},
+                "complete": self.is_complete()}
+
+
 def make_format(name: str, ordered: list[str], legs_to_win: int, final_legs_to_win=None,
                 **params) -> "Engine":
     for cls in _FORMATS:
@@ -1047,8 +1332,8 @@ def make_format(name: str, ordered: list[str], legs_to_win: int, final_legs_to_w
     raise ValueError("unknown format: %s" % name)
 
 
-_FORMATS = [SingleElim, RoundRobin, DoubleElim, GroupKnockout]
-# A running format: whichever of the four make_format built.
-Engine = SingleElim | RoundRobin | DoubleElim | GroupKnockout
+_FORMATS = [SingleElim, RoundRobin, DoubleElim, GroupKnockout, OpenPool]
+# A running format: whichever of these make_format built.
+Engine = SingleElim | RoundRobin | DoubleElim | GroupKnockout | OpenPool
 # The offline trainer's tournaments; group_knockout is ocdarts.com's online cups only.
-OFFLINE_FORMATS = ("single_elim", "round_robin", "double_elim")
+OFFLINE_FORMATS = ("single_elim", "round_robin", "double_elim", "open_pool")

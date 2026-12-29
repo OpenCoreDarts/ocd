@@ -34,9 +34,56 @@ test('a 409 admin_pin shows the pad and sends the call again once with the token
   assert.equal(out.ok, true)
   assert.deepEqual(sent, [{}, { 'X-OCD-Admin': 'tok-1' }])
   assert.deepEqual(asked, [{ admins: ADMINS, action: 'identity_free', purpose: 'admin' }])
-  // outside Settings the token is used once: nothing kept, and the board is told to drop it
+  // and it stays: the next call goes out with it and asks nobody
+  assert.equal(s.currentToken(), 'tok-1')
+  await s.withAdmin(async (h) => { sent.push(h); return OK })
+  assert.deepEqual(sent[2], { 'X-OCD-Admin': 'tok-1' })
+  assert.equal(asked.length, 1)
+  assert.deepEqual(locked, [])
+})
+
+test('one PIN lasts until 15 minutes pass without a tap', async () => {
+  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
+  for (let i = 0; i < 5; i++) { t += 14 * 60_000; s.touch() }
+  t += 14 * 60_000
+  assert.deepEqual(s.adminHeaders(), { 'X-OCD-Admin': 'tok-1' })
+  t += 60_001
+  assert.equal(s.currentToken(), null)
+  assert.deepEqual(locked, ['tok-1'])                              // the board drops it too
+})
+
+test('the board says how long a PIN lasts', async () => {
+  s.setAdminState({ owner: null, admins: [], protected: true, lock_on_play: false, copied_from: null,
+                    players: [], lines: [], you: null, pin_keep_s: 60 })
+  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
+  t += 61_000
+  assert.equal(s.currentToken(), null)
+})
+
+test('what asks every time shows the pad again, and Cancel leaves the session as it was', async () => {
+  const AGAIN = { ...ASK, body: { ...ASK.body, action: 'identity_forget', again: true } }
+  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
+  s.setPadPresenter(async (ask) => { asked.push(ask); return null })
+  const refused = await s.withAdmin(async () => AGAIN)
+  assert.equal(refused.status, 409)
+  assert.equal(asked[1].again, true)
+  assert.equal(s.currentToken(), 'tok-1')
+  s.setPadPresenter(async (ask) => { asked.push(ask); return 'tok-2' })
+  const out = await s.withAdmin(async (h) => (h['X-OCD-Admin'] === 'tok-2' ? OK : AGAIN))
+  assert.equal(out.ok, true)
+  assert.equal(s.currentToken(), 'tok-2')                          // one session: the newer PIN's
+  assert.deepEqual(locked, ['tok-1'])
+})
+
+test('while the screens are locked on Play a PIN approves one thing', async () => {
+  s.setAdminState({ owner: null, admins: [], protected: true, lock_on_play: true, copied_from: null,
+                    players: [], lines: [], you: null })
+  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
   assert.equal(s.currentToken(), null)
   assert.deepEqual(locked, ['tok-1'])
+  s.markLeavePlay()                                                // let off Play for 10 minutes
+  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
+  assert.equal(s.currentToken(), 'tok-1')
 })
 
 test('a cancelled pad sends nothing again', async () => {
@@ -47,22 +94,12 @@ test('a cancelled pad sends nothing again', async () => {
   assert.equal(out.status, 409)
 })
 
-test('in Settings one PIN serves the visit, until 2 minutes without a tap ', async () => {
-  s.beginSettings()
-  await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
-  assert.equal(s.currentToken(), 'tok-1')
-  t += 60_000; s.touch()
-  t += 100_000
-  assert.deepEqual(s.adminHeaders(), { 'X-OCD-Admin': 'tok-1' })   // 100 s since the last tap
-  t += 121_000
-  assert.equal(s.currentToken(), null)
-  assert.deepEqual(locked, ['tok-1'])
-})
-
-test('closing Settings or Lock ends the session', async () => {
+test('closing Settings keeps the session, Lock ends it', async () => {
   s.beginSettings()
   await s.withAdmin(async (h) => (h['X-OCD-Admin'] ? OK : ASK))
   s.endSettings()
+  assert.equal(s.currentToken(), 'tok-1')
+  s.lock()
   assert.equal(s.currentToken(), null)
   assert.deepEqual(locked, ['tok-1'])
   s.beginSettings()

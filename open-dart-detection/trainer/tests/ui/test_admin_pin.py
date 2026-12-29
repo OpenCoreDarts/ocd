@@ -114,3 +114,47 @@ def test_five_wrong_pins_say_when_to_try_again(ui):
     _type(ui, PIN)                                                      # even the right one waits
     expect(ui.locator("#pin-msg")).to_contain_text("Try again in")
     assert _http(_base(ui), "/identity/status?player=adwait")["claimed"] is False
+
+
+def test_one_pin_serves_the_next_approval_too(ui):
+    """Nobody types a PIN twice in a row: it stays open on this screen."""
+    _protect(ui)
+    _words_for(ui, "adwords")
+    _type(ui, PIN)
+    expect(ui.locator("#claim-restore-msg")).to_contain_text("linked")
+    assert ui.evaluate("fetch('/api/admin/v1/state').then(r => r.json())")["pin_keep_s"] == 900
+    ui.locator("#claim-close").click()
+    if ui.locator("#user-pane").is_visible():
+        ui.locator("#user-close").click()
+    ui.locator("#start-settings").click()
+    expect(ui.locator("#admins-open")).to_have_text(
+        "adowner's PIN stays open on this screen until 15 minutes pass without a tap. Lock ends it now.")
+    expect(ui.locator("#pin-pane")).to_be_hidden()
+    ui.locator("#admins-lock").click()
+    expect(ui.locator("#admins-open")).to_be_hidden()
+
+
+def test_removing_a_player_asks_every_time_and_cancel_removes_nothing(ui):
+    _protect(ui)
+    _words_for(ui, "adwords")
+    _type(ui, PIN)
+    expect(ui.locator("#claim-restore-msg")).to_contain_text("linked")
+    ui.locator("#claim-close").click()
+    base = _base(ui)
+    if not ui.locator("#user-pane").is_visible():
+        ui.locator("#user-chip").click()
+    ui.on("dialog", lambda d: d.accept())
+    remove = ui.locator("#user-list .roster-row[data-name='adwords'] .roster-rm")
+    remove.click()
+    expect(ui.locator("#pin-action")).to_have_text("Remove a Player ID from this board")
+    expect(ui.locator("#pin-msg")).to_have_text("This asks for a PIN every time. Enter adowner's PIN")
+    ui.locator("#pin-close").click()
+    expect(ui.locator("#user-msg")).to_contain_text("nothing removed")
+    assert _http(base, "/identity/status?player=adwords")["claimed"] is True
+    expect(remove).to_be_visible()
+    remove.click()
+    with ui.expect_request("**/api/admin/v1/unlock") as sent:
+        _type(ui, PIN)
+    assert sent.value.post_data_json["action"] == "identity_forget", "the board has to know what the PIN is for"
+    expect(remove).to_have_count(0)
+    assert _http(base, "/identity/status?player=adwords")["claimed"] is False
