@@ -1,7 +1,9 @@
 """Stats OFF pipeline: tracked writes, exit gates, /stats/run recap fields."""
+import json
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from calibration.board_geometry import score_parts
@@ -655,6 +657,57 @@ def test_teams_deciding_game_over_skips_board(tmp_path):
     assert any(e["type"] == "game_over" for e in d["events"]), d["events"]
     assert sub.highscores == []
     assert sub.elos == []
+
+
+def _shared_leg(tmp_path, mode, **cfg):
+    """Ann and Cat take 501 in nine darts, six of them Ann's. Returns (client, store, run id)."""
+    c, _sub = _app(tmp_path)
+    r = c.post("/game/new", json={"mode": mode, "player": "Ann", "config": {
+        "players": TEAM_PLAYERS, "teams": TEAMS, "start": 501, **cfg}})
+    assert r.status_code == 200, r.text
+    low = ["S1"] * 3
+    for visit in (["T20"] * 3, low, ["T20"] * 3, low, ["T20", "T19", "D12"]):
+        for bed in visit:
+            d = c.post("/throw", json={"confirmed_mm": _mm(bed)}).json()
+        c.post("/visit/new")
+    assert d["state"]["is_over"] and d["state"]["winner_team"] == 0
+    return c, StatsStore(str(tmp_path)), r.json()["run_id"]
+
+
+ONE_GAME = ("x01", {})
+WITH_LEGS = ("match501", {"legs": 1, "ranked": False, "starter_mode": "off"})
+
+
+@pytest.mark.parametrize("mode,cfg", [ONE_GAME, WITH_LEGS], ids=["one game", "with legs"])
+def test_a_finished_two_against_two_is_finished_in_the_statistics(tmp_path, mode, cfg):
+    """The rows of one game without legs stayed open, and the next game made them `abandoned`."""
+    c, store, run = _shared_leg(tmp_path, mode, **cfg)
+    c.post("/game/new", json={"mode": "count_up", "player": "Ann", "config": {}})
+    rows = [g for g in store.games(include_untracked=True) if g["run_id"].startswith(run)]
+    assert rows and {g["status"] for g in rows} == {"finished"}
+    assert all(g["summary"]["teams"] == TEAMS and g["summary"]["winner_team"] == 0 for g in rows)
+    store.close()
+
+
+@pytest.mark.parametrize("mode,cfg", [ONE_GAME, WITH_LEGS], ids=["one game", "with legs"])
+def test_a_leg_two_players_share_is_nobodys_best_leg(tmp_path, mode, cfg):
+    """Ann threw six of the pair's nine darts: no "501 in 6 darts" on her page or her result. What
+    she threw herself counts: her average, and her finish."""
+    c, store, run = _shared_leg(tmp_path, mode, **cfg)
+    page = c.get("/stats/player", params={"player": "ann", "mode": mode + ":501_do"}).json()
+    said = json.dumps(page)
+    assert "best leg" not in said and "high checkout 141" in said
+    darts = [t for s in page["sections"] for b in s["blocks"] if b["kind"] == "tiles"
+             for t in b["items"] if t["label"] == "Darts / leg"]
+    assert darts and darts[0]["value"] is None
+    from trainer.stats import recap
+    body = recap.build_recap(store, run)
+    hero = body["by_player"]["ann"]["hero"]
+    assert hero["value"] == 160.5                              # 180 + 141 in six darts
+    assert "perfect" not in json.dumps(body) and "won in" not in json.dumps(body)
+    if body.get("match"):
+        assert {p["fastest_leg"] for p in body["match"]["players"]} == {None}
+    store.close()
 
 
 def test_flush_visit_teams_mixed_stats_off_skips_only_off_seat(tmp_path):

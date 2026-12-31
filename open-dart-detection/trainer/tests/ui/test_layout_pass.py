@@ -190,6 +190,7 @@ def test_dart_slots_stretch_when_the_objective_hides(ui):
     full row. Tall portrait: the row they share with the status."""
     from .test_modes import start_mode
     start_mode(ui, "match501")
+    expect(ui.locator("#objective")).to_be_hidden()          # the new game is drawn, not only started
     for vp in ({"width": 1920, "height": 1200}, {"width": 1200, "height": 1920}):
         ui.set_viewport_size(vp)
         ui.wait_for_timeout(150)

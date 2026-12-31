@@ -52,6 +52,21 @@ def test_a_tapped_card_shows_that_players_visits_and_nothing_moves(ui, vp):
     assert ui.evaluate(MEASURE) == before, "something moved when the sheet closed"
 
 
+def test_a_pairs_card_opens_the_visits_of_both_partners(ui):
+    four, teams = ["ann", "bob", "cat", "dan"], [["ann", "cat"], ["bob", "dan"]]
+    _post(ui, "/game/new", {"mode": "match501", "player": "ann", "config": {
+        "players": four, "teams": teams, "legs": 1, "ranked": False, "starter_mode": "off"}})
+    for scores in (["T20"] * 3, ["S5"] * 3, ["T19"] * 3, ["S1"] * 3):
+        _visit(ui, scores)
+    ui.reload()
+    ui.locator('[data-vs-seat="0"]').click(timeout=8_000)
+    sheet = ui.locator("#vs-host .vs-sheet")
+    expect(sheet).to_have_attribute("aria-label", "ann + cat's visits")
+    expect(sheet).to_contain_text("T20 · T20 · T20")
+    expect(sheet).to_contain_text("T19 · T19 · T19")
+    expect(sheet).not_to_contain_text("1 · 1 · 1")          # dan's
+
+
 def test_the_sheet_closes_on_its_cross_on_escape_and_on_the_next_dart(ui):
     _match(ui, ["ann", "bob"])
     sheet = ui.locator("#vs-host .vs-sheet")

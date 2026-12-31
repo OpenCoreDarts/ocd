@@ -203,7 +203,7 @@ test('Party Tournament takes 4 to 16 players and opens Tournaments, not a game',
   assert.equal(shelfTileUnavailable(t, 4, false), null)
   assert.equal(shelfTileUnavailable(t, 16, false), null)
   assert.match(shelfTileUnavailable(t, 17, false)!, /needs 4–16 players — uncheck some/)
-  assert.match(shelfTileUnavailable(t, 4, true)!, /switch to 4 Players/)
+  for (const n of [4, 6, 8, 10]) assert.equal(shelfTileUnavailable(t, n, true), null, 'pairs have a tournament of their own')
 })
 
 test('Handicap On hides the legs opts that single-leg build ignores; who throws first stays', () => {
@@ -469,8 +469,13 @@ test('shelfTileUnavailable and shelfWhyText cover 0–4 players and 2v2 Teams', 
   assert.ok(shelfTileUnavailable(byMode('pin_sniper'), 4, true))
   assert.match(shelfTileUnavailable(byMode('golf'), 4, true)!, /free-for-all/)
   assert.match(shelfTileUnavailable(byMode('pin_sniper'), 4, true)!, /free-for-all/)
-  assert.match(shelfWhyText(PRIMARY_SHELF, 4, true), /2v2 Teams supports X01, Cricket, Tic-Tac-Toe, and Scram/)
-  assert.match(shelfWhyText(PARTY_SHELF, 4, true), /2v2 Teams supports X01, Cricket, Tic-Tac-Toe, and Scram/)
+  assert.match(shelfWhyText(PRIMARY_SHELF, 4, true), /^2v2 Teams play X01, Cricket, Tic-Tac-Toe, Scram, Party 501 and Party Tournament — switch to 4 Players/)
+  assert.match(shelfWhyText(PARTY_SHELF, 4, true), /^2v2 Teams play X01, Cricket, Tic-Tac-Toe, Scram, Party 501 and Party Tournament/)
+  // six, eight and ten can pair up too: Party 501 is the game for that
+  assert.equal(shelfTileUnavailable(byMode('party501'), 4, true), null)
+  assert.equal(shelfTileUnavailable(byMode('party501'), 6, true), null)
+  assert.equal(shelfTileUnavailable(byMode('x01'), 6, true), 'X01 is free-for-all — switch to 6 Players')
+  assert.match(shelfWhyText(PRIMARY_SHELF, 6, true), /^3 Pairs play Party 501 and Party Tournament — switch to 6 Players/)
   // Party 501 has no player limit; ordinary modes still cap at 4, so 5+ checked leaves only it.
   assert.equal(shelfTileUnavailable(byMode('party501'), 5, false), null)
   assert.equal(shelfTileUnavailable(byMode('party501'), 9, false), null)

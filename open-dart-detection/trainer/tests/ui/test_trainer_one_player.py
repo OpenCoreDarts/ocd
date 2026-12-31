@@ -145,7 +145,7 @@ def test_a_drill_from_a_play_result_is_what_repeat_repeats(ui):
 
 def test_a_repeated_2v2_leaves_play_on_2v2(ui):
     """Play's home opens on 4 Players after a reload; the game repeated is a 2v2, and so is the home
-    it goes back to."""
+    it goes back to. The partners stay, the next player starts."""
     four = ["ann", "bob", "cat", "dan"]
     teams = [["ann", "cat"], ["bob", "dan"]]
     _ensure_players(ui, four)
@@ -159,7 +159,8 @@ def test_a_repeated_2v2_leaves_play_on_2v2(ui):
     expect(ui.locator("#start")).to_be_hidden(timeout=10_000)
     _repeat(ui)
     again = _run(ui, after=first)
-    assert again["state"]["teams"] == teams, again["state"]
+    assert again["state"]["teams"] == [["bob", "dan"], ["cat", "ann"]], again["state"]
+    assert again["state"]["players"] == ["bob", "cat", "dan", "ann"], again["state"]
     _start_overlay_gone(ui)
     ui.click("#newgame")
     ui.click("#abandon-yes")
@@ -173,12 +174,12 @@ def test_a_result_offers_to_repeat_its_own_game_only(ui):
     _open_recap(ui)
     expect(ui.locator("#summary-play-pick")).to_be_visible()
     expect(ui.locator("#summary-play-again")).to_be_hidden()
-    expect(ui.locator("#summary-play-swap")).to_be_hidden()
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()
     # the same result once the stored game is the one shown
     _remember(ui, "dt_last_game", "x01", ["ann"], start=170)
     _open_recap(ui)
     expect(ui.locator("#summary-play-again")).to_be_visible()
-    expect(ui.locator("#summary-play-swap")).to_be_hidden()          # one player has no order to swap
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()       # one player has no order to shuffle
 
 
 def test_an_online_result_offers_none_of_plays_keys(ui):
@@ -206,7 +207,7 @@ def test_an_online_result_offers_none_of_plays_keys(ui):
     expect(ui.locator("#summary-pane")).to_be_visible(timeout=10_000)
     expect(ui.locator("#summary-lb")).to_have_text("Standings")
     expect(ui.locator("#summary-play-again")).to_be_hidden()
-    expect(ui.locator("#summary-play-swap")).to_be_hidden()
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()
 
 
 # ── Play: Ranked ──

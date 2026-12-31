@@ -1349,6 +1349,20 @@ class Submitter:
         self._wake.set()
         return None
 
+    def withdraw_scores(self, runs) -> int:
+        """Set aside what still waits to be sent about the result of these runs: the dart that finished
+        them was taken back. Returns how many there were."""
+        gone, n = set(runs), 0
+        for path in self.outbox.pending():
+            try:
+                job = self.outbox.load(path)
+                if job.get("kind") in ("highscore", "elo") and (job.get("payload") or {}).get("run_id") in gone:
+                    self._aside(path, "the dart that finished the game was taken back")
+                    n += 1
+            except (OSError, ValueError):
+                continue                       # sent or moved in the meantime
+        return n
+
     def post_elo(self, payload: dict) -> None:
         """Queue a match result for background Elo upload (returns immediately). `payload` is
         what central's /v1/elo takes: winner, loser, rig_id, legs_to_win, legs, start, run_id."""
@@ -2577,6 +2591,7 @@ class NullCentral:
     def post_feedback_note(self, ref: str) -> None: return None
     def attach_feedback_history(self, history) -> None: return None
     def post_highscore(self, payload: dict) -> None: return None
+    def withdraw_scores(self, runs) -> int: return 0
     def post_elo(self, payload: dict) -> None: return None
     def post_calibration(self, payload: dict) -> None: return None
     def post_identity_claim(self, player_id: str) -> None: return None

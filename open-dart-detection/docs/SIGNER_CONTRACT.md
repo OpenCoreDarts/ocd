@@ -245,7 +245,7 @@ household pass:  {"pubkey": "…", "created_at": 1790000000, "name": "…", "sig
 `"c"` is consent only when it is **exactly the integer 1** and the challenge carries a non-empty
 string `rig_pk`. Content is then `ocd-consent:v1:` plus that key. `true` does not count. Anything
 else, including a missing `"c"`, leaves content `""` (play-only). Vector "answer QR with c"
-rebuilds event id `11f88da193523d46f7b3a94760d285a4bc3f3c9e2f380376a40f81a111f51826`.
+rebuilds event id `8c915ba81d153faf5c497477823ab15e0ccdbf28c4be50b22b25f95840767702`.
 
 The board rebuilds the whole event from its own challenge (`d`, `guest`, `venue`, `nonce`, the two
 scopes) plus these fields — for a household slot it inserts `["length", "permanent"]` itself, so the

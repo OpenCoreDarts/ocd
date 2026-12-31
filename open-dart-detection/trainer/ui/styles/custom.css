@@ -151,11 +151,11 @@
   font-size:.92rem;line-height:1}
 /* Rounded on top only: the bottom row sits square. */
 #match-board .cr-wrap{border-radius:var(--radius) var(--radius) 0 0;overflow:hidden}
-/* Whose turn: the SAME green ring as the 501 card rail, drawn
+/* Whose turn: the SAME ring as the score cards', in the opposite of the player's colour, drawn
    around the whole active row. An outline on the tr renders as ONE rect in Chromium —
    unlike per-cell borders, which degenerated into row separators (why the old left-bar
    idiom existed). Negative offset keeps it inside the row so .cr-wrap never clips it. */
-#match-board .cr tr.cr-on{outline:2px solid rgb(var(--c-ok-text));outline-offset:-2px}
+#match-board .cr tr.cr-on{outline:4px solid var(--turn-c,rgb(var(--c-ok-text)));outline-offset:-4px}
 
 /* Tic-Tac-Toe grid — 3×3 of board numbers; claimed cells take the owner's colour. */
 #match-board .ttt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
@@ -290,9 +290,9 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
 .pcard-name{font-size:var(--card-name,.875rem);line-height:1.15;opacity:.9}
 .pcard-score{font-size:var(--card-fs,2.75rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 /* who threw first in this leg — a dot before the name, in the card's own ink */
-.pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn{box-shadow:0 0 0 4px rgb(var(--c-ok-text))}
 .mp-avg{font-size:.8rem;line-height:1;font-weight:700;opacity:.85;margin-top:.15rem}
 .mb-line{margin-top:.25rem}
+.pcards+.mb-line{margin-top:.5rem}      /* clear of the frame round the thrower's card */
 .mb-note{font-size:.875rem;line-height:1.25}
 /* Scram: the side's role on its card, and every target in ONE row under the cards — a closed one
    struck through. Seven targets or twenty, the row never wraps (it would push the panel). */
@@ -307,7 +307,7 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
 .opening-claim{border-radius:var(--radius);padding:.15rem .55rem;font-weight:700;font-size:.875rem;line-height:1.2}
 .opening-claim.is-throwing{box-shadow:0 0 0 2px rgb(var(--c-accent-text))}
 @media (orientation:landscape){
-  .pcards:not([data-n="1"],[data-n="2"]){grid-template-columns:minmax(0,1fr);gap:.3rem}
+  .pcards:not([data-n="1"],[data-n="2"]){grid-template-columns:minmax(0,1fr)}
   .pcards:not([data-n="1"],[data-n="2"])>.pcard{flex-direction:row;align-items:center;gap:.6rem;
     height:var(--card-row,2.75rem);padding:0 .8rem;text-align:left}
   .pcards:not([data-n="1"],[data-n="2"])>.pcard.is-turn{height:var(--card-row-turn,4.5rem)}
@@ -331,8 +331,7 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
 #match-board{--many-ring:8px}
 @media (orientation:portrait) and (max-width:599px){#match-board{--many-ring:6px}}
 #match-board:has(.pcards[data-many="1"]){max-height:min(48vh,22rem);overflow-y:auto;overscroll-behavior:contain;padding:var(--many-ring)}
-#match-board .pcards[data-many="1"]{grid-template-columns:repeat(var(--many-cols),minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:var(--many-ring);--many-cols:3}
-#match-board .pcards[data-many="1"]>.pcard.is-turn{box-shadow:0 0 0 var(--many-ring) rgb(var(--c-ok-text))}
+#match-board .pcards[data-many="1"]{grid-template-columns:repeat(var(--many-cols),minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:calc(var(--many-ring) + 2px);--many-cols:3;--turn-out:var(--many-ring)}
 @media (orientation:portrait){#match-board .pcards[data-many="1"]:not([data-n="5"],[data-n="6"]){--many-cols:4}}
 @media (orientation:landscape){#match-board .pcards[data-many="1"]:is([data-n="5"],[data-n="6"]){--many-cols:2}}
 #match-board .pcards[data-many="1"]>.pcard{flex-direction:column;align-items:stretch;height:auto;min-height:calc(var(--card-row,2.75rem) + .4rem);
@@ -342,12 +341,16 @@ html:has(#stale-tab-banner:not(.hidden)) #relay-lane-status{top:2.25rem}
 #match-board .pcards[data-many="1"]>.pcard .mp-avg{font-size:.62rem;line-height:1.05;margin-top:.05rem}
 /* The visit so far sits in the name's row, clear of the score; the name gives it the room. */
 #match-board .pcards[data-many="1"]>.pcard>.sc-visit{font-size:.85rem;line-height:1;top:.1rem;right:.15rem;padding:.05rem .2rem}
-#match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:2.4rem}
+#match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty),>.sc-next)>.pcard-name{padding-inline:2.4rem}
+/* Among many names nobody follows the order by eye, so the card after the thrower's says "next", in the
+   corner where the thrower's has the visit. */
+#match-board .pcards[data-many="1"]>.pcard>.sc-next{position:absolute;top:.1rem;right:.15rem;padding:.1rem .25rem;
+  border-radius:var(--radius);background:rgb(var(--c-app) / .85);color:rgb(var(--c-ink-bright));font-size:.7rem;font-weight:700;line-height:1}
 /* A narrow card (a phone, a small tablet lying down) has no room on both sides: the name starts at the
    left, turn or not, so it does not move. */
 @media (orientation:portrait) and (max-width:599px),(orientation:landscape) and (max-width:1199px){
   #match-board .pcards[data-many="1"]>.pcard>.pcard-name{text-align:left}
-  #match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty))>.pcard-name{padding-inline:0 2.1rem}
+  #match-board .pcards[data-many="1"]>.pcard:has(>.sc-visit:not(:empty),>.sc-next)>.pcard-name{padding-inline:0 2.1rem}
 }
 
 /* THE SCORE CARD's shared layout lives in styles/match-ui.css (one rule set
@@ -702,6 +705,29 @@ html[data-viewer] #viewer-wait p{font-size:1.75rem;color:rgb(var(--c-ink-muted))
 html[data-viewer="on"] #viewer-wait p{visibility:hidden}
 html[data-viewer] :is(#start,#ocd-view-bar,#play-root,#tournaments-root,#mic-recording,#offline-banner,#stale-tab-banner,#summary-id-nudge,#summary-play-nudge,#summary-sharing){display:none!important}
 html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
+/* a phone that follows a tournament: one page over everything, and it scrolls */
+#follow{display:none}
+html[data-viewer="follow"] #viewer-wait{display:none}
+html[data-viewer="follow"] #follow{display:block;position:fixed;inset:0;z-index:46;overflow-y:auto;background:rgb(var(--c-app))}
+html[data-viewer="follow"] #follow,html[data-viewer="follow"] #follow *{pointer-events:auto!important}
+.fo-col{display:grid;gap:16px;max-width:46rem;margin:0 auto;
+  padding:calc(16px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px))}
+.fo-col>*{min-width:0}
+#follow h1{font-size:1.5rem;font-weight:800;color:rgb(var(--c-ink-bright));overflow-wrap:anywhere}
+#follow h2{font-size:.875rem;font-weight:600;color:rgb(var(--c-ink-muted));margin-bottom:6px}
+#follow-meta{font-size:.875rem;color:rgb(var(--c-ink-muted))}
+#follow-lost{padding:10px 12px;border-radius:var(--radius);background:rgb(var(--c-warn-soft));color:rgb(var(--c-warn-text));font-weight:600}
+#follow-live,#follow-next{padding:12px 14px;border-radius:var(--radius);background:rgb(var(--c-surface-1))}
+.fo-side{display:flex;align-items:center;gap:12px;padding:6px 10px;border-radius:var(--radius);border:2px solid transparent}
+.fo-side.is-turn{border-color:rgb(var(--c-accent-text))}
+.fo-name{flex:1;min-width:0;font-size:1.25rem;font-weight:700;overflow-wrap:anywhere}
+.fo-legs{flex:none;min-width:1.75rem;text-align:center;border-radius:var(--radius);background:rgb(var(--c-surface-3));font-weight:700;font-variant-numeric:tabular-nums}
+.fo-left{flex:none;min-width:4.5rem;text-align:right;font-size:2rem;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.fo-darts{margin:6px 10px 0;font-size:1rem;color:rgb(var(--c-ink))}
+.fo-sub{margin:2px 10px 0;font-size:.875rem;color:rgb(var(--c-ink-muted))}
+#follow-table{display:grid;gap:16px}
+#follow-table>*{min-width:0}
+.fo-pair{font-size:1.25rem;font-weight:700;overflow-wrap:anywhere}
 
 /* short portrait: Chrome on the SM-T510 leaves 1112 px, a phone less */
 @media (orientation:portrait) and (max-height:1150px){
@@ -888,7 +914,11 @@ html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
 /* The per-row factors of belt 1. Unregistered custom properties are substituted as written,
    so the cqw resolves on the BUTTON, against its own row container. */
 #action-main{--btn-cqw:5.2cqw}      /* sign face: "✓ Confirm visit" is 8.9em over half a row (two keys) */
-#action-main:has(>:is(#share,#skip-player):not(.hidden)){--btn-cqw:4.3cqw}      /* up to three keys share the row */
+#action-main:has(>:is(#share,#skip-player,#game-players):not(.hidden)){--btn-cqw:4.3cqw}      /* up to three keys share the row */
+#action-main:has(>#undo-skip:not(.hidden)):has(>#game-players:not(.hidden)){--btn-cqw:3.5cqw}      /* four */
+/* Confirm with darts missing: the question's two keys have the row to themselves */
+#action-main:has(>#short-pass:not(.hidden)){grid-template-columns:minmax(0,1fr) minmax(0,2fr);--btn-cqw:5.2cqw}
+#action-main:has(>#short-pass:not(.hidden))>.ctl-btn:not(.ctl-ask){display:none}
 #dart-count-family{--btn-cqw:4.5cqw}
 /* 💥's choice: two answers of two lines each and a narrow Cancel, in the row's
    own place. "Hit the board," is the widest line (~7.3em bold, measured) over 2/5 of the row → 4.6cqw;
@@ -924,7 +954,7 @@ html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
    releases inset-0's bottom so the explicit height wins. #glow lives inside
    #game-shell now (absolute inset 0), so it inherits that box.
    test_fullscreen_surfaces_are_dvh_sized_like_the_game_shell keeps this list complete. */
-#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#callouts-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#relay-error{height:100dvh;bottom:auto}
+#start,#play-root,#tournaments-root,#lb-pane,#help-pane,#guide,#settings-pane,#setup-pane,#stats-pane,#calib-pane,#cameras-pane,#abandon-pane,#sharing-pane,#fb-pane,#reports-pane,#orient-pane,#claim-pane,#guest-pane,#callouts-pane,#user-pane,#summary-pane,#play-opts-pane,#big-pane,#pin-pane,#howto-pane,#join-pane,#game-players-pane,#follow-pane,#relay-error{height:100dvh;bottom:auto}
 
 /* Guest PIN pad (Play v2 Track D) */
 .pin-dots{font-variant-numeric:tabular-nums;letter-spacing:.35em;font-size:2rem;font-weight:700;
@@ -981,17 +1011,37 @@ html[data-viewer] *{pointer-events:none!important;scrollbar-width:none}
 .play-teams-seg>button{flex:1 1 auto;min-width:7rem}
 .play-team-chips{display:flex;flex-wrap:wrap;gap:.5rem}
 .play-team-chip{flex:1 1 10rem;min-width:0;border-radius:var(--radius);padding:.55rem .75rem;
-  background:rgb(var(--c-surface-2));border:2px solid transparent}
-.play-team-chip[data-side="0"]{border-color:rgb(var(--c-accent))}
-.play-team-chip[data-side="1"]{border-color:rgb(var(--c-info))}
+  background:rgb(var(--c-surface-2));border:2px solid}
 .play-team-chip .play-team-chip-lab{font-size:.75rem;font-weight:700;letter-spacing:.04em;
   text-transform:uppercase;color:rgb(var(--c-ink-muted))}
 .play-team-chip .play-team-chip-names{font-weight:700;color:rgb(var(--c-ink-bright));
   font-size:.875rem;line-height:1.2}
 .play-teams-actions{display:flex;flex-wrap:wrap;gap:.35rem}
-.pcard-partner{font-size:.8rem;line-height:1.1;font-weight:600;opacity:.75;margin-top:.05rem}
-.cr-partner{font-size:.7rem;font-weight:600;opacity:.8;line-height:1.1;margin-top:.1rem}
-.pcards[data-teams="1"]>.pcard{min-height:var(--card-row-turn,4.5rem)}
+/* A pair on one card: both names in the name's row, shortened together when they do not fit. The two
+   wide cards have the height for a row each, so there neither runs on behind the score. */
+.sc-pair{display:inline-flex;gap:.25em;max-width:100%;vertical-align:bottom}
+.sc-pair>span{flex:0 1 auto;min-width:1.5em;overflow:hidden;text-overflow:ellipsis}
+.sc-pair>.sc-partner{opacity:.7;flex-shrink:4}
+.pcards[data-pairs="1"][data-n="2"]>.pcard{min-height:var(--card-row-turn,4.5rem)}
+.pcards[data-pairs="1"][data-n="2"] .sc-pair{display:inline-grid;gap:0;justify-items:start}
+.pcard.is-turn .sc-pair>span:not(.sc-partner){font-weight:700}
+@media (max-width:500px){.pcards[data-pairs="1"][data-n="2"] .sc-pair{font-size:.8rem}}
+/* A phone's card and a landscape one are too narrow for two names beside a centred score: the names have
+   the left, the score the bottom right and the visit badge the corner over it, so nothing covers a name. */
+@supports (width:1cqw){@media (max-width:500px),(orientation:landscape){
+  #match-board .pcards[data-pairs="1"][data-n="2"]>.sc-card{grid-template-columns:minmax(0,1fr) auto max-content}
+  #match-board .pcards[data-pairs="1"][data-n="2"] .sc-name{width:auto;max-width:100%;margin-right:0;padding-right:.3rem;
+    -webkit-mask-image:none;mask-image:none}
+  #match-board .pcards[data-pairs="1"][data-n="2"] .sc-legs{grid-column:2;align-self:end}
+  #match-board .pcards[data-pairs="1"][data-n="2"] .sc-score{grid-column:3;align-self:end;text-align:right;padding-right:0;
+    font-size:min(var(--card-fit),20cqw)}
+  #match-board .pcards[data-pairs="1"][data-n="2"] .sc-visit{position:absolute;top:.3rem;right:.35rem;margin:0}
+}}
+/* A phone has no row for the format line under these taller cards: it stood on the dart slots. */
+@media (max-width:500px){#match-board .pcards[data-pairs="1"][data-n="2"]+.mb-line{display:none}}
+/* Cricket's table: the pair in one line, in a wider first column */
+#match-board .cr[data-pairs="1"] .cr-name{width:7rem}
+.cr-on .sc-pair>span:not(.sc-partner){font-weight:700}
 .play-not-saved{display:inline-block;margin-left:.35rem;padding:.1rem .4rem;border-radius:var(--radius);
   font-size:.75rem;font-weight:600;background:rgb(var(--c-surface-2));color:rgb(var(--c-ink-muted));
   vertical-align:middle}
@@ -1230,9 +1280,91 @@ body:has(#fs-toggle:not([style*="display: none"])){--corner:72px}
 .su-msg{min-height:1.4em;padding-top:8px;text-align:center;font-size:1rem;color:rgb(var(--c-ink))}
 .su-msg.is-err{color:rgb(var(--c-danger-text));font-weight:600}
 .su-bar{display:flex;gap:12px;padding:10px 0 16px}
+/* three keys on a phone: the action takes a row of its own under the two ways out */
+@media (max-width:480px){
+  #abandon-pane .su-bar{flex-wrap:wrap}
+  #abandon-see:not(.hidden),.su-cancel:has(~#abandon-see:not(.hidden)){flex:1}
+  #abandon-see:not(.hidden)~#abandon-yes{flex-basis:100%}
+}
+/* everybody in the running game: name and score, and their key on the right */
+.gp-list{display:grid;gap:8px}
+.gp-list>li{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem;align-items:center;gap:0 12px;min-height:56px;
+  padding:6px 6px 6px 12px;border-radius:var(--radius);background:rgb(var(--c-surface-2))}
+.gp-name{font-weight:700;color:rgb(var(--c-ink-bright));overflow-wrap:anywhere}
+.gp-says{grid-row:2;font-size:.875rem;color:rgb(var(--c-ink-muted))}
+.gp-list button{grid-area:1/2/3/3;min-height:44px;border-radius:var(--radius);background:rgb(var(--c-surface-3));font-weight:700}
+/* the changing word on a key ("in" / "out", "1st"): its width is kept, so a tap moves no other key */
+.key-state{display:inline-block;min-width:2em;text-align:left}
 .su-bar>button{height:64px;border-radius:var(--radius);font-size:1rem}
 .su-start{flex:1;background:rgb(var(--c-accent));color:rgb(var(--c-accent-contrast));font-weight:800}
 .su-cancel{flex:0 0 9.5rem;background:rgb(var(--c-surface-3));border:1px solid rgb(var(--c-ink-muted))}
+
+/* ── WHO PLAYS WHOM (lib/fixtures): a tournament's groups, bracket and pairs, before the start and while it runs.
+   A bracket stands in columns joined by lines; on a narrow page its rounds stand under each other. */
+.tp{display:flex;flex-direction:column;gap:14px;min-width:0}
+.tp-cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+/* the matches of a pool that are played, folded in under its table */
+.tp-played>summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:700;color:rgb(var(--c-ink))}
+.tp-played>ul{display:grid;gap:4px}
+.tp-played li{padding:8px 12px;border-radius:var(--radius);background:rgb(var(--c-surface-1));font-size:.875rem;overflow-wrap:anywhere}
+/* the awards under the winner: beside each other, on a phone two and one */
+.tp-awards{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-bottom:14px}
+.tp-awards>div:last-child:nth-child(odd){grid-column:1/-1}
+@media(min-width:640px){.tp-awards{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}.tp-awards>div:last-child:nth-child(odd){grid-column:auto}}
+.tp-awards>div{padding:10px 14px;border-radius:var(--radius);background:rgb(var(--c-surface-1));min-width:0}
+.tp-award-what{font-size:.75rem;color:rgb(var(--c-ink-muted))}
+.tp-award-big{font-size:1.5rem;line-height:1.2;font-weight:800;color:rgb(var(--c-ink-bright));overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.tp-award-small{font-size:.875rem;overflow-wrap:anywhere}
+.tp-n{flex:none;font-size:.75rem;font-variant-numeric:tabular-nums;color:rgb(var(--c-ink-muted))}
+.tp-from{font-weight:400;color:rgb(var(--c-ink-muted))}
+.tp-name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.tp-won{color:rgb(var(--c-ok-text))}
+.tp-lost{font-weight:400;color:rgb(var(--c-ink-muted))}
+.tp-res{flex:none;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.tp-live{flex:none;font-size:.75rem;font-weight:600;color:rgb(var(--c-warn-text))}
+.tp-cap{font-size:.75rem;color:rgb(var(--c-ink-muted))}
+.tp-round{font-size:.875rem;font-weight:600;color:rgb(var(--c-ink))}
+.tp-key{min-height:44px;min-width:0;padding:4px 12px;border-radius:var(--radius);border:1px solid rgb(var(--c-ink-muted));background:rgb(var(--c-surface-2));font-weight:600;text-align:left;overflow-wrap:anywhere}
+.tp-key[aria-pressed="true"]{border-color:rgb(var(--c-info-text));box-shadow:0 0 0 1px rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
+.tp-key:focus-visible{outline:3px solid rgb(var(--c-info-text));outline-offset:2px}
+.tp-names{display:flex;flex-wrap:wrap;gap:8px}
+.tp-rows{display:grid}
+.tp-row{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 0;border-bottom:1px solid rgb(var(--c-line)/.4)}
+.tp-row:last-child{border-bottom:0}
+.tp-row>.tp-n{width:1.5rem}
+.tp-pair{flex:1;min-width:0}
+.tp-pair>.tp-cap{display:block}
+.tp [data-start]{min-height:44px}
+.tp-tbl{display:grid;gap:2px}
+.tp-table{display:grid;grid-template-columns:1.25rem minmax(0,1fr) 2.75rem 2rem;gap:8px;align-items:center;min-height:28px;font-variant-numeric:tabular-nums}
+.tp-table>:nth-child(n+3){text-align:right}
+.tp-table.tp-from{font-size:.75rem}
+.tp-card{flex:1;min-width:0;display:grid;gap:4px;padding:8px 10px;border-radius:var(--radius);background:rgb(var(--c-surface-2))}
+.tp-bye{background:transparent;border:1px dashed rgb(var(--c-line))}
+.tp-seat{display:flex;align-items:center;gap:8px;min-width:0;min-height:24px}
+.tp-seat>.tp-key{flex:1;background:rgb(var(--c-surface-1))}
+.tp-tree,.tp-col,.tp-spots{display:flex;flex-direction:column;min-width:0}
+.tp-tree{gap:14px}
+.tp-col{gap:8px}
+.tp-spots{gap:8px}
+.tp-spot{display:flex;align-items:center;min-width:0}
+.tp-col>[aria-hidden]{display:none}
+.tp-rounds{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+@media (min-width:700px){
+  .tp-tree{flex-direction:row;gap:28px}
+  .tp-tree>.tp-col{flex:1 1 0}
+  .tp-col>[aria-hidden]{display:block}
+  .tp-tree .tp-spots{flex:1;gap:0}
+  .tp-tree .tp-spot{flex:1 1 0;padding:4px 0;position:relative}
+  /* out of a match to the middle of the gap, then half-way to its neighbour; and from there into the next */
+  .tp-joined .tp-spot::after{content:"";position:absolute;left:100%;width:14px;height:50%;border:solid rgb(var(--c-ink-faint));border-width:0}
+  .tp-joined .tp-spot:nth-child(odd)::after{top:50%;border-width:2px 2px 0 0}
+  .tp-joined .tp-spot:nth-child(even)::after{bottom:calc(50% - 2px);height:calc(50% + 2px);border-width:0 2px 2px 0}
+  .tp-after .tp-spot::before{content:"";position:absolute;right:100%;top:50%;width:14px;border-top:2px solid rgb(var(--c-ink-faint))}
+}
+/* the way on stays in reach under a long plan */
+.tp-bar{position:sticky;bottom:0;display:flex;gap:12px;padding:10px 0;background:rgb(var(--c-app))}
+.tp-bar>button{min-height:56px}
 @media (max-height:700px){
   .su-page{padding-top:calc(8px + env(safe-area-inset-top,0px))}.su-head{margin-bottom:8px}.su-title{font-size:1.3rem}
   .su-bar{padding:6px 0 10px}.su-bar>button{height:52px}
@@ -1944,6 +2076,13 @@ body{font-family:var(--font-body);font-synthesis-weight:none}      /* the sign f
 @media (max-width:400px){
   .home-title .home-mark{display:none}
   .home-title .home-bull{display:block}
+}
+/* the page says the running match on its own card; the strip would lie over the title */
+#tournaments-root:not(.hidden) ~ #t-match-strip{display:none}
+/* the longest view name, and a key beside it */
+@media (max-width:540px){
+  #tournaments-root .home-mark{display:none}
+  #tournaments-root .home-bull{display:block}
 }
 .su-title,.howto-title{font-family:var(--font-sign);font-weight:400;letter-spacing:0}
 #objective #gscore,#objective #dart-score,.pcard-score,.bull-score,.bull-headline,.sum-fig,#dart-crop-cap{

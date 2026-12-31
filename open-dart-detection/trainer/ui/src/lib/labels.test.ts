@@ -41,7 +41,7 @@ test('recapHeading: 2v2 teams names both partners of the winning side', () => {
   const m501 = {
     game: 'match501', teams, winner_team: 1, winner: 'Bob', legs: [1, 2], legs_to_win: 2,
   }
-  assert.equal(recapHeading('match501', m501).title, '🏆 Bob + Dan wins 1–2!')
+  assert.equal(recapHeading('match501', m501).title, '🏆 Bob + Dan wins 2–1!')
   const cricket = {
     game: 'cricket', multiplayer: true, teams, winner_team: 1, winner: 'Bob + Dan',
   }
@@ -140,6 +140,7 @@ test('a place is written as people say it, and an open player shows the points l
   assert.equal(rankFigure({ metric: 9 }), '9')
   assert.equal(rankFigure({ metric: 9, left: 40 }), '40 left')
   assert.equal(rankFigure({ metric: 9, left: 0 }), '0 left')
+  assert.equal(rankFigure({ metric: 9, left: 49, sits_out: true }), '49 left, sat out')
 })
 
 test('catchUpMsg explains who finished and how many darts the chaser has to win or tie', () => {
@@ -170,4 +171,20 @@ test('catchUpMsg explains who finished and how many darts the chaser has to win 
     catchUpMsg({ game: 'x01', is_over: false, current: 2, current_player: 'Nia', darts: [39, 39, 39], catch_up_by: { player: 'Don', darts: 39 } }),
     'Catch-up round · Don won (39 darts) — Nia plays out final visit',
   )
+})
+
+test('the result of a Party 501 says what was played', () => {
+  const said = (over: object, ...each: object[]) =>
+    recapHeading('party501', { game: 'party501', multiplayer: true, winner: 'ann', standings: [{ player: 'ann' }], per_player: each, ...over }).sub
+  const p = { start: 301, out: 'double', double_in: false }
+  assert.equal(said({}, p, p, p), 'Party 501 · 301 · double-out')
+  assert.equal(said({}, { ...p, double_in: true }, { ...p, double_in: true }), 'Party 501 · 301 · double in · double-out')
+  assert.equal(said({}, p, { ...p, start: 501 }), 'Party 501 · own rules per player')
+})
+
+test('a won match reads the winner’s legs first, whichever seat they had', () => {
+  const m = { game: 'match501', players: ['ann', 'bob'], winner: 'bob', legs: [1, 2] }
+  assert.equal(recapHeading('match501', m).title, '🏆 bob wins 2–1!')
+  assert.equal(recapHeading('match501', { ...m, players: null, teams: [['ann', 'cat'], ['bob', 'dan']], winner_team: 1 }).title,
+    '🏆 bob + dan wins 2–1!')
 })

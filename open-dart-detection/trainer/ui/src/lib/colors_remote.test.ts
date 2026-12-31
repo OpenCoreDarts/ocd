@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gameColors, setRemoteColors, PALETTE } from './colors.ts'
+import { accent, gameColors, setRemoteColors, PALETTE, PICKER_COLORS } from './colors.ts'
 
 // The online match's colours apply to a game of exactly those seats, and are held
 // between full envelopes until the match is left.
@@ -29,4 +29,12 @@ test('a colour that is not #rrggbb never reaches a card', () => {
   setRemoteColors(['ann', 'bob'], ['red;background:url(x)', null])
   assert.deepEqual(gameColors(['ann', 'bob']), [PALETTE[0], PALETTE[1]])
   setRemoteColors(null, null)
+})
+
+test('ten players get ten colours, and the picker offers exactly these', () => {
+  const ten = Array.from({ length: 10 }, (_x, i) => 'p' + i)
+  setRemoteColors(null, null)
+  assert.equal(new Set(gameColors(ten)).size, 10)
+  assert.equal(accent('p9', 9), gameColors(ten)[9], 'the setup shows the colour the game will use')
+  assert.deepEqual(PICKER_COLORS, PALETTE)
 })

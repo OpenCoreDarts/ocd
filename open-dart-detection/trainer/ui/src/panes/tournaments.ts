@@ -11,17 +11,26 @@ import { boardJson, boardPost, req, rosterPlayers, said } from '../lib/api'
 import type { GameView, RosterEntry } from '../lib/types'
 import { closedName } from '../lib/player_status'
 import { hidePane } from '../app/panes'
+import { SCREENS } from '../lib/screen'
 import { viewNavChanged } from '../app/pane_nav'
 import { getView, registerView, setLaunchedFromView, setView } from '../app/views'
 import { st } from '../lib/state'
 import { zoomReset } from '../lib/board'
+import { isHostedSession } from '../lib/online/hosted_player'
+import { openFollowCode } from './follow_code'
+import { showHelp } from './help'
 import { validPlayer } from './users'
 import { startWithAnswers } from './sharing'
-import { createRequest, openCreateForm } from './tournament_create'
-import { openPlayoffs, playoffsRequest } from './tournament_playoffs'
-import { forgetReady, poolListHtml, poolMatches, poolTableHtml, renderReady, showAllMatches, startKey } from './tournament_pool'
-import { entrantName as nameOf, friendlyWhy, poolDoneText, poolMeta, type Slot } from '../lib/tournament_pool'
-import { TOURNAMENT, formatLabel, legsLabel, rulesText, tournamentValues } from '../lib/tournament_setup'
+import { createRequest, createTime, openCreateForm, playersListed } from './tournament_create'
+import { drawnPlaces, openOverview, shuffleDraw, startRequest, tapPlace, type Draft } from './tournament_overview'
+import { closeFinals, finalsChangeable, finalsDue, finalsRequest, openFinals } from './tournament_finals'
+import { closePlayoffs, openPlayoffs, playoffsRequest } from './tournament_playoffs'
+import { forgetReady, poolListHtml, poolMatches, renderReady, showAllMatches, startKey } from './tournament_pool'
+import { metaLine, metaText, paintPlayed, roundsHtml, standingsHtml, tableFirst } from './tournament_view'
+import { isDoubles, isPoolFormat, playersNeeded, throwersLine } from '../lib/tournament_formats'
+import { entrantName as nameOf, friendlyWhy, lastMatchLine, pairsLine, poolDoneText, type Slot } from '../lib/tournament_pool'
+import { GROUPS_MAX, GROUPS_MIN, TOURNAMENT, formatLabel, legsLabel, rulesText, tournamentValues } from '../lib/tournament_setup'
+import { whereText } from '../lib/fixtures'
 import { seatRows } from '../lib/seat_rows'
 import type { SeatValues } from '../lib/setup_schema'
 import { boardFetch } from '../lib/transport'
@@ -36,20 +45,24 @@ export function currentView(): 'trainer' | 'play' | 'tournaments' {
 // Re-export so older imports of setView from tournaments keep working.
 export { setView }
 
-type Screen = 'list' | 'create' | 'detail'
+type Screen = 'list' | 'create' | 'plan' | 'detail'
 
 let screen: Screen = 'list'
 let activeTid: string | null = null
 /** Last full GET /tournament/{tid} payload — full re-render on every fetch.*/
 let detail: any = null
-/** Draw-order working copy (entrant_ids) before confirm.*/
-let drawOrder: string[] = []
+/** The overview shows a tournament that exists already (its players, not drawn), or a new one: ''.*/
+let planTid = ''
 /** Create was opened from Play: Cancel goes back there.*/
 let createFromPlay = false
 /** The playoffs step of an open pool is on screen.*/
 let choosingPlayoffs = false
+/** Finals that are set already are being changed.*/
+let changingFinals = false
 /** An open pool's "+ Add player" is open.*/
 let adding = false
+/** An open pool: whose name in the table was tapped, '' for nobody's.*/
+let nameOpen = ''
 /** The next player's own rules, with handicap on.*/
 let newRules: SeatValues = {}
 let startingMatch = false
@@ -65,6 +78,8 @@ let playingTid: string | null = null
 let roster: RosterEntry[] = []
 let rosterRetried = false
 let stripLegKey: string | null = null
+/** This page has had an answer about the game.*/
+let seenGame = false
 let stripDismissedThisLeg = false
 
 function setMsg(s: string): void {
@@ -74,7 +89,7 @@ function setMsg(s: string): void {
 
 function entrantName(eid: string | null | undefined): string { return nameOf(detail, eid) }
 
-const isPool = (): boolean => detail?.format === 'open_pool'
+const isPool = (): boolean => isPoolFormat(detail?.format)
 /** An open pool that still takes players and matches; its playoffs are a bracket like any other.*/
 const inPool = (): boolean => isPool() && !detail.completed && !detail.cancelled
   && (!detail.engine || detail.engine.phase === 'pool')
@@ -94,17 +109,17 @@ async function send<T = any>(path: string, body: unknown, busy: string, failed: 
 const cupPath = (step = ''): string => '/tournament/' + encodeURIComponent(activeTid || '') + step
 
 /** How many steps into the view (pane_nav's ViewNav via app/views): the list 1 (back from it is
- *  the Trainer view), a new cup or a cup 2, its draw order or its playoffs 3; 0 whenever the
+ *  the Trainer view), a new cup or a cup 2, its overview, its playoffs or its finals being changed 3; 0 whenever the
  *  view is not on screen.*/
 function navDepth(): number {
   const root = $('tournaments-root')
   if (!root || root.classList.contains('hidden')) return 0
   if (screen === 'list') return 1
-  if (screen === 'detail' && (choosingPlayoffs || !$('t-draw-block')?.classList.contains('hidden'))) return 3
+  if (screen === 'plan' || (screen === 'detail' && (choosingPlayoffs || changingFinals))) return 3
   return 2
 }
 
-/** One step out (/): the draw order → Entrants, a new cup or a cup → the list, the list →
+/** One step out: the overview → the form or the players it came from, a new cup or a cup → the list, the list →
  *  the Trainer view (as its button in the view bar).
  *  `popovers`: the back key and Escape close an open ⋯ menu or Retire list first (and keep the
  *  step's history entry); the ← Back button closes them with the step.*/
@@ -119,9 +134,9 @@ function navBack(popovers = true): boolean {
   hideMenu()
   hideRetirePick()
   const d = navDepth()
-  if (d === 3) { drawOrder = []; choosingPlayoffs = false; renderDetail(); viewNavChanged(); return true }
+  if (screen === 'plan') { setMsg(''); showScreen(planTid ? 'detail' : 'create'); return true }
+  if (d === 3) { choosingPlayoffs = false; leaveFinals(); renderDetail(); viewNavChanged(); return true }
   if (d === 1) { setView('trainer'); viewNavChanged(); return true }   // the list → Trainer
-  drawOrder = []
   if (screen === 'create' && createFromPlay) { leaveToPlay(); return true }
   void loadList()
   return true
@@ -143,7 +158,8 @@ function onEnterTournaments(): void {
 function showScreen(s: Screen): void {
   viewNavChanged()
   screen = s
-  for (const id of ['t-screen-list', 't-screen-create', 't-screen-detail']) {
+  $('t-new-btn')!.classList.toggle('hidden', s !== 'list')      // on a form it would wipe the form
+  for (const id of ['t-screen-list', 't-screen-create', 't-screen-plan', 't-screen-detail']) {
     const el = $(id)
     if (!el) continue
     const on = id === 't-screen-' + s
@@ -213,22 +229,30 @@ async function loadList(): Promise<void> {
 }
 
 // --- create --------------------------------------------------------------------
-function openCreate(names: string[] = []): void {
+function openCreate(names: string[] = [], doubles = false): void {
   setMsg('')
   createFromPlay = names.length > 0
   showScreen('create')
-  openCreateForm(names)
+  openCreateForm(names, doubles)
 }
 
-/** Play's Party Tournament: a new open pool with the checked players in it.*/
-export function openPartyTournament(names: string[]): void {
+/** Play's Party Tournament: a new open pool with the checked players in it, open doubles when Play is
+ *  set to teams.*/
+export function openPartyTournament(names: string[], doubles: boolean): void {
   setView('tournaments')
-  openCreate(names)
+  openCreate(names, doubles)
 }
 
 async function submitCreate(): Promise<void> {
   const made = createRequest()
-  if ('error' in made) { setMsg(made.error); return }
+  if ('error' in made) { setMsg(made.error); $('t-create-name')!.focus(); return }
+  if (playersListed()) {
+    const { entrants, ...rules } = made.body
+    planTid = ''
+    showOverview({ title: String(rules.name), meta: metaText(rules), rules, time: createTime(),
+      players: entrants as Draft['players'] })
+    return
+  }
   const go = $('t-create-go') as HTMLButtonElement
   go.disabled = true                                  // a second tap would make a second tournament
   const r = await send<{ tournament_id?: string }>('/tournament/new', made.body, 'creating…', 'create failed')
@@ -238,9 +262,53 @@ async function submitCreate(): Promise<void> {
   await openTournament(r.tournament_id)
 }
 
+// --- overview before the start ----------------------------------------------------
+function showOverview(d: Draft): void {
+  setMsg('')
+  showScreen('plan')
+  $('t-screen-plan')!.closest('.overflow-y-auto')!.scrollTop = 0
+  openOverview(d)
+}
+
+/** The overview of a tournament whose players were entered one by one.*/
+function overviewOfEntrants(): void {
+  if (!detail || !activeTid) return
+  const cfg = detail.cfg || {}
+  const players: Draft['players'] = Object.values(detail.entrants || {}).map((e: any) =>
+    ({ name: e.name, ...(e.start ? { start: e.start } : {}), ...(e.out ? { out: e.out } : {}) }))
+  const rules = { name: detail.name, format: detail.format, legs_to_win: cfg.legs_to_win,
+    final_legs_to_win: cfg.final_legs_to_win ?? null, ranked: !!cfg.ranked, starter_mode: cfg.starter_mode ?? null,
+    start: cfg.start || 501, out: cfg.out || 'double', handicap: !!cfg.handicap,
+    target_games: cfg.target_games ?? null, ...(detail.format === 'groups_finals' ? { semis: cfg.semis !== false } : {}) }
+  planTid = activeTid
+  showOverview({ title: detail.name, meta: metaText(rules), rules, players, time: { ...rules, players: players.length,
+    starter_mode: rules.starter_mode || 'off', seats: rules.handicap ? players.map((p) =>
+      ({ start: p.start || rules.start, out: p.out || rules.out })) : undefined } })
+}
+
+async function startTournament(): Promise<void> {
+  const go = $('t-plan-go') as HTMLButtonElement
+  go.disabled = true                                  // a second tap would make a second tournament
+  const done = await (planTid ? drawEntered(planTid) : createDrawn())
+  go.disabled = false
+  if (!done) return
+  createFromPlay = false
+  await openTournament(done)
+}
+
+async function drawEntered(tid: string): Promise<string> {
+  const ids = Object.keys(detail.entrants || {})
+  return await send(cupPath('/draw'), { order: drawnPlaces().map((i) => ids[i]) }, 'starting…', 'start failed') ? tid : ''
+}
+
+async function createDrawn(): Promise<string> {
+  const r = await send<{ tournament_id?: string }>('/tournament/new', startRequest(), 'starting…', 'start failed')
+  return r?.tournament_id || ''
+}
+
 // --- detail --------------------------------------------------------------------
 async function openTournament(tid: string): Promise<void> {
-  if (activeTid !== tid) { choosingPlayoffs = false; adding = false; newRules = {}; forgetReady() }
+  if (activeTid !== tid) { choosingPlayoffs = false; leaveFinals(); adding = false; nameOpen = ''; newRules = {}; forgetReady() }
   activeTid = tid
   showScreen('detail')
   await loadDetail(tid)
@@ -270,36 +338,31 @@ function renderDetail(): void {
   const nameEl = $('t-detail-name')
   const metaEl = $('t-detail-meta')
   if (nameEl) nameEl.textContent = detail.name || 'Tournament'
-  const cfg = detail.cfg || {}
-  if (metaEl) {
-    metaEl.textContent = [
-      isPool() ? poolMeta(detail) : null,
-      ...(isPool() ? [] : [formatLabel(detail.format || ''), rulesText(cfg.start, cfg.out), legsLabel(cfg.legs_to_win),
-        cfg.final_legs_to_win ? 'final ' + legsLabel(cfg.final_legs_to_win) : null, cfg.handicap ? 'handicap' : null]),
-      cfg.ranked ? 'ranked when both have an ID' : 'friendly',
-      detail.cancelled ? 'deleted' : (detail.completed ? 'complete' : null),
-    ].filter(Boolean).join(' · ')
-  }
+  if (metaEl) metaEl.textContent = metaLine(detail)
 
   const drawn = isPool() || detail.order != null       // an open pool has no draw
   const preDraw = !drawn
   const finished = !!(detail.completed || detail.cancelled)
 
   const entrantsBlock = $('t-entrants-block')
-  const drawBlock = $('t-draw-block')
   const bracketBlock = $('t-bracket-block')
   const playoffsBlock = $('t-playoffs-block')
   const cancelBtn = $('t-menu-cancel')
   if (cancelBtn) cancelBtn.classList.toggle('hidden', finished)
-  // the ⋯ menu offers Void / Retire only when they can apply
+  // the ⋯ menu offers Void, Change finals and Retire only when they can apply
+  if (!finalsChangeable(detail)) leaveFinals()
+  $('t-menu-finals')?.classList.toggle('hidden', !finalsChangeable(detail) || changingFinals)
   $('t-menu-void')?.classList.toggle('hidden', !(detail.in_flight && detail.live_match))
   $('t-menu-retire')?.classList.toggle('hidden', !(detail.retirable && detail.retirable.length))
+  if ($('t-menu-retire')) $('t-menu-retire')!.textContent = inPool() ? 'Player leaves for good…' : 'Retire player…'
+  // a code is for a tournament that is played, or its result; the hosted page has its own address
+  $('t-follow')?.classList.toggle('hidden', !detail.engine || !!detail.cancelled || isHostedSession())
   const menuBtn = $('t-detail-menu')
   if (menuBtn) menuBtn.classList.toggle('hidden', finished)
   hideRetirePick()
 
   // Hide them all, then show the right stage
-  for (const el of [entrantsBlock, drawBlock, bracketBlock, playoffsBlock]) {
+  for (const el of [entrantsBlock, bracketBlock, playoffsBlock]) {
     if (!el) continue
     el.classList.add('hidden')
     el.classList.remove('flex')
@@ -309,21 +372,16 @@ function renderDetail(): void {
     // cancelled before draw — show read-only entrant list if any
     showEntrantsBlock()
     $('t-add')?.classList.add('hidden')
-    $('t-goto-draw')?.classList.add('hidden')
+    $('t-goto-plan')?.classList.add('hidden')
+    $('t-goto-why')!.textContent = ''
   } else if (preDraw && screen === 'detail') {
     $('t-add')?.classList.remove('hidden')
-    $('t-goto-draw')?.classList.remove('hidden')
-    // default: entrants; draw block only after "Set draw order"
-    if (drawOrder.length && Object.keys(detail.entrants || {}).length >= 2
-        && drawOrder.every(id => detail.entrants[id])) {
-      // stay on draw if we were editing order
-      showDrawBlock()
-    } else {
-      showEntrantsBlock()
-    }
+    $('t-goto-plan')?.classList.remove('hidden')
+    showEntrantsBlock()
   } else if (choosingPlayoffs && canPlayOff()) {
     playoffsBlock?.classList.remove('hidden')
     playoffsBlock?.classList.add('flex')
+    openPlayoffs(detail, cupPath())
   } else if (drawn) {
     choosingPlayoffs = false
     showBracketBlock()
@@ -332,8 +390,7 @@ function renderDetail(): void {
 }
 
 function showEntrantsBlock(): void {
-  drawOrder = []
-  $('t-goto-draw')?.before($('t-add')!)
+  $('t-goto-why')?.before($('t-add')!)
   paintAdd(false)
   const block = $('t-entrants-block')
   if (block) { block.classList.remove('hidden'); block.classList.add('flex') }
@@ -343,14 +400,21 @@ function showEntrantsBlock(): void {
   if (!entries.length) {
     box.innerHTML = '<div class="text-ink-faint text-sm">no entrants yet</div>'
   } else {
-    box.innerHTML = entries.map(([, e]) =>
-      '<div class="rounded-theme bg-surface-2 px-3 py-2 text-sm flex justify-between">'
+    const fixed = !!(detail.completed || detail.cancelled)
+    box.innerHTML = entries.map(([id, e]) =>
+      '<div class="rounded-theme bg-surface-2 pl-3 text-sm flex items-center justify-between min-h-11">'
       + '<span>' + esc(e.name) + (e.retired ? ' <span class="text-danger-text">(retired)</span>' : '') + '</span>'
+      + (fixed ? '' : '<button type="button" class="w-11 h-11 text-ink-muted" data-out="' + esc(id) + '" title="Remove" aria-label="Remove '
+        + esc(e.name) + '">✕</button>')
       + '</div>'
     ).join('')
   }
-  const go = $('t-goto-draw') as HTMLButtonElement | null
-  if (go) go.disabled = entries.length < 2
+  const groups = detail.format === 'groups_finals'
+  const n = entries.length
+  const few = groups ? n < GROUPS_MIN || n > GROUPS_MAX : n < 2
+  ;($('t-goto-plan') as HTMLButtonElement).disabled = few
+  $('t-goto-why')!.textContent = groups ? `For ${GROUPS_MIN} to ${GROUPS_MAX} players. ${n === 1 ? '1 is' : n + ' are'} in.`
+    : few ? 'Two players or more, then the overview.' : ''
   void loadRoster()
 }
 
@@ -434,6 +498,7 @@ async function postEntrant(name: string): Promise<boolean> {
   if (!r) return false
   const back = !!detail?.entrants?.[r.entrant_id]?.retired
   newRules = {}
+  if (inPool() && !detail.engine) adding = true         // the names go in one after the other
   await loadDetail(activeTid)
   const e = detail?.entrants?.[r.entrant_id]
   if (back && e) {                      // after the reload, which clears the line
@@ -459,76 +524,22 @@ async function addEntrant(): Promise<void> {
   if (await postEntrant(name)) inp.value = ''
 }
 
-function beginDraw(): void {
-  if (!detail) return
-  const ids = Object.keys(detail.entrants || {})
-  if (ids.length < 2) { setMsg('need at least 2 entrants'); return }
-  drawOrder = ids.slice()
-  showDrawBlock()
-}
-
-function showDrawBlock(): void {
-  viewNavChanged()
-  const entrantsBlock = $('t-entrants-block')
-  if (entrantsBlock) { entrantsBlock.classList.add('hidden'); entrantsBlock.classList.remove('flex') }
-  const block = $('t-draw-block')
-  if (block) { block.classList.remove('hidden'); block.classList.add('flex') }
-  renderDrawOrder()
-}
-
-function renderDrawOrder(): void {
-  const box = $('t-draw-order')
-  if (!box || !detail) return
-  box.innerHTML = ''
-  drawOrder.forEach((id, i) => {
-    const row = document.createElement('div')
-    row.className = 'flex items-center gap-2 rounded-theme bg-surface-2 px-2 py-1.5'
-    row.innerHTML = '<span class="text-ink-faint w-6 text-center text-sm">' + (i + 1) + '</span>'
-      + '<span class="flex-1 font-semibold truncate">' + esc(entrantName(id)) + '</span>'
-      + '<button type="button" data-up class="w-9 h-9 rounded-theme bg-surface-3 text-sm" ' + (i === 0 ? 'disabled' : '') + '>↑</button>'
-      + '<button type="button" data-dn class="w-9 h-9 rounded-theme bg-surface-3 text-sm" ' + (i === drawOrder.length - 1 ? 'disabled' : '') + '>↓</button>'
-    const up = row.querySelector('[data-up]') as HTMLButtonElement
-    const dn = row.querySelector('[data-dn]') as HTMLButtonElement
-    up.onclick = () => {
-      if (i <= 0) return
-      ;[drawOrder[i - 1], drawOrder[i]] = [drawOrder[i], drawOrder[i - 1]]
-      renderDrawOrder()
-    }
-    dn.onclick = () => {
-      if (i >= drawOrder.length - 1) return
-      ;[drawOrder[i], drawOrder[i + 1]] = [drawOrder[i + 1], drawOrder[i]]
-      renderDrawOrder()
-    }
-    box.appendChild(row)
-  })
-}
-
-function shuffleDraw(): void {
-  for (let i = drawOrder.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[drawOrder[i], drawOrder[j]] = [drawOrder[j], drawOrder[i]]
-  }
-  renderDrawOrder()
-}
-
-async function confirmDraw(): Promise<void> {
-  if (!activeTid || drawOrder.length < 2) return
-  if (!await send(cupPath('/draw'), { order: drawOrder }, 'drawing…', 'draw failed')) return
-  drawOrder = []
-  await loadDetail(activeTid)
-}
-
 // --- an open pool's playoffs ------------------------------------------------------
-/** Two players still in and nothing in flight: the pool can be closed.*/
+/** Nothing in flight, and enough players still here to play on or a leader to crown.*/
 function canPlayOff(): boolean {
   return inPool() && !!detail.engine && !detail.in_flight
-    && (detail.standings || []).filter((r: any) => !r.left).length >= 2
+    && (canSeat() || (stillHere() > 0 && Object.keys(detail.engine.results || {}).length > 0))
 }
+const anybodyAway = (): boolean => (detail.engine?.away || []).length > 0
+/** Enough players still here for a match.*/
+const canSeat = (): boolean => stillHere() >= playersNeeded(detail.format)
+const stillHere = (): number => (detail.standings || []).filter((r: any) => !r.left).length
 
 function showPlayoffs(): void {
   if (!canPlayOff()) return
   choosingPlayoffs = true
-  openPlayoffs(detail)
+  setMsg('')                                          // what was said on the page before is done
+  closePlayoffs()                                     // it opens on its first answers
   renderDetail()
   viewNavChanged()
 }
@@ -545,19 +556,55 @@ async function submitPlayoffs(): Promise<void> {
   await loadDetail(activeTid)
 }
 
+// --- the finals after the groups --------------------------------------------------
+function leaveFinals(): void {
+  if (changingFinals) closeFinals()
+  changingFinals = false
+}
+
+function changeFinals(): void {
+  hideMenu()
+  if (!finalsChangeable(detail)) return
+  changingFinals = true
+  setMsg('')
+  renderDetail()
+  viewNavChanged()
+}
+
+async function submitFinals(): Promise<void> {
+  if (!activeTid) return
+  const go = $('t-fi-go') as HTMLButtonElement
+  go.disabled = true
+  const r = await send(cupPath('/finals'), finalsRequest(), 'setting up the finals…', 'could not set up the finals')
+  const why = r ? '' : $('t-msg')!.textContent || ''
+  go.disabled = false
+  if (r) leaveFinals()
+  await loadDetail(activeTid)                         // after a refusal too: another screen may have been first
+  viewNavChanged()
+  if (why) setMsg(why)
+}
+
 // --- bracket / table -----------------------------------------------------------
 function showBracketBlock(): void {
   const block = $('t-bracket-block')
   if (block) { block.classList.remove('hidden'); block.classList.add('flex') }
   const slots: Slot[] = detail.playable_slots || []
   const pool = inPool()
-  const matches = pool ? poolMatches(detail, slots) : slots
-  renderReady(detail, pool && !detail.in_flight && slots.length > 0, showBracketBlock)
-  renderNextUp(matches[0])
+  const matches = pool ? poolMatches(detail, slots, cupPath(), showBracketBlock) : slots
+  renderReady(detail, pool && !detail.in_flight && (slots.length > 0 || anybodyAway()),
+    showBracketBlock, (id) => { void setAway(id, false) })
+  const finals = settingFinals()
+  $('t-finals')!.classList.toggle('hidden', !finals)
+  $('t-finals')!.classList.toggle('flex', finals)
+  if (finals) openFinals(detail, cupPath())
+  renderNextUp(finals ? undefined : matches[0])
   renderBracket(matches)
   renderPoolBar(pool, slots.length)
   renderStandings()
 }
+
+/** The finals card is on screen, with the matches it leads to.*/
+const settingFinals = (): boolean => finalsDue(detail) || changingFinals
 
 /** The best match for whoever is ready, with the screen's one filled key.*/
 function renderNextUp(next: Slot | undefined): void {
@@ -566,6 +613,9 @@ function renderNextUp(next: Slot | undefined): void {
   if (!detail || !nextBox || !flightBox) return
 
   const lm = detail.in_flight && detail.live_match
+  const last = lm ? '' : lastMatchLine(detail)
+  $('t-last-match')!.textContent = last ? 'Last match: ' + last : ''
+  $('t-last-match')!.classList.toggle('hidden', !last)
   flightBox.classList.toggle('hidden', !lm)
   nextBox.classList.toggle('hidden', !!lm || !next || !!(detail.completed || detail.cancelled))
   if (lm) {
@@ -573,12 +623,13 @@ function renderNextUp(next: Slot | undefined): void {
       ? lm.players
       : (lm.entrants || []).map((id: string) => entrantName(id))
     const lab = $('t-in-flight-label')
-    if (lab) lab.textContent = (names[0] || '?') + ' vs ' + (names[1] || '?') + ' · ' + legsLabel(lm.legs_to_win)
+    if (lab) lab.textContent = throwersLine(names)
+    $('t-in-flight-sub')!.textContent = [whereText(detail.plan, lm.slot_id), legsLabel(lm.legs_to_win)].filter(Boolean).join(' · ')
     return
   }
   if (!next) return
-  $('t-next-label')!.textContent = entrantName(next.a) + ' vs ' + entrantName(next.b)
-  $('t-next-sub')!.textContent = [ownRules(next.a), ownRules(next.b), legsLabel(next.legs_to_win), rankedLabel(next)]
+  $('t-next-label')!.textContent = pairsLine(detail, next)
+  $('t-next-sub')!.textContent = [whereText(detail.plan, next.slot_id), ownRules(next.a), ownRules(next.b), legsLabel(next.legs_to_win), rankedLabel(next)]
     .filter(Boolean).join(' · ')
   ;($('t-start-match') as HTMLElement).dataset.slot = next.slot_id
 }
@@ -601,10 +652,11 @@ function renderPoolBar(pool: boolean, open: number): void {
   $('t-pool-done')!.textContent = pool && open ? poolDoneText(detail) : ''
   $('t-pool-done')!.classList.toggle('hidden', !$('t-pool-done')!.textContent)
   if (!pool) { if (isPool()) add.classList.add('hidden'); return }
-  const waiting = Object.keys(detail.entrants || {}).length < 2
-  const last = canPlayOff() && !open
+  const waiting = !detail.engine
+  const last = canPlayOff() && !open && !anybodyAway()      // whoever is away may come back
   const go = $('t-pool-playoffs')!
   go.classList.toggle('hidden', !canPlayOff())
+  go.textContent = !canSeat() ? 'Crown the leader…' : isDoubles(detail.format) ? 'Start the final…' : 'Start playoffs…'
   go.className = go.className.replace(/ (bg-surface-1 ring-1 ring-tournament-text|bg-accent text-accent-contrast)/,
     last ? ' bg-accent text-accent-contrast' : ' bg-surface-1 ring-1 ring-tournament-text')
   bar.after(add)
@@ -630,197 +682,52 @@ function rankedLabel(s: Slot): string {
   return 'ranked'
 }
 
+/** The groups, the bracket or the pairs, as the board plans them, with every result so far.*/
 function renderBracket(matches: Slot[]): void {
   const box = $('t-bracket')
   if (!box || !detail) return
   const eng = detail.engine
   if (!eng) {
     box.innerHTML = '<div class="text-ink-faint text-sm">'
-      + (isPool() ? 'Add two players to begin.' : 'no bracket yet') + '</div>'
+      + (isDoubles(detail.format) ? 'Add four players to begin.' : isPool() ? 'Add two players to begin.' : 'no bracket yet') + '</div>'
     return
   }
-  const fmt = eng.format || detail.format
-  if (fmt === 'open_pool') {
-    box.innerHTML = eng.playoffs ? renderPlayoffRounds(eng.playoffs)
-      : (detail.in_flight || detail.cancelled ? '' : poolListHtml(detail, matches))
+  if (inPool()) {
+    box.innerHTML = detail.in_flight ? '' : poolListHtml(detail, matches)
     return
   }
-  if (fmt === 'single_elim') {
-    box.innerHTML = renderSingleElim(eng)
-  } else if (fmt === 'round_robin') {
-    box.innerHTML = renderRoundRobin(eng)
-  } else if (fmt === 'double_elim') {
-    box.innerHTML = renderDoubleElim(eng)
-  } else {
-    box.innerHTML = '<pre class="text-xs text-ink-muted overflow-auto">'
-      + esc(JSON.stringify(eng, null, 2)) + '</pre>'
+  const open: Slot[] = detail.in_flight || detail.completed || detail.cancelled ? [] : detail.playable_slots || []
+  const start = (id: string): string => {
+    const s = open.find((x) => x.slot_id === id)
+    return s ? startKey(detail, s) : ''
   }
-}
-
-/** A pool's playoffs: a single elimination with a prefix on its keys, and the match for third.*/
-function renderPlayoffRounds(po: any): string {
-  if (!po.size) return ''
-  const third = po.bronze
-    ? '<div class="mb-2"><div class="text-xs text-ink-faint mb-1">3rd place</div>'
-      + slotCard('po-bronze', po.bronze_pair[0], po.bronze_pair[1], po.results['po-bronze'], null) + '</div>'
-    : ''
-  return renderSingleElim(po, 'po-') + third
-}
-
-function renderSingleElim(eng: any, prefix = ''): string {
-  const rounds: any[][] = eng.rounds || []
-  const results = eng.results || {}
-  const byes = new Set((eng.byes || []).map((b: any) => Array.isArray(b) ? b[0] : b))
-  let html = ''
-  // rounds[0] is the seed row; playable rounds are 1..n
-  for (let r = 1; r < rounds.length; r++) {
-    const nSlots = rounds[r].length
-    html += '<div class="mb-2"><div class="text-xs text-ink-faint mb-1">Round ' + r
-      + (r === rounds.length - 1 ? ' · Final' : '') + '</div>'
-    for (let m = 0; m < nSlots; m++) {
-      const sid = prefix + 'se-r' + r + '-m' + m
-      const a = rounds[r - 1][2 * m]
-      const b = rounds[r - 1][2 * m + 1]
-      const res = results[sid]
-      const isBye = byes.has(sid)
-      html += slotCard(sid, a, b, res, isBye ? 'bye' : null)
-    }
-    html += '</div>'
-  }
-  return html || '<div class="text-ink-faint text-sm">empty bracket</div>'
-}
-
-function renderRoundRobin(eng: any): string {
-  const schedule = eng.schedule || []
-  const tb = eng.tb || []
-  const results = eng.results || {}
-  let html = '<div class="text-xs text-ink-faint mb-1">Schedule</div>'
-  for (const row of schedule) {
-    html += slotCard(row.slot_id, row.a, row.b, results[row.slot_id], null)
-  }
-  if (tb.length) {
-    html += '<div class="text-xs text-accent-text mt-2 mb-1">Tie-break playoffs</div>'
-    for (const row of tb) {
-      html += slotCard(row.slot_id, row.a, row.b, results[row.slot_id], null)
-    }
-  }
-  return html
-}
-
-function renderDoubleElim(eng: any): string {
-  const seats = eng.seats || {}
-  const results = eng.results || {}
-  const byes = new Set((eng.byes || []).map((b: any) => Array.isArray(b) ? b[0] : b))
-  const keys = Object.keys(seats).sort()
-  let html = ''
-  // group by prefix roughly
-  const groups: Record<string, string[]> = {}
-  for (const sid of keys) {
-    const g = sid.startsWith('wb') ? 'Winners'
-      : sid.startsWith('lb') ? 'Losers'
-        : sid === 'gf' ? 'Grand final' : 'Other'
-    ;(groups[g] = groups[g] || []).push(sid)
-  }
-  for (const g of ['Winners', 'Losers', 'Grand final', 'Other']) {
-    const list = groups[g]
-    if (!list || !list.length) continue
-    html += '<div class="mb-2"><div class="text-xs text-ink-faint mb-1">' + g + '</div>'
-    for (const sid of list) {
-      const pair = seats[sid] || [null, null]
-      html += slotCard(sid, pair[0], pair[1], results[sid], byes.has(sid) ? 'bye' : null)
-    }
-    html += '</div>'
-  }
-  return html || '<div class="text-ink-faint text-sm">empty bracket</div>'
-}
-
-function slotCard(sid: string, a: string | null, b: string | null, res: any, note: string | null): string {
-  // No slot id on the card: it is the board's key, never a player's word
-  if (note === 'bye') {
-    // a bye has one player and no opponent — never "vs TBD" or "wins 0–0"
-    const who = entrantName(a || b || (res && res.winner))
-    return '<div class="rounded-theme bg-surface-1 px-3 py-2 mb-1.5">'
-      + '<div class="flex justify-between text-sm font-semibold">'
-      + '<span class="truncate">' + esc(who) + '</span>'
-      + '<span class="text-ink-faint text-xs">bye</span></div></div>'
-  }
-  const an = entrantName(a)
-  const bn = entrantName(b)
-  let status = note || 'pending'
-  let cls = 'bg-surface-2'
-  if (res) {
-    const legs = res.legs || []
-    // 0–0 is a walkover: a played match always has a winner's leg
-    status = (legs[0] || 0) === 0 && (legs[1] || 0) === 0
-      ? entrantName(res.winner) + ' · walkover'
-      : entrantName(res.winner) + ' wins ' + (legs[0] ?? '') + '–' + (legs[1] ?? '')
-    cls = 'bg-surface-1 ring-1 ring-ok-active/50'
-  } else if (a && b && !note) {
-    status = 'ready'
-    cls = 'bg-surface-2 ring-1 ring-info-active/40'
-    // any match that is ready can be played now, not only the suggested one
-    const open = !detail.in_flight && !detail.completed && !detail.cancelled
-      && (detail.playable_slots || []).find((s: Slot) => s.slot_id === sid)
-    if (open) {
-      return '<div class="rounded-theme ' + cls + ' pl-3 pr-1.5 py-1.5 mb-1.5 flex items-center gap-2">'
-        + '<span class="flex-1 min-w-0 break-words text-sm font-semibold">' + esc(an) + ' vs ' + esc(bn) + '</span>'
-        + startKey(detail, open) + '</div>'
-    }
-  } else if (!a || !b) {
-    status = note || 'waiting'
-  }
-  return '<div class="rounded-theme ' + cls + ' px-3 py-2 mb-1.5">'
-    + '<div class="flex justify-between text-sm font-semibold">'
-    + '<span class="truncate">' + esc(an) + '</span>'
-    + '<span class="text-ink-faint px-1">vs</span>'
-    + '<span class="truncate text-right">' + esc(bn) + '</span></div>'
-    + '<div class="text-xs text-ink-muted mt-0.5 text-right">' + esc(status) + '</div></div>'
+  box.innerHTML = roundsHtml(detail, { open, start, groupsOnly: settingFinals() })
 }
 
 function renderStandings(): void {
   const box = $('t-standings')
   if (!box || !detail) return
-  const rows = detail.standings || (detail.engine && detail.engine.standings) || []
-  if (!rows.length) {
-    box.innerHTML = ''
-    return
-  }
-  const complete = !!(detail.completed || (detail.engine && detail.engine.complete))
-  const playedOff = isPool() && !!detail.engine?.playoffs?.size      // the figures are the pool's own
-  let html = ''
-  if (complete && rows.length) {
-    // The winner gets a MOMENT, not a table row (after taking the
-    // first-ever tournament and finding the page underwhelming about it).
-    const w = rows[0]
-    html += '<div class="rounded-theme bg-gradient-to-r from-accent/25 via-accent/10 '
-      + 'to-transparent ring-1 ring-accent-text/50 px-4 py-3 mb-2 text-center">'
-      + '<div class="text-3xl leading-none">🏆</div>'
-      + '<div class="text-[1.6rem] font-extrabold text-accent-text mt-1">'
-      + esc(entrantName(w.entrant)) + '</div>'
-      + '<div class="text-xs text-accent-text/70 mt-0.5">tournament winner'
-      + (w.wins != null ? ' · ' + (playedOff ? 'pool ' : '') + esc(w.wins) + 'W ' + esc(w.losses || 0) + 'L' : '') + '</div></div>'
-  }
-  html += '<div class="text-xs text-ink-faint mb-1">Standings'
-    + (playedOff ? ' · games of the pool' : '') + '</div>'
-  if (isPool()) { box.innerHTML = html + poolTableHtml(detail, complete); return }
-  for (const row of rows) {
-    const isW = complete && row === rows[0]
-    html += '<div class="flex gap-2 text-sm rounded-theme px-3 py-1.5 '
-      + (isW ? 'bg-accent/10 ring-1 ring-accent-text/40' : 'bg-surface-1') + '">'
-      + '<span class="text-ink-faint w-6">' + (isW ? '🏆' : '#' + esc(row.rank)) + '</span>'
-      + '<span class="flex-1 font-semibold' + (isW ? ' text-accent-text' : '') + '">'
-      + esc(entrantName(row.entrant)) + '</span>'
-      + (row.wins != null
-        ? '<span class="' + (isW ? 'text-accent-text/90' : 'text-ink-muted') + '">'
-          + esc(row.wins) + 'W' + (row.losses != null ? ' ' + esc(row.losses) + 'L' : '') + '</span>'
-        : '')
-      + (row.note ? '<span class="text-accent-text text-xs">' + esc(row.note) + '</span>' : '')
-      + '</div>'
-  }
-  box.innerHTML = html
+  if (tableFirst(detail)) $('t-bracket')!.before(box)
+  else $('t-pool-done')!.after(box)
+  const keys = inPool() && detail.engine?.away ? {      // an older board can not do it
+    open: nameOpen, retirable: detail.retirable || [] } : null
+  box.innerHTML = standingsHtml(detail, keys)
+  box.after($('t-played')!)
+  paintPlayed($('t-played')!, detail)
 }
 
 // --- match start / resume ------------------------------------------------------
+/** A match takes the board. A free game that is still on it is asked about first, as by every other
+ *  start; a match of this tournament, an online match and a finished game are the board's to decide.*/
+async function askForTheBoard(go: () => Promise<unknown>): Promise<void> {
+  const out = await boardJson<GameView>('/status')
+  const v = out.ok ? out.body : null
+  if (v?.mode && v.state && !v.state.is_over && !v.tournament && !v.online?.bound) {
+    const { confirmAbandonIfPlaying } = await import('./start')      // it resumes matches through this file
+    confirmAbandonIfPlaying(async () => { await go() })
+  } else await go()
+}
+
 async function startMatch(slotId: string | undefined): Promise<void> {
   if (!activeTid || !detail || !slotId || startingMatch) return
   startingMatch = true
@@ -916,7 +823,7 @@ function enterGameFromTournament(view: any, msg: string): void {
   if (msg) {
     $('msg')!.textContent = msg
     $('msg')!.classList.add('text-accent-text')
-  }
+  } else if (($('msg')!.textContent || '').startsWith('🏁')) $('msg')!.textContent = ''     // the last match's result
   setMsg('')
 }
 
@@ -958,12 +865,10 @@ export function onGameView(v: GameView | null): void {
     const show = !!(live && !stripDismissedThisLeg && !(v && v.is_over))
     if (show) {
       strip.classList.remove('hidden')
-      const legsTxt = Array.isArray(legs) ? (legs[0] + '–' + legs[1]) : '—'
-      const first = live.legs_to_win != null ? ('first to ' + live.legs_to_win) : ''
-      const names = (live.players || []).join(' vs ')
+      const more = Number(live.legs_to_win) > 1 && Array.isArray(legs)
       if (stripText) {
-        stripText.textContent = [names, 'legs ' + legsTxt, first]
-          .filter(Boolean).join(' · ')
+        stripText.textContent = [throwersLine(live.players), more ? 'legs ' + legs[0] + '–' + legs[1] : '',
+          live.legs_to_win != null ? legsLabel(live.legs_to_win) : ''].filter(Boolean).join(' · ')
       }
     } else {
       strip.classList.add('hidden')
@@ -974,22 +879,36 @@ export function onGameView(v: GameView | null): void {
     }
   }
 
-  // After tournament match ends, bounce back to the bracket (not the summary-only path).
+  // A page opened again in the middle of a match comes back to the tournament like the one it began on.
+  if (live && live.tid && !(v && v.is_over) && getView() === 'tournaments') playingTid = live.tid
+  // Opened again on a result that was played from here: the tournaments come back as well.
+  const reopened = !!v && !seenGame && getView() === 'tournaments'
+  if (v && v.state) seenGame = true
+  if (v && v.is_over && !live && !playingTid && reopened) returnIn(RESULT_STAY_MS)
   if (v && v.is_over && playingTid && !live) {
-    const tid = playingTid
+    activeTid = playingTid                            // where the result's own key leads, too
+    screen = 'detail'
     playingTid = null
     stripLegKey = null
     stripDismissedThisLeg = false
-    // Delay slightly so "See results" can still be used; user can also switch views.
-    // Auto-return: re-open tournaments detail.
-    setTimeout(() => {
-      if (currentView() !== 'tournaments') {
-        // keep trainer view for summary, but refresh is fine if they switch
-      }
-      setView('tournaments')
-      void openTournament(tid)
-    }, 600)
+    returnIn(RESULT_STAY_MS)
   }
+}
+
+/** How long a finished match stays on the board, so that "See results" can be tapped.*/
+const RESULT_STAY_MS = 5000
+let returnTimer: ReturnType<typeof setTimeout> | undefined
+/** The tournament comes back by itself, but never over a screen somebody opened: its result waits
+ *  for its own way out. `wasOpen`: one was open just now, and what it started may still be on its way.*/
+function returnIn(ms: number, wasOpen = false): void {
+  clearTimeout(returnTimer)
+  returnTimer = setTimeout(() => {
+    const root = $('tournaments-root')
+    if (!st.LAST_VIEW?.is_over || getView() !== 'tournaments' || (root && !root.classList.contains('hidden'))) return
+    const open = SCREENS.some((s) => $(s.pane) && !$(s.pane)!.classList.contains('hidden'))
+    if (open || wasOpen) returnIn(1000, open)
+    else setView('tournaments')
+  }, ms)
 }
 
 // --- void / retire -------------------------------------------------------------
@@ -1006,13 +925,13 @@ async function voidLiveMatch(): Promise<void> {
   }
   const mid = detail.live_match.match_id
   const lm = detail.live_match
-  const who = ((lm.players && lm.players.length) ? lm.players
-    : (lm.entrants || []).map((id: string) => entrantName(id))).join(' vs ')
+  const who = throwersLine((lm.players && lm.players.length) ? lm.players
+    : (lm.entrants || []).map((id: string) => entrantName(id)))
   if (!confirm('Void the match ' + who + '?\n\nIt is played again from the start. The board game is abandoned.')) return
   const r = await req('/tournament/' + encodeURIComponent(activeTid) + '/match/void', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ match_id: mid }),
+    body: JSON.stringify({ match_id: mid, running: true }),
   })
   if (!r) {
     setMsg(($('msg') && $('msg')!.textContent) || 'void failed')
@@ -1034,7 +953,7 @@ function retireEntrant(): void {
   const pick = $('t-retire-pick')
   if (!box || !pick) return
   $('t-retire-why')!.textContent = inPool()
-    ? 'Who is leaving? Their results stay. + Add player brings them back.'
+    ? 'Who leaves for good? Their results stay. + Add player brings them back.'
     : 'Retire which player? Their remaining matches become walkovers.'
   box.innerHTML = ''
   for (const eid of ids) {
@@ -1054,11 +973,23 @@ function hideRetirePick(): void {
   if (pick) { pick.classList.add('hidden'); pick.classList.remove('flex') }
 }
 
+/** Away for a bit, or back in: only the next matches pass them by.*/
+async function setAway(eid: string, away: boolean): Promise<void> {
+  if (!activeTid || !detail) return
+  const name = entrantName(eid)
+  const r = await send(cupPath('/away'), { entrant_id: eid, away }, 'saving…', 'that did not work')
+  const why = r ? '' : $('t-msg')!.textContent || ''
+  if (r) nameOpen = ''
+  await loadDetail(activeTid)
+  setMsg(why || (away ? name + ' is away. The next matches pass them by.' : name + ' is back in'))
+}
+
 async function retireOne(eid: string): Promise<void> {
   if (!activeTid || !detail) return
   const name = entrantName(eid)
-  if (!confirm('Retire ' + name + '? ' + (inPool() ? 'Their results stay, and they get no more matches.'
-    : 'Their remaining matches become walkovers.'))) return
+  const leaves = inPool()
+  if (!confirm(leaves ? name + ' leaves for good? Their results stay, and they get no more matches.'
+    : 'Retire ' + name + '? Their remaining matches become walkovers.')) return
   hideRetirePick()
   const r = await req('/tournament/' + encodeURIComponent(activeTid) + '/retire', {
     method: 'POST',
@@ -1069,8 +1000,18 @@ async function retireOne(eid: string): Promise<void> {
     setMsg(($('msg') && $('msg')!.textContent) || 'retire failed')
     return
   }
+  nameOpen = ''
   await loadDetail(activeTid)
-  setMsg(name + ' retired')            // after the reload, which clears the line
+  setMsg(name + (leaves ? ' has left' : ' retired'))            // after the reload, which clears the line
+}
+
+/** Before the draw: a name entered by mistake goes, as if it had never been there.*/
+async function removeEntrant(eid: string): Promise<void> {
+  if (!activeTid || !detail) return
+  const name = entrantName(eid)
+  if (!await send(cupPath('/retire'), { entrant_id: eid }, 'removing…', 'that did not work')) return
+  await loadDetail(activeTid)
+  setMsg(name + ' is out')
 }
 
 async function cancelTournament(): Promise<void> {
@@ -1119,6 +1060,8 @@ export function init(): void {
     void req('/status')
   }, 3000)
 
+  $('t-rules')!.onclick = () => showHelp('party_tournament')
+  $('t-menu-rules')!.onclick = () => { hideMenu(); showHelp('party_tournament') }
   $('t-new-btn')!.onclick = () => openCreate()
   $('t-create-go')!.onclick = () => { void submitCreate() }
 
@@ -1129,20 +1072,41 @@ export function init(): void {
   $('t-entrant-name')!.addEventListener('keydown', (ev: KeyboardEvent) => {
     if (ev.key === 'Enter') { ev.preventDefault(); void addEntrant() }
   })
-  $('t-goto-draw')!.onclick = () => beginDraw()
-  $('t-draw-shuffle')!.onclick = () => shuffleDraw()
-  $('t-draw-confirm')!.onclick = () => { void confirmDraw() }
-  $('t-start-match')!.onclick = () => { void startMatch($('t-start-match')!.dataset.slot) }
+  $('t-goto-plan')!.onclick = () => overviewOfEntrants()
+  $('t-entrants')!.addEventListener('click', (ev: MouseEvent) => {
+    const eid = (ev.target as HTMLElement).closest<HTMLElement>('[data-out]')?.dataset.out
+    if (eid) void removeEntrant(eid)
+  })
+  $('t-plan-back')!.onclick = () => { navBack(false) }
+  $('t-plan-shuffle')!.onclick = () => shuffleDraw()
+  $('t-plan-go')!.onclick = () => { void startTournament() }
+  $('t-plan-body')!.addEventListener('click', (ev: MouseEvent) => {
+    const place = (ev.target as HTMLElement).closest<HTMLElement>('[data-swap]')?.dataset.swap
+    if (place) tapPlace(place)
+  })
+  const begin = (slot: string | undefined) => { void askForTheBoard(() => startMatch(slot)) }
+  $('t-start-match')!.onclick = () => begin($('t-start-match')!.dataset.slot)
   $('t-bracket')!.addEventListener('click', (ev: MouseEvent) => {
     const b = (ev.target as HTMLElement).closest('button')
-    if (b?.dataset.start) void startMatch(b.dataset.start)
+    if (b?.dataset.start) begin(b.dataset.start)
     else if (b?.id === 't-pool-all') { showAllMatches(); showBracketBlock() }
+  })
+  $('t-standings')!.addEventListener('click', (ev: MouseEvent) => {
+    const b = (ev.target as HTMLElement).closest('button')
+    const eid = b?.closest<HTMLElement>('[data-keys]')?.dataset.keys
+    if (b?.dataset.name) { nameOpen = nameOpen === b.dataset.name ? '' : b.dataset.name; renderStandings() }
+    else if (b && eid && b.dataset.away !== undefined) void setAway(eid, !!b.dataset.away)
+    else if (eid) void retireOne(eid)
   })
   $('t-pool-add')!.onclick = () => { adding = !adding; showBracketBlock() }
   $('t-pool-playoffs')!.onclick = () => showPlayoffs()
   $('t-po-go')!.onclick = () => { void submitPlayoffs() }
-  $('t-resume-match')!.onclick = () => { void resumeMatch() }
+  $('t-po-tie-play')!.onclick = () => begin($('t-po-tie-play')!.dataset.slot)
+  $('t-fi-go')!.onclick = () => { void submitFinals() }
+  $('t-fi-cancel')!.onclick = () => { navBack(false) }
+  $('t-resume-match')!.onclick = () => { void askForTheBoard(resumeMatch) }
 
+  $('t-follow')!.onclick = () => { if (activeTid) void openFollowCode(activeTid) }
   $('t-detail-menu')!.onclick = (ev) => {
     ev.stopPropagation()
     const pop = $('t-detail-menu-pop')
@@ -1150,6 +1114,7 @@ export function init(): void {
   }
   document.addEventListener('click', () => hideMenu())
   $('t-menu-void')!.onclick = (ev) => { ev.stopPropagation(); void voidLiveMatch() }
+  $('t-menu-finals')!.onclick = (ev) => { ev.stopPropagation(); changeFinals() }
   $('t-menu-retire')!.onclick = (ev) => { ev.stopPropagation(); retireEntrant() }
   $('t-retire-cancel')!.onclick = () => hideRetirePick()
   $('t-menu-cancel')!.onclick = (ev) => { ev.stopPropagation(); void cancelTournament() }

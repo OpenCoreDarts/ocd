@@ -201,7 +201,7 @@ def test_a_start_asks_every_player_without_an_answer_then_begins(board):
     page.evaluate("""() => localStorage.setItem('dt_last_game', JSON.stringify(
         {mode: 'x01', players: ['Ann', 'Bob', 'Cat'], cfg: {players: ['Ann', 'Bob', 'Cat'], start: 301}}))""")
     page.click("#results")
-    page.get_by_role("button", name="Swap order").click(timeout=10_000)      # Bob starts, then Cat, Ann
+    page.get_by_role("button", name="Play again").click(timeout=10_000)      # Bob starts, then Cat, Ann
     expect(page.locator(PANE)).to_be_visible()
     expect(page.locator("#sharing-head")).to_contain_text("Cat,")
     expect(page.locator("#sharing-step")).to_have_text("1 of 2")

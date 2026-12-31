@@ -17,6 +17,7 @@ was asked. Now:
 """
 import json
 import os
+import re
 import tarfile
 
 import pytest
@@ -71,8 +72,9 @@ def test_asking_never_answers_the_words(board):
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"token", "expires_s"} and 0 < body["expires_s"] <= 120
+    assert re.fullmatch("[0-9a-f]{64}", body["token"])
     words = identity.load_words(str(out), "Carla")
-    assert words is not None and words.split()[0] not in r.text.split('"')
+    assert words is not None and words not in r.text
 
 
 def test_a_token_shows_the_words_once(board):

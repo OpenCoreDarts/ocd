@@ -202,6 +202,9 @@ def begin_visit(p: VisitHost, frames, suppress_s, ref_check: dict | None = None,
     elif st.game is not None and has_new_visit(st.game):
         decided = decided_places(st.game)
         st.game.new_visit()
+        store = getattr(trainer_ctx, "stats", None)
+        if store is not None and st.run_id:
+            trainer_ctx.stats_safe(lambda: store.add_pull(st.run_id))
         announce_places(p, decided)
         tr = getattr(trainer_ctx, "tournaments", None)
         if tr is not None:

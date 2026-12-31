@@ -202,7 +202,7 @@ def test_the_hero_lost_last_leg_matches_the_table_when_the_summary_has_no_winner
 
 
 def test_in_a_team_match_a_leg_the_partner_finished_is_not_lost():
-    """2v2: ann finishes leg 1 for her team; her partner cat did not lose it."""
+    """2v2: ann finishes leg 1 for the team; the partner cat did not lose it."""
     ann = _leg(24, 1, won=True, at=3, thrower="ann")
     cat = _leg(21, 1, at=2, thrower="cat", left_after=40)
     bob = _leg(23, 1, at=5, thrower="bob", left_after=32)
@@ -212,7 +212,9 @@ def test_in_a_team_match_a_leg_the_partner_finished_is_not_lost():
     rep = recap.match_report(["ann", "bob", "cat", "dan"],
                              {"ann": ann, "bob": bob, "cat": cat, "dan": dan}, summary)
     by = {p["name"]: p["leg_rows"][0] for p in rep["players"]}
-    assert by["ann"]["result"] == "won" and by["ann"]["darts"] == 24
+    # the leg is the team's: the darts of one of them are not what it took
+    assert by["ann"]["result"] == "won" and "darts" not in by["ann"]
+    assert by["ann"]["read"] == "Leg 1 · finished for the team"
     assert by["cat"]["result"] == "won" and "darts" not in by["cat"]
     assert by["cat"]["read"] == "Leg 1 · won by the team"
     assert by["bob"]["result"] == "lost" and by["dan"]["result"] == "lost"

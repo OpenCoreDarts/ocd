@@ -1,9 +1,11 @@
 """Shared app/client builders. ~30 test files each rebuilt create_app with the same
 kwargs; these fixtures are that pattern, once. Tests with exotic wiring (own monitor,
 submitter stubs, batch_review flags...) pass them straight through as **kw."""
+import contextlib
 import gc
 import os
 import sys
+import threading
 import weakref
 
 # Arbitration is on by default in production; these tests pin single-estimator behaviour and
@@ -48,6 +50,7 @@ def _board_request(self, method, url, **kwargs):
 
 
 TestClient.request = _board_request
+from trainer.central_client import Submitter
 from trainer.server import create_app
 from trainer.telemetry import Telemetry
 
@@ -106,9 +109,41 @@ def _tracked_start(self):
 Telemetry.start = _tracked_start
 
 
+# (thread, submitter) of every upload thread, oldest first.
+upload_threads: list[tuple[threading.Thread, Submitter]] = []
+_upload_worker = Submitter._worker
+
+
+def _tracked_worker(self):
+    upload_threads.append((threading.current_thread(), self))
+    with contextlib.suppress(SystemExit):
+        _upload_worker(self)
+
+
+Submitter._worker = _tracked_worker
+
+
+def _end_thread(now: float | None = None) -> int:
+    raise SystemExit                        # the worker goes on after any other exception
+
+
+def end_upload_threads(since: int):
+    """A board uploads for as long as it runs. Here the thread of a finished test would go on beside
+    the next ones and print into output they read. Threads before `since` belong to a wider fixture."""
+    ending = upload_threads[since:]
+    del upload_threads[since:]
+    for _thread, submitter in ending:
+        submitter.tick = _end_thread
+        submitter._wake.set()
+    for thread, _submitter in ending:
+        thread.join(timeout=2.0)
+
+
 @pytest.fixture(autouse=True)
 def _finished_apps_are_let_go():
+    since = len(upload_threads)
     yield
+    end_upload_threads(since)
     for telemetry in list(_started_telemetry):
         telemetry.stop()
     _started_telemetry.clear()
@@ -138,7 +173,6 @@ def mk_client(mk_app):
 
 
 import socket
-import threading
 import time
 
 import numpy as np

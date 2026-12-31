@@ -19,7 +19,8 @@ export function viewerAsked(search: string): boolean {
 // GET, but it tells the board what the asking page is doing. Camera pictures are not here because
 // asking for them keeps the cameras awake.
 const READS = new Set(['/status', '/board-geometry', '/plugins/ui'])
-const READS_BELOW = ['/stats/run/', '/stats/diagnosis/']
+// A tournament is read by the page that follows one (app/follow.ts).
+const READS_BELOW = ['/stats/run/', '/stats/diagnosis/', '/tournament/']
 
 /** True for a read a viewer needs. A new route is refused until it is added to the lists above.*/
 export function viewerReads(path: string, method = 'GET'): boolean {

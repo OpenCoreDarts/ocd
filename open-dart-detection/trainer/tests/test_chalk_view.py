@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from calibration.board_geometry import score_parts
 
 
@@ -17,7 +19,8 @@ def _mm(score: str) -> dict:
 
 def _visit(cl, darts, pull=True):
     for d in darts:
-        assert cl.post("/review/add", json={"contact_mm": _mm(d)}).status_code == 200
+        r = cl.post("/review/add", json={"contact_mm": _mm(d)})
+        assert r.status_code == 200, r.text
     assert cl.post("/visit/commit").status_code == 200
     if pull:
         assert cl.post("/visit/new").status_code == 200
@@ -151,3 +154,22 @@ def test_a_plugin_answers_for_its_own_run_and_leaves_the_rest_local(mk_client):
     assert cl.get("/status").json()["chalk"] is None
     port.board = None                            # not my run
     assert [r[:3] for r in cl.get("/status").json()["chalk"]["cols"][0]["rows"]] == [[60, 441, 0]]
+
+
+@pytest.mark.parametrize("mode,more", [("x01", {}), ("match501", {"legs": 2, "ranked": False, "starter_mode": "off"})],
+                         ids=["one game", "with legs"])
+def test_a_pair_has_one_sheet_with_the_visits_of_both(mk_client, mode, more):
+    """Two against two is two scores. The sheet showed the first partners' visits only, or the
+    other pair's among them, so its numbers left did not add up."""
+    cl = mk_client(batch_review=True)
+    r = cl.post("/game/new", json={"mode": mode, "config": {
+        "players": ["Ann", "Bob", "Cat", "Dan"], "teams": [["Ann", "Cat"], ["Bob", "Dan"]],
+        "start": 501, **more}})
+    assert r.status_code == 200, r.text
+    for darts in (["T20"] * 3, ["S1"] * 3, ["T19"] * 3, ["S2"] * 3, ["S20"] * 3):
+        _visit(cl, darts)
+    cols = cl.get("/status").json()["chalk"]["cols"]
+    assert [c["name"] for c in cols] == ["Ann + Cat", "Bob + Dan"]
+    assert [[row[:2] for row in c["rows"]] for c in cols] == [
+        [[180, 321], [171, 150], [60, 90]], [[3, 498], [6, 492]]]
+    assert [c["darts"] for c in cols] == [9, 6]

@@ -19,7 +19,7 @@ import { boardJson, req, usable } from '../lib/api'
 import { st } from '../lib/state'
 import { SECTOR_ORDER } from '../lib/score'
 import { heroUnderHtml, matchFinishHtml, matchLegTableShown } from '../lib/finish_read'
-import { gamesLabel, playedLabel, rankFigure, recapHeading } from '../lib/labels'
+import { gamesLabel, ordinal, playedLabel, rankFigure, recapHeading } from '../lib/labels'
 import { shareFallback, shareFileName } from '../lib/share_name'
 import { captureScreen } from './feedback'
 import { hostedPlayer, hostedRoomHref, isHostedSession } from '../lib/online/hosted_player'
@@ -40,8 +40,8 @@ import { isOnlineBound } from '../lib/online/online'
 import { themeColor } from '../lib/theme'
 import { accentIn, inkFor } from '../lib/colors'
 import { getLaunchedFromView } from '../app/views'
-import { type Repeat, isOnlineRun } from '../lib/rematch'
-import { returnToPlayHome } from './play'
+import { type LastGame, type Repeat, canShuffle, isOnlineRun, isThatGame, peopleOf, satOut, satOutSay, shownGame, sidesIn, soleWinner, winnersStep, withoutPlayers } from '../lib/rematch'
+import { hadHandicap, loadPlayLast, rememberStep, returnToPlayHome } from './play'
 import { canStartFromHere, confirmAbandonIfPlaying, gameOwner, repeatOf, showStartPicker, startAgain } from './start'
 import { setIconLabel } from '../lib/icons'
 import { openPlayerIdFor } from './users'
@@ -50,6 +50,7 @@ import { type Open, type Sending, answeredLine, globalAnsweredLine, globalWaitin
 import { saveIdNudgeNames, seatNotSaved } from '../lib/play_lineup'
 import { NUDGE_HEAD, NUDGE_LATER, NUDGE_SAVE, type NudgeSeat, strongNudge } from '../lib/id_nudge'
 import type { IdStatus } from '../lib/player_status'
+import { isPairGame, pairCards } from '../lib/pair_cards'
 import { teamWinLabel } from '../lib/play_teams'
 
 // RING_COL from panes/palette (import at top)
@@ -111,7 +112,7 @@ function showSummaryFallback(reason){
   $('summary-recap').classList.add('hidden');
   const fb=$('summary-fallback'); fb.classList.remove('hidden');
   const v=st.LAST_VIEW; if(!v||!v.state){ fb.innerHTML='<p class="text-ink-muted">stats unavailable</p>'; return; }
-  const s=v.state, mode=s.game;
+  const s=pairCards(v.state), mode=s.game;
   let html='';
   if(Array.isArray(s.teams) && s.teams.length===2){
     const win=teamWinLabel(s.teams, s.winner_team, s.winner);
@@ -166,11 +167,26 @@ function pickDefaultPlayer(body, s){
     const me=String((isHostedSession() && hostedPlayer()) || (v && v.player) || '').trim().toLowerCase();
     if(me && keys.indexOf(me)>=0) return me;
   }
-  if(s && s.winner){
-    const w=String(s.winner).trim().toLowerCase();
-    if(keys.indexOf(w)>=0) return w;
+  const won=winnersPeople(s).map(n=>n.toLowerCase());
+  return keys.find(k=>won.includes(k)) ?? keys[0];
+}
+/** Who won, by person: a pair is both of them, whoever threw the last dart first.*/
+function winnersPeople(s): string[] {
+  if(!s) return [];
+  const side=Array.isArray(s.teams) && s.winner_team!=null ? s.teams[s.winner_team] : null;
+  const people=side ? [...side] : String(s.winner||'').split(' + ');
+  return people.map(n=>String(n).trim()).filter(Boolean);
+}
+/** Each person's place, in a game of three or more on this board. A pair shares one.*/
+function placesOf(s): Record<string,number> {
+  const out: Record<string,number>={};
+  if(!s || !s.multiplayer || !Array.isArray(s.standings) || s.standings.length<3) return out;
+  const pairs: string[][]|null=isPairGame(s) ? s.teams : null;
+  for(const r of s.standings){
+    const people=pairs?.find(p=>p.join(' + ')===r.player) || [r.player];
+    for(const n of people) out[String(n).trim().toLowerCase()]=Number(r.rank);
   }
-  return keys[0];
+  return out;
 }
 function ensureRecapBoard(){
   const host=$('recap-board-host');
@@ -424,17 +440,20 @@ function renderRecap(){
   const body=RECAP; if(!body) return;
   const tabs=$('summary-tabs'); tabs.innerHTML='';
   const plist=body.players||[];
+  const place=st.LAST_VIEW?.run_id===body.run_id || !st.LAST_VIEW?.run_id ? placesOf(st.LAST_VIEW?.state) : {};
+  // the places read from the left; `i` stays the seat
+  const order=plist.map((_p,i)=>i).sort((a,b)=>(place[plist[a].name]||0)-(place[plist[b].name]||0)||a-b);
   const statsOff=Array.isArray(body.stats_off) ? body.stats_off as boolean[] : null;
   const tracked=body.tracked;
   if(plist.length>1){
-    for(let i=0;i<plist.length;i++){
+    for(const i of order){
       const p=plist[i];
       const b=document.createElement('button');
       const blk=body.by_player[p.name]||{};
       const on=p.name===RECAP_PLAYER;
       b.setAttribute('aria-pressed', String(on));
       b.className='px-3 py-1.5 rounded-theme text-sm font-semibold '+(on?'bg-accent text-accent-contrast':'bg-surface-2 text-ink-muted');
-      const label=(p.display||p.name)+(blk.hero&&blk.hero.value!=null?(' · '+blk.hero.value):'');
+      const label=(place[p.name] ? ordinal(place[p.name])+' ' : '')+(p.display||p.name)+(blk.hero&&blk.hero.value!=null?(' · '+blk.hero.value):'');
       b.textContent=label;
       if(seatNotSaved(i, tracked, statsOff)){
         const pill=document.createElement('span');
@@ -477,17 +496,83 @@ function resultIsPlays(): boolean {
 /** The stored game that is the one on this result.*/
 const resultAgain=(): Repeat | null => repeatOf(st.LAST_VIEW);
 
+/** Whoever left the game of this result and was brought back into the next one here.*/
+let BACK={ run: '', names: [] as string[] };
+
+/** The next game from this result: without the players who left. `game` is null when only one is
+ *  left to play it. `sat` and `gone` are names on cards, `people` the persons who are gone.*/
+function nextFromResult(): { launch: Repeat['launch'], game: LastGame | null, sat: string[], gone: string[], people: string[], playing: number } | null {
+  const again=resultAgain();
+  if(!again) return null;
+  const run=String(st.LAST_VIEW?.run_id || '');
+  if(BACK.run!==run) BACK={ run, names: [] };
+  const sat=satOut(st.LAST_VIEW), gone=sat.filter(n=>!BACK.names.includes(n));
+  return { launch: again.launch, game: withoutPlayers(again.game, gone), sat, gone,
+    people: peopleOf(again.game, gone), playing: sidesIn(again.game)-gone.length };
+}
+
+/** Whoever left, with a key each that puts them in the next game and out of it again. The keys stay
+ *  where they are, so a tap on the wrong name is taken back by the same tap.*/
+function paintSatOut(sat: string[], gone: string[], playing: number): void {
+  $('summary-sat-out').classList.toggle('hidden', !sat.length);
+  $('summary-sat-out-say').textContent=satOutSay(sat, playing, isPairGame(st.LAST_VIEW?.state));
+  const box=$('summary-sat-out-keys');
+  if(box.dataset.for!==JSON.stringify(sat)){
+    box.dataset.for=JSON.stringify(sat);
+    box.replaceChildren(...sat.map(name=>{
+      const key=document.createElement('button'), words=document.createElement('span'), state=document.createElement('span');
+      key.type='button'; key.className='sum-key sum-toggle'; state.className='key-state';
+      words.append(name+' · ', state);              // a player name is user input: text, never markup
+      key.append(words);
+      key.onclick=()=>{
+        BACK.names=BACK.names.includes(name) ? BACK.names.filter(n=>n!==name) : [...BACK.names, name];
+        paintPlayLoop();
+      };
+      return key;
+    }));
+  }
+  sat.forEach((name, i)=>{
+    const key=box.children[i], isIn=!gone.includes(name);
+    key.setAttribute('aria-pressed', String(isIn));
+    key.querySelector('.key-state')!.textContent=isIn ? 'in' : 'out';
+  });
+}
+
+/** Handicap: one tap and the winner starts the next game a step higher; the same tap takes it back.
+ *  Not after a shared win, and only where Play's own stored game is the one on this result.*/
+function paintStep(): void {
+  const winner=soleWinner(st.LAST_VIEW?.state), took=loadPlayLast()?.up?.name;
+  // the result was corrected and somebody else won: the step is not the first one's any more
+  if(took && st.LAST_VIEW?.is_over && took.toLowerCase()!==winner.toLowerCase()
+     && isThatGame(loadPlayLast(), shownGame(st.LAST_VIEW))) rememberStep(took, false);
+  const last=loadPlayLast();
+  const step=winner && resultAgain() && isThatGame(last, shownGame(st.LAST_VIEW)) && hadHandicap(last)
+    ? winnersStep(last, winner) : null;
+  $('summary-step').classList.toggle('hidden', !step);
+  if(!step) return;
+  const key=$('summary-step-key');
+  $('summary-step-say').textContent=winner+' starts on '+step.to+' next time';
+  key.setAttribute('aria-pressed', String(step.on));
+  key.querySelector('.key-state')!.textContent=step.on ? 'yes' : 'no';
+  key.onclick=()=>{ rememberStep(winner, !step.on); paintStep(); };
+}
+
 /** The result's keys for the next game. The Save ID line is paintIdNudges' (one card at most).*/
 function paintPlayLoop(): void {
   // Pick another game is the way back to the game's start screen, wherever a game may start here.
   const actions=$('summary-play-actions');
   if(actions) actions.classList.toggle('hidden', !(resultIsPlays() || canStartFromHere()));
-  // ▶ Play again, the results screen's one filled key, and Swap order start the game on this result
-  // or are not offered. A single player has no order to swap.
-  const again=resultAgain();
-  $('summary-play-again').classList.toggle('hidden', !again);
-  const swapKey=$('summary-play-swap');
-  if(swapKey) swapKey.classList.toggle('hidden', !(again && again.game.players.length>1));
+  // a tournament goes on in its table, not with another game: that key is the filled one then
+  const cup=gameOwner(st.LAST_VIEW)==='tournaments', pick=$('summary-play-pick');
+  setIconLabel(pick, cup ? 'trophy' : 'book', cup ? 'Back to the tournament' : 'Pick another game');
+  pick.classList.toggle('sum-go', cup);
+  // ▶ Play again, the results screen's one filled key, and Shuffle start the game on this result
+  // or are not offered. Play again lets the next player start, which is all the shuffle two have.
+  const next=nextFromResult();
+  $('summary-play-again').classList.toggle('hidden', !next?.game);
+  $('summary-play-shuffle').classList.toggle('hidden', !(next?.game && canShuffle(next.game)));
+  paintSatOut(next?.sat || [], next?.gone || [], next?.playing || 0);
+  paintStep();
 }
 
 /** Players of this board who never answered one of the two questions, named by the board. An online
@@ -937,23 +1022,23 @@ export function init(): void {
   const s2=$('share'); if(s2) s2.onclick=onShare;
 
   // The next game from this result. Read before the ask: ending the game forgets it.
-  const startFromResult=(rotate: boolean)=>{
-    const again=resultAgain();
-    if(!again) return;
+  const startFromResult=(shuffle: boolean)=>{
+    const next=nextFromResult();
+    if(!next?.game) return;
+    const again={ launch: next.launch, game: next.game };
     confirmAbandonIfPlaying(async()=>{
       hideScreen('summary-pane');
-      await startAgain(again, rotate);
+      await startAgain(again, shuffle);
     });
   };
   const again=$('summary-play-again');
   if(again) again.onclick=()=>startFromResult(false);
-  const swap=$('summary-play-swap');
-  if(swap) swap.onclick=()=>startFromResult(true);
+  $('summary-play-shuffle').onclick=()=>startFromResult(true);
   const pick=$('summary-play-pick');
   if(pick) pick.onclick=()=>{
-    const left=st.LAST_VIEW, toPlay=resultIsPlays();
+    const left=st.LAST_VIEW, toPlay=resultIsPlays(), gone=nextFromResult()?.people;
     confirmAbandonIfPlaying(()=>{
-      if(toPlay){ returnToPlayHome(); return; }
+      if(toPlay){ returnToPlayHome(gone); return; }
       hideScreen('summary-pane');
       showStartPicker('', left);
     });

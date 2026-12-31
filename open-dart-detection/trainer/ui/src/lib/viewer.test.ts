@@ -10,9 +10,9 @@ test('only viewer=1 in the query asks for a viewer', () => {
 
 test('the reads a viewer may make, in full', () => {
   for (const yes of ['/status', '/board-geometry', '/plugins/ui', '/stats/run/r1', '/stats/run/r1?diagnosis=later',
-    '/stats/diagnosis/r1']) assert.equal(viewerReads(yes), true, yes)
+    '/stats/diagnosis/r1', '/tournament/0123abcd']) assert.equal(viewerReads(yes), true, yes)
   for (const no of ['/poll', '/poll?dirty=1', '/feedback/mic', '/guest/code', '/identity/status?player=Ann', '/roster',
-    '/resumable', '/client/shown', '/camera/0', '/stats', '/stats/runs', '/stats/players', '/statusx',
+    '/resumable', '/client/shown', '/camera/0', '/stats', '/stats/runs', '/tournaments', '/tournament/', '/follow', '/stats/players', '/statusx',
     '/stats/run/../../poll', '/stats/run/%2e%2e/%2e%2e/poll', '/a-route-from-tomorrow']) {
     assert.equal(viewerReads(no), false, no)
   }

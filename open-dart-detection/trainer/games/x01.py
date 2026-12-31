@@ -206,14 +206,16 @@ class X01:
         if self._over or self._visit_busted or darts_left <= 0:
             return False
         if self.double_in and not self.opened:
-            # Must open on a double first; only a remaining that IS a double can finish
-            # on that same opening dart (DIDO 40 = D20, 50 = BULL).
-            if darts_left < 1:
-                return False
-            return self.score == 50 or (self.score % 2 == 0 and 2 <= self.score <= 40)
-        if self.double_out:
-            return checkout_route(self.score, darts_left) is not None
-        return self.score in _straight_sums(darts_left)
+            # One dart opens on a double, which can be the finish itself (40 = D20, 50 = BULL); the
+            # rest goes with the darts after it.
+            return any(self.score == d or self._goes_out(self.score - d, darts_left - 1)
+                       for d in (*range(2, 41, 2), 50))
+        return self._goes_out(self.score, darts_left)
+
+    def _goes_out(self, left: int, darts: int) -> bool:
+        if left <= 0 or darts <= 0:
+            return False
+        return checkout_route(left, darts) is not None if self.double_out else left in _straight_sums(darts)
 
     @property
     def is_over(self) -> bool:

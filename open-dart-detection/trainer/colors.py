@@ -7,9 +7,10 @@ import re
 
 from trainer.identity import normalize_player
 
-# The shared player presets 1-6, so defaults look the same
-# in both modes: orange, lime, cyan, red, purple, white.
-PALETTE = ("#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff")
+# First the shared player presets 1-6, so defaults look the same in both modes: orange, lime, cyan,
+# red, purple, white. Then blue, pink, yellow and mint, so a party of ten has ten colours.
+PALETTE = ("#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff",
+           "#0064ff", "#ff00c8", "#ffd000", "#00d4aa")
 
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")

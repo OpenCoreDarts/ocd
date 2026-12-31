@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   teamsFromLineup,
+  canPairUp,
+  formatNames,
   throwOrderFromTeams,
   swapPartners,
   randomTeams,
@@ -48,6 +50,36 @@ test('swapPartners visits all three pairings with A1 fixed', () => {
   assert.equal(new Set([key(TEAMS), key(t1), key(t2)]).size, 3)
 })
 
+const SIX = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Kim']
+
+test('six, eight and ten players make three to five pairs, in throw order', () => {
+  const three = teamsFromLineup(SIX)!
+  assert.deepEqual(three, [['Ann', 'Dan'], ['Bob', 'Eve'], ['Cat', 'Kim']])
+  assert.deepEqual(throwOrderFromTeams(three), SIX)
+  assert.deepEqual([2, 3, 4, 5, 6, 8, 10, 12].filter(canPairUp), [4, 6, 8, 10])
+  assert.deepEqual(formatNames(4), { alone: '4 Players', teams: '2v2 Teams' })
+  assert.deepEqual(formatNames(8), { alone: '8 Players', teams: '4 Pairs' })
+  assert.deepEqual(withTeamsConfig({ start: 501 }, three).teams, three)
+  assert.equal(modesSupportTeams('party501', 6), true)
+  assert.equal(modesSupportTeams('x01', 6), false)
+  assert.equal(teamSideLabel(4), 'Team E')
+})
+
+test('swapPartners gives everybody each other partner once before one comes back', () => {
+  for (const names of [SIX, [...SIX, 'Alex', 'Sam']]) {
+    let teams = teamsFromLineup(names)!
+    const met = new Set<string>()
+    for (let i = 0; i < names.length - 1; i++) {
+      assert.deepEqual(teams.flat().sort(), [...names].sort())
+      assert.equal(teams[0][0], 'Ann')
+      for (const pair of teams) met.add([...pair].sort().join('+'))
+      teams = swapPartners(teams)
+    }
+    assert.equal(met.size, names.length * (names.length - 1) / 2)
+    assert.deepEqual(teams, teamsFromLineup(names))
+  }
+})
+
 test('randomTeams shuffles then pairs; membership preserved', () => {
   // rng always 0 → reverse via Fisher–Yates
   const t = randomTeams(LINEUP, () => 0)
@@ -80,9 +112,8 @@ test('teamWinLabel names both partners', () => {
   assert.equal(teamSideLabel(1), 'Team B')
 })
 
-test('team scorecard: active thrower · Team X + partner underneath', () => {
+test('a team card names both, the thrower in full ink', () => {
   const html = teamScorecardHtml({
-    side: 0,
     players: ['Ann', 'Cat'],
     score: 501,
     active: true,
@@ -91,14 +122,14 @@ test('team scorecard: active thrower · Team X + partner underneath', () => {
     ink: 'rgb(0,0,0)',
     visitPts: 60,
   })
-  assert.match(html, /Ann · Team A/)
-  assert.match(html, /\+ Cat/)
+  assert.match(html, /<span>Ann<\/span> <span class="sc-partner">\+ Cat<\/span>/)
+  assert.doesNotMatch(html, /Team A/)
   assert.match(html, /is-turn/)
   assert.match(html, /pcard-score[^>]*>501/)
   assert.match(html, /sc-visit">60</)            // no minus in front
 })
 
-test('paintTeamsX01Html emits two cards with data-n=2 and data-teams', () => {
+test('paintTeamsX01Html: two pair cards, the ones waiting in one ink', () => {
   const html = paintTeamsX01Html({
     teams: TEAMS,
     remaining: [401, 501],
@@ -109,10 +140,8 @@ test('paintTeamsX01Html emits two cards with data-n=2 and data-teams', () => {
     inks: ['#0', '#1'],
     legsToWin: 2,
   })
-  assert.match(html, /pcards" data-n="2" data-teams="1"/)
-  assert.match(html, /Ann · Team A/)
-  assert.match(html, /\+ Cat/)
-  assert.match(html, /Team B/)
+  assert.match(html, /pcards" data-n="2" data-pairs="1"/)
+  assert.match(html, /<span>Bob<\/span> <span>\+ Dan<\/span>/)
   // the turn is the status cell's and the card's: no line under
   // the cards, and the format only before the first dart
   assert.doesNotMatch(html, /to throw/)
@@ -137,6 +166,9 @@ test('paintTeamsX01Html over: winning team both names', () => {
     inks: ['#0', '#1'],
   })
   assert.match(html, /Ann \+ Cat wins 2–1/)
+  const second = paintTeamsX01Html({ teams: TEAMS, remaining: [120, 0], legs: [1, 2], displayTeam: null,
+    displayPlayer: null, isOver: true, winnerTeam: 1, accents: ['#a', '#b'], inks: ['#0', '#1'] })
+  assert.match(second, /Bob \+ Dan wins 2–1/, 'the winners’ legs come first, whichever side they are')
 })
 
 test('2v2 Cricket opts hide Cut-throat and coerce stored cutthroat → score', () => {
@@ -176,9 +208,8 @@ test('paintTeamsCricketHtml: two rows, active thrower highlighted', () => {
     hairlines: ['rgba(0,0,0,.3)', 'rgba(0,0,0,.3)'],
     markCell: (m, c) => (c ? '⊗' : String(m)),
   })
-  assert.match(html, /Cat · Team A/)
-  assert.match(html, /\+ Ann/)
-  assert.match(html, /Bob \+ Dan/)
+  assert.match(html, /<span class="sc-partner">Ann<\/span> <span>\+ Cat<\/span>/)
+  assert.match(html, /<span>Bob<\/span> <span>\+ Dan<\/span>/)
   // whose turn is the row's bold name (and the status cell's), the marks are in the ? rules
   assert.doesNotMatch(html, /to throw|⊗ closed/)
   assert.equal((html.match(/<tr/g) || []).length, 3) // head + 2 body via tr in thead/tbody — thead has 1, body 2

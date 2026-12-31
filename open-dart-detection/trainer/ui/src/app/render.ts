@@ -20,7 +20,7 @@
 */
 
 import { disputePrompt, DISPUTE_PROMPTS, reviewVerbsOffered } from '../lib/board_prompts'
-import { skipPlayerShown } from '../lib/skip_player'
+import { isSittingOut, playersKeyShown, skipPlayerShown, undoSkipShown } from '../lib/skip_player'
 import { visitText } from '@ocd/matchview'
 import { $, esc } from '../lib/dom'
 import { timed } from '../lib/perf'
@@ -28,9 +28,12 @@ import { themeColor } from '../lib/theme'
 import { setGlow } from '../lib/glow'
 import { lookupPhase, PHASE } from '@ocd/matchview'
 import { syncVisitsSheet } from './visits_sheet'
+import { syncGamePlayers } from './game_players'
 import { st, clearSelection } from '../lib/state'
-import { catchUpMsg, placeLabel, playedLabel, rankFigure, winText } from '../lib/labels'
+import { catchUpMsg, placeLabel, playedLabel, rankFigure, winText, wonLegs } from '../lib/labels'
 import { accentIn, inkFor, hairline, dimmed, translucent } from '../lib/colors'
+import { cardPaint, turnRing } from '../lib/turn_ring'
+import { pairCards, pairHtml } from '../lib/pair_cards'
 import { paintTeamsX01Html, paintTeamsCricketHtml } from '../lib/play_teams'
 import type { CalibrationInfo, Chalk, GameView } from '../lib/types'
 import { successMoment, SUCCESS_MS } from '../lib/success_moment'
@@ -42,7 +45,7 @@ import {
 } from '../lib/board'
 import {
     clearDarts, renderHeld, renderSlots, setVisitTotal, visitLine, visitPoints, syncBounce,
-  sizeSlotText, syncOppPinFx,
+  sizeSlotText, syncOppPinFx, syncShortAsk,
 } from './visit'
 import { countedLead, unopenedDarts, savedForSlots, visitDartCount, visitForSlots, visitIsLocal } from '../lib/visit_slots'
 import { noteDartsOnScreen } from './shown'
@@ -125,6 +128,7 @@ export function showDisputedPrompt(on,suspect=false,bull=false,unanswered=false)
   // went unanswered (`unanswered`), the way out said outright.
   st.DISPUTED = !!on;
   st.BULL_PULL = !!(on && bull);
+  if(on && st.SHORT_ASK) syncShortAsk();      // the slot is the pull's now
   const sv=$('save');
   if(on){
     // Idempotent: poll re-asserts every ~400ms; rewriting the same string still dirties the
@@ -192,7 +196,8 @@ function syncSuccessMoment(v: GameView, before){
   clearTimeout(successTimer);
   successTimer = setTimeout(() => { if(o) o.classList.remove('success-moment'); clearSuccessCards(); }, SUCCESS_MS);
 }
-/** More cards than fit: the thrower's card comes into view when the turn moves. In between the list
+/** More cards than fit: the thrower's card comes into view when the turn moves, and with it the next
+ *  player's where both fit. In between the list
  *  stays where a hand left it; a turned tablet counts as a new turn.*/
 let turnCardShown = '';
 function showTurnCard(): void {
@@ -200,13 +205,19 @@ function showTurnCard(): void {
   const cards = Array.from(list.querySelectorAll<HTMLElement>('.pcards[data-many] > .pcard'));
   const i = cards.findIndex((c) => c.classList.contains('is-turn'));
   if (i >= 0 && !list.clientHeight) return;      // not on screen yet: the next paint shows it
+  const next = cards.find((c) => !!c.querySelector('.sc-next'));
   const key = i < 0 ? '' : [i, cards.length, list.clientWidth, list.clientHeight].join('/');
   if (key === turnCardShown) return;
   turnCardShown = key;
   if (i < 0) return;
   const ring = parseFloat(getComputedStyle(list).paddingTop) || 0;   // the turn ring lies outside the card, in this much room
   const view = list.getBoundingClientRect(), card = cards[i].getBoundingClientRect();
-  const over = card.bottom + ring - view.bottom, under = view.top - (card.top - ring);
+  let { top, bottom } = card;
+  const after = next?.getBoundingClientRect();
+  if (after && Math.max(bottom, after.bottom) - Math.min(top, after.top) + 2 * ring <= view.height) {
+    top = Math.min(top, after.top); bottom = Math.max(bottom, after.bottom);      // both fit: show who is next too
+  }
+  const over = bottom + ring - view.bottom, under = view.top - (top - ring);
   if (over > 0) list.scrollTop += Math.ceil(over);
   else if (under > 0) list.scrollTop -= Math.ceil(under);
 }
@@ -277,6 +288,7 @@ function _renderView(v: GameView|null|undefined){
       hooksOrThrow().tournamentView(v);
       return;
     }
+    syncGamePlayers(v, null);
     if(st.MODE){                 // server has no game but we think one is on (server restarted):
       st.MODE=null; st.PLAN=[]; st.PLAN_KIND=null; clearDarts(); $('seg-hl').style.display='none';   // resync instead of wedging on 'busy'
       // Do not re-open the free-play start picker while bound to a hub match.
@@ -310,7 +322,8 @@ function _renderView(v: GameView|null|undefined){
   st.VIEW = v;                                         // cancel/slots/msg need a live held snapshot
   syncVisit(v);
   syncSuccessMoment(v, before);
-  const s = (st.BATCH && v.preview_state) ? v.preview_state : v.state;   // show the in-review running total
+  // the in-review running total; a Party 501 in pairs as its cards show it, one per pair
+  const s = pairCards((st.BATCH && v.preview_state) ? v.preview_state : v.state);
   // MultiPlayer.state() puts multiplayer/per_player/standings on THIS object (v.state)
   const mp = !!(s && s.multiplayer);
   const isCricket = !!(s && s.game==='cricket');
@@ -361,7 +374,8 @@ function _renderView(v: GameView|null|undefined){
     if(el.dataset.html !== html){ el.innerHTML = html; el.dataset.html = html; }
     el.classList.toggle('hidden', !html); }
   // A tapped score card's visits sheet: placed over the screen, never in it.
-  syncVisitsSheet(v);
+  syncVisitsSheet(v, s);
+  syncGamePlayers(v, s);
   // THE OBJECTIVE BAR — one bar, every game. A target game's objective is the thing to hit next
   // (Around the Clock: "7"); a scoring game's is the number you're playing down (501). Showing a
   // score to someone whose whole job right now is "hit the 7" buries the only thing they need.
@@ -430,7 +444,9 @@ function _renderView(v: GameView|null|undefined){
   // a finished game takes no dart, so the cameras have nothing to look for
   $('detect').classList.toggle('hidden', !st.HAS_MODEL || !reviewVerbsOffered(v));
   $('save').classList.toggle('hidden', st.AUTO && !st.BATCH);   // batch: keep it as the Confirm-visit button
-  { // Party 501's optional Skip player: only between visits (no dart in this visit or held).
+  { // Party 501's optional Skip player, and taking a skip back: only between visits.
+    $('undo-skip').classList.toggle('hidden', !undoSkipShown(v, onlineBound, s));
+    $('game-players').classList.toggle('hidden', !playersKeyShown(v, onlineBound, s));
     const sk = $('skip-player');
     if (sk) {
       const canSkip = skipPlayerShown(v, onlineBound, s);
@@ -843,7 +859,7 @@ function paintPinSniper(s, v): string {
     const ac = accentIn(s.players, i)
     const mm = (sb && sb.info) ? ('<div class="mp-avg sc-meta">' + esc(sb.info) + '</div>') : ''
     return '<div class="pcard sc-card' + (active ? ' is-turn' : ' is-waiting')
-      + '" style="background:' + ac + ';color:' + inkFor(ac) + '">'
+      + '" style="' + cardPaint(ac, inkFor(ac)) + '">'
       + '<div class="pcard-name sc-name truncate">' + esc(s.players[i]) + '</div>'
       + '<div class="pcard-score sc-score">' + esc(val) + '</div>'
       + mm + '</div>'
@@ -943,7 +959,7 @@ function paintTicTacToe(s, _cv?: any): string {
  *  ("the game format is shown once, not every visit").*/
 function noDartYet(s): boolean {
   if ((Array.isArray(s.legs) ? s.legs : []).some((x: unknown) => Number(x) > 0)) return false
-  const d = s.darts ?? s.darts_thrown
+  const d = s.darts ?? s.darts_thrown ?? s.per_team?.map((t: { darts?: number }) => t.darts)
   return (Array.isArray(d) ? d.reduce((x: number, y: unknown) => x + (Number(y) || 0), 0) : Number(d || 0)) === 0
 }
 
@@ -972,7 +988,7 @@ function paintBeatScore(s): string {
     const holds = !s.is_over && s.bar_holder === i
     const meta = out ? 'out' : (lives[i] === 1 ? 'last life' : 'lives') + (holds ? ' · holds the bar' : '')
     return '<div class="pcard sc-card' + (on ? ' is-turn' : ' is-waiting') + (out ? ' is-out' : '')
-      + '" style="background:' + ac + ';color:' + ink + '">'
+      + '" style="' + cardPaint(ac, ink, ac0) + '">'
       + '<div class="pcard-name sc-name truncate">' + esc(nm) + '</div>'
       + '<div class="pcard-score sc-score">' + (out ? 'OUT' : esc(lives[i])) + '</div>'
       + '<div class="mp-avg sc-meta">' + esc(meta) + '</div></div>'
@@ -1018,8 +1034,7 @@ function paintScram(s): string {
     const ac = accent(si)
     const on = si === onSide
     const role = si === s.blocker_side ? 'Blocker' : 'Scorer'
-    return '<div class="pcard sc-card' + (on ? ' is-turn' : ' is-waiting') + '" style="background:' + ac
-      + ';color:' + inkFor(ac) + '">'
+    return '<div class="pcard sc-card' + (on ? ' is-turn' : ' is-waiting') + '" style="' + cardPaint(ac, inkFor(ac)) + '">'
       + '<div class="pcard-name sc-name truncate">' + label(si) + '</div>'
       + '<div class="pcard-score sc-score">' + esc(scores[si]) + '</div>'
       + '<div class="mp-avg sc-meta"><span class="sc-role">' + (s.is_over ? '' : role.toUpperCase())
@@ -1081,7 +1096,8 @@ function paintCricket(s, cv?: any): string {
     const hl=hairline(judge);
     const base='background:'+(solid?ac0:translucent(ac0,0.45))+';color:'+inkFor(judge)+';';
     const nm=esc(s.players[i]||'');
-    return '<tr'+(active?' class="cr-on"':'')+tapAttrs(cv, i, s.players[i]||'')+'>'
+    const ring=active?turnRing(ac0):'';
+    return '<tr'+(active?' class="cr-on"':'')+(ring?' style="--turn-c:'+ring+'"':'')+tapAttrs(cv, i, s.players[i]||'')+'>'
       +'<td class="cr-name" style="'+base+'">'+(active?'<b>'+nm+'</b>':nm)+'</td>'
       +tgts.map((_t,j)=>{
         const hid=hideCols && revealed && !revealed[j];
@@ -1126,9 +1142,8 @@ function paintChalk(c: Chalk|null|undefined): string {
 
 /** Team accent = colour of that side's first named player (A1 / B1).*/
 function teamAccents(teams: string[][]): [string, string] {
-  const a0 = accentIn(teams[0], 0)
-  const a1 = accentIn(teams[1], 0)
-  return [a0, a1]
+  const firsts = teams.map(pair => pair[0])            // in one list, so the two never share a colour
+  return [accentIn(firsts, 0), accentIn(firsts, 1)]
 }
 
 /** 2v2 X01 / match501 — two large team scorecards (oche clarity).*/
@@ -1202,6 +1217,13 @@ function paintTeamsCricket(s, markCell: (n: number, cl: boolean) => string): str
   })
 }
 
+/** The name on a card. A pair has both names there, always in the same order: the one who throws in
+ *  full ink, the partner fainter and the first to be shortened.*/
+function cardName(s, i: number, active: boolean): string {
+  const pair: string[] | undefined = s.pairs?.[i]
+  return pair ? pairHtml(pair, active ? s.current_player : null) : esc(s.players[i])
+}
+
 /** N-player games (MultiPlayer.state()): one colour card per player, podium when over.*/
 function paintMultiplayer(s, v): string {
   if (Array.isArray(s.teams) && s.teams.length === 2) return paintTeamsX01(s, v)
@@ -1217,7 +1239,7 @@ function paintMultiplayer(s, v): string {
     const active=i===dc && !s.is_over;
     const soBadge = (ps.out==='straight')
       ? ' <span class="text-xs opacity-70" title="straight-out">SO</span>' : '';
-    const ac=accentIn(s.players, i);
+    const ac=accentIn(s.color_names || s.players, i);
     // name, round and average each a row, as on the two-player and online cards
     const rank = (s.standings || []).find((r) => r.player === s.players[i])?.rank;
     // whoever has their place already waits with it instead of a round
@@ -1232,7 +1254,8 @@ function paintMultiplayer(s, v): string {
     // the dart slots.
     const tgtTxt = rdTxt ? cardTarget(ps) : null;
     const waits = doubleInLine(ps.needs_double_in, !!s.is_over);
-    const meta = [
+    const away = !s.is_over && isSittingOut(s, i);
+    const meta = away ? ['sitting out'] : [
       rdTxt && (tgtTxt != null ? '<span class="sc-target">'+esc(tgtTxt)+'</span> · ' : '')+esc(rdTxt),
       waits || (hasAvg ? 'Ø'+esc(ps.three_dart_avg) : esc((sb && sb.info) || '')),
       waits ? '' : esc(first9Label(ps.first9)),
@@ -1240,17 +1263,18 @@ function paintMultiplayer(s, v): string {
     // five cards and more share one row for all of it, so two rows of cards fit under the board
     const avg = (many ? [meta.join(' · ')].filter(Boolean) : meta)
       .map((row) => '<div class="mp-avg sc-meta">'+row+'</div>').join('');
-    return '<div class="pcard sc-card'+(active?' is-turn':' is-waiting')
-      +'" style="background:'+ac+';color:'+inkFor(ac)+'"'+tapAttrs(v, i, s.players[i]||'')+'>'
-      +'<div class="pcard-name sc-name truncate">'+esc(s.players[i])+soBadge+'</div>'
+    return '<div class="pcard sc-card'+(active?' is-turn':' is-waiting')+(away?' is-away':'')
+      +'" style="'+cardPaint(ac, inkFor(ac))+'"'+tapAttrs(v, i, s.players[i]||'')+'>'
+      +'<div class="pcard-name sc-name truncate">'+cardName(s, i, active)+soBadge+'</div>'
       +'<div class="pcard-score sc-score'+(scoreboardToneClass(sb) ? ' '+scoreboardToneClass(sb) : '')+'">'+esc(val)+'</div>'
-      +((active && vp>0)?'<div class="sc-visit">'+visitText(vp)+'</div>':'')+avg+'</div>';
+      +((active && vp>0)?'<div class="sc-visit">'+visitText(vp)+'</div>':'')
+      +((many && i===s.up_next)?'<div class="sc-next">next</div>':'')+avg+'</div>';
   }).join('');
   const foot = s.is_over
     ? '<div class="mb-line text-center text-accent-text">🏆 '
         +s.standings.map(r=>'#'+esc(r.rank)+' '+esc(r.player)+' ('+esc(rankFigure(r))+')').join(' · ')+'</div>'
     : '';     // the catch-up line and whose turn are the status cell's
-  return '<div class="pcards" data-n="'+Number(s.players.length)+'"'+(many?' data-many="1"':'')+'>'+rail+'</div>'+foot;
+  return '<div class="pcards" data-n="'+Number(s.players.length)+'"'+(many?' data-many="1"':'')+(s.pairs?' data-pairs="1"':'')+'>'+rail+'</div>'+foot;
 }
 
 /**
@@ -1303,7 +1327,7 @@ function paint501(s, v): string {
   // legs in brackets before the score once a leg is won, as on the online card
   const anyLeg=legSum>0;
   const card=(nm,rem,on,ac,avg,nDart,i)=>'<div class="pcard sc-card'+(on?' is-turn':' is-waiting')
-    +'" style="background:'+ac+';color:'+inkFor(ac)
+    +'" style="'+cardPaint(ac, inkFor(ac))
     +'"'+tapAttrs(v, i, nm)+'><div class="pcard-name sc-name truncate">'
     +(i===brk?'<span class="pcard-first" title="threw first in this leg" aria-label="threw first in this leg"></span>':'')
     +esc(nm)+'</div>'+(anyLeg?'<div class="sc-legs">('+esc(L[i])+')</div>':'')
@@ -1373,7 +1397,7 @@ export function announce(events){
       let m='GAME OVER · '+ (e.payload.metric!==undefined?e.payload.metric:'');
       // "(Elo updated)" only where a rating moved: a friendly / unranked match has none.
       const ranked=!!(st.VIEW && st.VIEW.state && st.VIEW.state.ranked);
-      if(e.payload.winner) m='🏆 '+e.payload.winner+' wins '+(e.payload.legs?e.payload.legs.join('–'):'')+'!'+(ranked?' (Elo updated)':'');
+      if(e.payload.winner) m='🏆 '+e.payload.winner+' wins '+(e.payload.legs?wonLegs(e.payload.legs):'')+'!'+(ranked?' (Elo updated)':'');
       if(e.payload.shanghai) m='🎉 SHANGHAI! '+e.payload.score+' — instant win in '+e.payload.darts+' darts';
       if(e.payload.busted) m='💥 BUST · '+e.payload.score;
       st.GAMEOVER_MSG=m;                              // don't jump to results — let the user see/fix

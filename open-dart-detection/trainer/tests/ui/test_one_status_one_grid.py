@@ -37,15 +37,17 @@ TITLE_PX = 16.0          #  typography.title: 1rem
 
 @pytest.fixture(scope="module")
 def harness():
-    app = build_app(tempfile.mkdtemp(prefix="ocd-batch-a-"))
-    tc = TestClient(app)
-    gen = _serve(app)
-    url = next(gen)
-    yield url, tc
-    try:
-        next(gen)
-    except StopIteration:
-        pass
+    # the server may still write while it stops, so a file that appears late is no error
+    with tempfile.TemporaryDirectory(prefix="ocd-batch-a-", ignore_cleanup_errors=True) as data:
+        app = build_app(data)
+        tc = TestClient(app)
+        gen = _serve(app)
+        url = next(gen)
+        yield url, tc
+        try:
+            next(gen)
+        except StopIteration:
+            pass
 
 
 def _page(browser, url, shape):

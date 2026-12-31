@@ -73,6 +73,17 @@ class LocalLeaderboard:
                 rows.append(entry)
         else:
             rows.append(entry)
+        self._save()
+
+    def withdraw(self, runs) -> None:
+        """Take the scores of these runs off the lists: the dart that finished them was taken back."""
+        gone = set(runs)
+        kept = {mode: [e for e in rows if e.get("run_id") not in gone] for mode, rows in self._data.items()}
+        if any(len(kept[mode]) != len(rows) for mode, rows in self._data.items()):
+            self._data = {mode: rows for mode, rows in kept.items() if rows}
+            self._save()
+
+    def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             # atomic: a power cut mid-write must leave the old file, not a truncated one

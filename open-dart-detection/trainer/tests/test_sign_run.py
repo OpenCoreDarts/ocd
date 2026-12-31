@@ -196,6 +196,24 @@ def test_a_held_winning_card_never_pulled_signs_at_60s(tmp_path, monkeypatch):
 
 
 @needs_key
+def test_a_card_left_on_the_board_is_signed_once(tmp_path, monkeypatch):
+    """Its commit signs it. A second signature a moment later would name another second as the end."""
+    cl, pipe, mon, clock = _started(tmp_path, monkeypatch, D20, batch=True)
+    _dart(pipe, mon, clock)
+    commit = pipe.commit_held
+
+    def slow_commit(*a, **k):
+        out = commit(*a, **k)
+        clock.advance(1.0)
+        return out
+    monkeypatch.setattr(pipe, "commit_held", slow_commit)
+    clock.advance(61)
+    pipe.decide_once()
+    sign_run.wait()
+    _one(cl.app.state.ctx.stats, pipe.st.run_id)
+
+
+@needs_key
 def test_a_dart_after_the_game_is_over_is_not_in_the_result(tmp_path, monkeypatch):
     cl, pipe, mon, clock = _checkout(tmp_path, monkeypatch)
     gid = pipe.st.run_id

@@ -268,3 +268,20 @@ def test_the_signed_result_says_whether_there_was_a_catch_up_round():
     from trainer.result_event import _mode_params
     assert _mode_params(_game(), "party501")["catch_up"] is True
     assert _mode_params(_game(catch_up=False), "party501")["catch_up"] is False
+
+
+@pytest.mark.parametrize("left, out, can", [
+    (170, False, True), (160, False, True), (41, False, True), (171, False, False), (169, False, False),
+    (160, True, True), (161, True, False), (170, True, False), (2, True, True), (1, False, False)])
+def test_who_still_needs_their_double_in_can_finish_with_the_darts_after_it(left, out, can):
+    """The first dart opens on a double and counts, the other two finish."""
+    from trainer.games.x01 import X01
+    assert X01(start=left, double_in=True, double_out=out).can_finish() is can
+
+
+def test_the_round_waits_for_somebody_who_can_open_and_finish():
+    g = _game(["ann", "bob"], start=170, double_in=True)
+    assert _visit(g, "D20 T20 T20") is False                          # 160: ten are left
+    assert _visit(g, "- - -") is False
+    assert _visit(g, "S10") is False and g.is_over is False           # bob opens on the bull and has 120 after it
+    assert g.state()["catch_up_by"]["chance"] is True

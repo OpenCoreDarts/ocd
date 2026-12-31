@@ -54,7 +54,7 @@ def test_last7_does_not_merge_bj_pi_with_bj_p0() -> None:
 
 
 def test_chalk_appends_seats_and_does_not_split_bj_pi() -> None:
-    race = SimpleNamespace(per_player_stats=True, games=(0, 1))
+    race = SimpleNamespace(per_player_stats=True, players=["ann", "bob"])
     solo = SimpleNamespace(per_player_stats=False)
     assert chalk.run_ids(race, OLD) == [OLD + "-p0", OLD + "-p1"]
     assert chalk.run_ids(race, NEW) == [NEW + "-p0", NEW + "-p1"]

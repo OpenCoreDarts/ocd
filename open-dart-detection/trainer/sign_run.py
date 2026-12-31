@@ -108,8 +108,8 @@ def quiet_tick(pipe: object) -> None:
                 and held and callable(ended) and ended()):
             commit = getattr(pipe, "commit_held", None)
             if callable(commit):
-                commit()
-        game = getattr(st, "game", None)
+                commit()             # it signs what it finishes; twice would name two ends
+            return
         if game is not None and getattr(game, "is_over", False) is True:
             sign_run(getattr(pipe, "ctx", None), st, trigger="quiet")
         return
@@ -315,16 +315,17 @@ def _finish_family(stats: StatsStore, family: list[_Row], game: object) -> None:
     finish = getattr(stats, "finish_game", None)
     if not callable(finish):
         raise RuntimeError("finish_game")
+    pairs = bool(getattr(game, "teams", None))        # their score is no one player's result
     for row in family:
         target = game
-        if per and type(subs) is list:
+        if per and type(subs) is list and not pairs:
             matched = _P_SUFFIX.search(row.run_id)
             if matched is not None:
                 index = int(matched.group(1))
                 if 0 <= index < len(subs):
                     target = subs[index]
         summary = _state(target)
-        finish(row.run_id, ended, _metric(target), _kind(target), summary)
+        finish(row.run_id, ended, None if per and pairs else _metric(target), _kind(target), summary)
 
 
 def _keep_scope(ctx: object, stats: StatsStore, gid: str, names: list[str],

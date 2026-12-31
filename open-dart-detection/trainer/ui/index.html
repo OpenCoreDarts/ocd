@@ -90,6 +90,17 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
 <div id="viewer-wait"><svg class="viewer-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-trainer"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-trainer)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg>
   <p>Waiting for the next game</p>
 </div>
+<!-- A phone that follows a tournament (?viewer=1&follow=…, app/follow.ts). It scrolls, and has no key.-->
+<div id="follow">
+  <div class="fo-col">
+    <p id="follow-lost" class="hidden" role="status">No answer from the board. Is this phone on the board's Wi-Fi?</p>
+    <div><h1 id="follow-name"></h1><p id="follow-meta"></p></div>
+    <section id="follow-live" class="hidden"></section>
+    <section id="follow-next" class="hidden"></section>
+    <div id="follow-table"></div>
+    <section id="follow-played" class="tp-played hidden"><h2></h2><ul></ul></section>
+  </div>
+</div>
 <!-- start screen: pick a game + enter name.
      The container must NOT use justify-center: with overflow-auto, content taller than the screen
      overflows BOTH ends and the top overflow is unreachable — the scroll range begins at the content
@@ -183,7 +194,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
             <button id="play-callouts" type="button" class="hidden px-2.5 py-1.5 rounded-theme bg-surface-2 text-sm font-bold"><i data-icon="mic"></i> Callouts</button>
           </div>
         </div>
-        <!-- 4 checked → FFA | 2v2 Teams; painted by panes/play.ts-->
+        <!-- 4, 6, 8 or 10 checked → everybody alone, or teams of two; painted by panes/play.ts-->
         <div id="play-teams" class="hidden flex flex-col gap-2"></div>
         <div id="play-lineup" class="roster-grid roster-grid-play flex flex-col gap-2"></div>
         <div class="flex gap-2 items-center mt-1">
@@ -243,7 +254,8 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
         <h1 class="home-title"><span class="home-sr">OCD </span><svg class="home-mark" viewBox="0 0 4937 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/><path fill="currentColor" d="M1320 720H1076Q950 720 890 670Q830 620 830 516V205Q830 100 890 50Q950 0 1076 0H1320Q1356 0 1356 36V157Q1356 193 1320 193H1119Q1058 193 1058 243V481Q1058 529 1119 529H1320Q1356 529 1356 565V684Q1356 720 1320 720ZM1842 720H1505Q1469 720 1469 684V36Q1469 0 1505 0H1842Q1968 0 2028 50Q2088 100 2088 204V516Q2088 620 2028 670Q1968 720 1842 720ZM1696 191V531H1815Q1862 531 1862 482V239Q1862 191 1815 191Z"/><clipPath id="mark-tournaments"><path d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></clipPath><path clip-path="url(#mark-tournaments)" fill="none" stroke="currentColor" stroke-width="76" d="M2431 684Q2431 720 2395 720H2248Q2212 720 2212 684V420Q2212 390 2221.5 351Q2231 312 2251 260L2338 33Q2349 0 2389 0H2658Q2697 0 2708 33L2795 260Q2815 312 2824.5 351Q2834 390 2834 420V684Q2834 720 2798 720H2647Q2608 720 2608 684V544H2431ZM2488 210 2441 362H2598L2551 210Q2544 193 2532 193H2507Q2495 193 2488 210ZM3147 720H2993Q2957 720 2957 684V36Q2957 0 2993 0H3326Q3401 0 3444 21Q3487 42 3505 79.5Q3523 117 3523 167V213Q3523 255 3511 284Q3499 313 3467 327Q3522 333 3555 371Q3588 409 3588 472V684Q3588 720 3552 720H3397Q3361 720 3361 684V531Q3361 508 3352.5 498Q3344 488 3323 488H3183V684Q3183 720 3147 720ZM3183 180V308H3258Q3284 308 3293 294.5Q3302 281 3302 261V227Q3302 207 3293 193.5Q3284 180 3258 180ZM4040 720H3878Q3842 720 3842 684V193H3695Q3659 193 3659 157V36Q3659 0 3695 0H4223Q4259 0 4259 36V157Q4259 193 4223 193H4076V684Q4076 720 4040 720ZM4690 720H4374Q4338 720 4338 684V567Q4338 531 4374 531H4643Q4656 531 4662.5 522.5Q4669 514 4669 502Q4669 485 4662.5 477Q4656 469 4643 468L4493 447Q4423 436 4380.5 400.5Q4338 365 4338 281V176Q4338 90 4393 45Q4448 0 4545 0H4825Q4861 0 4861 36V155Q4861 191 4825 191H4592Q4565 191 4565 221Q4565 250 4592 253L4741 273Q4788 280 4823 297.5Q4858 315 4877.5 349Q4897 383 4897 439V544Q4897 629 4842 674.5Q4787 720 4690 720Z"/></svg><svg class="home-bull" viewBox="0 0 720 720" aria-hidden="true" focusable="false"><circle cx="360" cy="360" r="278" fill="none" stroke="#f97316" stroke-width="164"/><circle cx="360" cy="360" r="108" fill="#f97316"/></svg><span class="home-view">Tournaments</span></h1>
         <button id="t-new-btn" type="button" class="px-4 py-2 rounded-theme bg-tournament active:bg-tournament-active font-bold text-sm text-tournament-contrast">+ New</button>
       </div>
-      <div id="t-msg" class="text-accent-text text-sm min-h-[1.25rem]"></div>
+      <!-- stays in view: a key at the foot of a long page answers here -->
+      <div id="t-msg" class="sticky top-0 z-10 -mx-1 px-1 [&:not(:empty)]:bg-app [&:not(:empty)]:py-1 text-accent-text text-sm min-h-[1.25rem]" role="status"></div>
 
       <!-- LIST-->
       <section id="t-screen-list" class="flex flex-col gap-3">
@@ -253,7 +265,10 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
 
       <!-- CREATE-->
       <section id="t-screen-create" class="hidden flex-col gap-3">
-        <h2 class="text-base font-bold">New tournament</h2>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold">New tournament</h2>
+          <button id="t-rules" type="button" class="su-icon" title="Rules" aria-label="Rules: tournaments">?</button>
+        </div>
         <div class="su-card">
           <label class="su-text"><span>Name</span>
             <input id="t-create-name" placeholder="Thursday night" autocomplete="off">
@@ -270,28 +285,51 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
           <div id="t-create-guess" class="su-row"><span class="su-lbl">With</span><div id="t-create-n" class="su-seg" role="radiogroup" aria-label="Players"></div><span class="su-unit">players</span></div>
           <div id="t-create-estimate" class="text-base font-bold" role="status"></div>
           <div id="t-create-long" class="su-note"></div>
+          <div id="t-create-playoffs" class="su-note"></div>
           <div id="t-create-pace" class="su-note"></div>
         </div>
-        <!-- a screen with an action: Cancel, left of it -->
-        <div class="flex gap-2">
-          <button id="t-create-cancel" type="button" class="px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
-          <button id="t-create-go" type="button" class="flex-1 py-3 rounded-theme bg-tournament active:bg-tournament-active font-bold text-tournament-contrast">Create</button>
+        <!-- a screen with an action: Cancel, left of it, both in view however long the form is -->
+        <div class="tp-bar">
+          <button id="t-create-cancel" type="button" class="px-6 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
+          <button id="t-create-go" type="button" class="flex-1 rounded-theme bg-tournament active:bg-tournament-active font-bold text-tournament-contrast">Create</button>
         </div>
       </section>
 
-      <!-- DETAIL (entrants / draw / bracket)-->
+      <!-- OVERVIEW before the start: who plays whom, as the board plans it (panes/tournament_overview) -->
+      <section id="t-screen-plan" class="hidden flex-col gap-3">
+        <button id="t-plan-back" type="button" class="text-sm text-info-text self-start">← Back</button>
+        <div>
+          <h2 id="t-plan-name" class="text-base font-bold"></h2>
+          <div id="t-plan-meta" class="text-xs text-ink-muted mt-0.5"></div>
+        </div>
+        <div id="t-plan-line" class="text-base font-bold" role="status"></div>
+        <div id="t-plan-long" class="su-note"></div>
+        <div id="t-plan-playoffs" class="su-note"></div>
+        <div id="t-plan-say" class="su-note" role="status"></div>
+        <div id="t-plan-hint" class="su-note"></div>
+        <div id="t-plan-body"></div>
+        <div class="tp-bar">
+          <button id="t-plan-shuffle" type="button" class="px-6 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Shuffle</button>
+          <button id="t-plan-go" type="button" class="flex-1 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start tournament</button>
+        </div>
+      </section>
+
+      <!-- DETAIL (entrants / bracket)-->
       <section id="t-screen-detail" class="hidden flex-col gap-3">
-        <!-- one step back: the draw order → Entrants, otherwise → the list-->
+        <!-- one step back: the playoffs → the pool, changed finals → the bracket, otherwise → the list-->
         <button id="t-detail-back" type="button" class="text-sm text-info-text self-start">← Back</button>
         <div class="flex items-start justify-between gap-2">
-          <div>
-            <h2 id="t-detail-name" class="text-base font-bold">Tournament</h2>
+          <div class="min-w-0">
+            <h2 id="t-detail-name" class="text-base font-bold break-words">Tournament</h2>
             <div id="t-detail-meta" class="text-xs text-ink-muted mt-0.5"></div>
           </div>
+          <button id="t-follow" type="button" class="ml-auto flex-none h-10 px-3 rounded-theme bg-surface-2 font-bold text-sm whitespace-nowrap">Follow on a phone</button>
           <div class="relative">
             <button id="t-detail-menu" type="button" class="w-10 h-10 rounded-theme bg-surface-2 text-lg" title="More">⋯</button>
             <div id="t-detail-menu-pop" class="hidden absolute right-0 top-11 z-10 w-52 rounded-theme bg-surface-1 ring-1 ring-white/15 shadow-xl overflow-hidden">
+              <button id="t-menu-rules" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2">Rules</button>
               <button id="t-menu-void" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text">Void live match…</button>
+              <button id="t-menu-finals" type="button" class="hidden w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2">Change finals…</button>
               <button id="t-menu-retire" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-warn-text">Retire player…</button>
               <button id="t-menu-cancel" type="button" class="w-full text-left px-3 py-2.5 text-sm hover:bg-surface-2 text-danger-text border-t border-white/10">Delete tournament…</button>
             </div>
@@ -319,30 +357,30 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
             <!-- the board's players, one tap each: a datalist shows nothing on the tablet-->
             <div id="t-roster" class="su-roster hidden"></div>
           </div>
-          <button id="t-goto-draw" type="button" class="w-full py-3 rounded-theme bg-info active:bg-info-active font-bold mt-1 text-info-contrast">Set draw order →</button>
-        </div>
-
-        <!-- draw order-->
-        <div id="t-draw-block" class="hidden flex-col gap-2">
-          <h3 class="text-sm font-semibold text-ink">Draw order</h3>
-          <p class="text-xs text-ink-faint">First listed = seed 1; byes go to the top seeds. Shuffle or reorder, then confirm.</p>
-          <div id="t-draw-order" class="flex flex-col gap-1.5"></div>
-          <div class="flex gap-2">
-            <button id="t-draw-shuffle" type="button" class="flex-1 py-2.5 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Shuffle</button>
-            <button id="t-draw-confirm" type="button" class="flex-1 py-2.5 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Confirm draw</button>
-          </div>
+          <div id="t-goto-why" class="su-note"></div>
+          <button id="t-goto-plan" type="button" class="w-full py-3 rounded-theme bg-info active:bg-info-active font-bold mt-1 text-info-contrast">Overview →</button>
         </div>
 
         <!-- the end of an open pool: how many play on -->
         <div id="t-playoffs-block" class="hidden flex-col gap-3">
-          <h3 class="text-sm font-semibold text-ink">Playoffs</h3>
+          <h3 id="t-po-title" class="text-sm font-semibold text-ink">Playoffs</h3>
           <div class="su-card">
             <div id="t-po-opts" class="grid gap-3"></div>
-            <ol id="t-po-seeds" class="list-decimal pl-6 text-sm font-semibold"></ol>
+            <!-- only where the board cannot draw the bracket yet -->
+            <ol id="t-po-seeds" class="hidden list-decimal pl-6 text-sm font-semibold"></ol>
             <div id="t-po-estimate" class="text-base font-bold" role="status"></div>
+            <div id="t-po-no" class="su-note" role="status"></div>
             <div id="t-po-open" class="su-note"></div>
+            <div id="t-po-away" class="su-note text-warn-text"></div>
+          </div>
+          <!-- players are level where the table is cut: say so, and let them settle it -->
+          <div id="t-po-tie" class="hidden flex-col gap-2 rounded-theme bg-surface-2 ring-1 ring-warn-text/40 p-3">
+            <div id="t-po-tie-say" class="text-sm" role="status"></div>
+            <div id="t-po-tie-names" class="su-roster"></div>
+            <button id="t-po-tie-play" type="button" class="self-start px-4 py-2 rounded-theme bg-surface-3 active:bg-surface-1 font-bold text-sm text-left"></button>
           </div>
           <button id="t-po-go" type="button" class="w-full py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start playoffs</button>
+          <div id="t-po-plan"></div>
         </div>
 
         <!-- bracket / table (post-draw)-->
@@ -350,11 +388,27 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
           <!-- an open pool: who stands at the board. Above the matches it narrows down, so a tap never moves the names -->
           <div id="t-who" class="hidden flex-col gap-1.5">
             <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-ink">Tap who is ready</h3>
+              <h3 id="t-who-say" class="text-sm font-semibold text-ink">Tap who is ready</h3>
               <button id="t-who-clear" type="button" class="px-3 rounded-theme bg-surface-2 font-bold text-sm">Clear</button>
             </div>
             <div id="t-who-chips" class="su-roster"></div>
           </div>
+          <!-- groups and finals: how the finals are played. Stands where the next match stood -->
+          <div id="t-finals" class="hidden flex-col gap-3">
+            <div class="su-card">
+              <h3 class="su-h">Finals</h3>
+              <div id="t-fi-say" class="su-note"></div>
+              <div id="t-fi-opts" class="grid gap-3"></div>
+              <div id="t-fi-estimate" class="text-base font-bold" role="status"></div>
+              <div id="t-fi-no" class="su-note" role="status"></div>
+            </div>
+            <div class="flex gap-2">
+              <button id="t-fi-cancel" type="button" class="hidden px-6 py-3 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
+              <button id="t-fi-go" type="button" class="flex-1 py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start finals</button>
+            </div>
+            <div id="t-fi-plan"></div>
+          </div>
+          <div id="t-last-match" class="hidden text-sm text-ink-muted" role="status"></div>
           <div id="t-next-up" class="hidden rounded-theme bg-ok-soft ring-1 ring-ok-text/40 p-3 text-center">
             <div class="text-xs text-ok-text/80 mb-1">Next up</div>
             <div id="t-next-label" class="text-base font-bold text-ink"></div>
@@ -362,13 +416,16 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
             <button id="t-start-match" type="button" class="mt-2 w-full py-3 rounded-theme bg-accent active:bg-accent-active font-bold text-accent-contrast">Start match</button>
           </div>
           <div id="t-in-flight" class="hidden rounded-theme bg-warn-soft ring-1 ring-warn-text/40 p-3 text-center">
-            <div class="text-sm text-warn-text font-semibold mb-2">Match in flight</div>
-            <div id="t-in-flight-label" class="text-base font-bold text-warn-text mb-2"></div>
+            <div class="text-sm text-warn-text font-semibold mb-2">Match paused</div>
+            <div id="t-in-flight-label" class="text-base font-bold text-warn-text"></div>
+            <div id="t-in-flight-sub" class="text-xs text-warn-text mt-0.5 mb-2"></div>
             <button id="t-resume-match" type="button" class="w-full py-3 rounded-theme bg-warn active:bg-warn-active font-bold text-warn-contrast">Resume match</button>
           </div>
           <div id="t-bracket" class="flex flex-col gap-2"></div>
           <div id="t-pool-done" class="hidden text-sm text-ink-muted"></div>
           <div id="t-standings" class="flex flex-col gap-1"></div>
+          <!-- a pool's results so far: its next matches are open, so no plan shows them -->
+          <details id="t-played" class="tp-played hidden"><summary></summary><ul></ul></details>
           <div id="t-pool-bar" class="hidden gap-2">
             <button id="t-pool-add" type="button" aria-expanded="false" class="flex-1 rounded-theme bg-surface-3 active:bg-surface-2 font-bold">+ Add player</button>
             <button id="t-pool-playoffs" type="button" class="flex-1 rounded-theme bg-surface-1 ring-1 ring-tournament-text font-bold">Start playoffs…</button>
@@ -657,6 +714,11 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     <button id="results" class="ctl-btn rounded-theme bg-tournament active:bg-tournament-active text-tournament-contrast font-bold hidden"><i data-icon="flag"></i> See results</button>
     <button id="save"  class="ctl-btn rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold" data-look="confirm">Save throw</button>
     <button id="skip-player" data-tip-title="Skip player" data-tip="Pass this player's turn to the next player — no dart thrown. Party 501 only." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright border-2 border-info font-bold"><span class="ico-words">Skip player</span></button>
+    <button id="undo-skip" data-tip-title="Undo skip" data-tip="The skipped player gets this turn after all." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright font-bold"><i data-icon="undo"></i><span class="ico-words">Undo skip</span></button>
+    <button id="game-players" data-tip-title="Players" data-tip="Sit out, come back or add a player." class="ctl-btn hidden rounded-theme bg-surface-2 active:bg-surface-3 text-ink-bright font-bold"><i data-icon="users"></i><span class="ico-words">Players</span></button>
+    <!-- Confirm with darts missing: these two take the row until it is answered -->
+    <button id="short-keep" class="ctl-btn ctl-ask hidden rounded-theme bg-surface-3 active:bg-surface-2 font-bold">Cancel</button>
+    <button id="short-pass" class="ctl-btn ctl-ask hidden rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold">Pass the turn</button>
     <!-- Share appears at game over, beside See results: both are what you do with a finished game -->
     <!-- Pause detection: while paused, Resume is the one filled key. -->
     <button id="resume-detection" data-tip-title="Resume" data-tip="Score darts again. The board checks it is still first." class="ctl-btn hidden rounded-theme bg-accent active:bg-accent-active text-accent-contrast font-bold"><i data-icon="play"></i><span> Resume</span></button>
@@ -1387,13 +1449,75 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
         <!-- a tournament match is paused, never lost -->
         <p id="abandon-what-tournament" class="hidden text-base text-ink">This tournament match <b class="text-warn-text">stays in its tournament</b>. Every confirmed dart is kept: carry on with Tournaments → Resume match, or void it there.</p>
         <!-- the places behind the winner are still open -->
-        <p id="abandon-what-won" class="hidden text-base text-ink"><b id="abandon-won" class="text-accent-text"></b>, and that counts. The open places go by the points left, and the game ends here.</p>
+        <p id="abandon-what-won" class="hidden text-base text-ink"><b id="abandon-won" class="text-accent-text"></b>, and that counts. The game ends here, and the open places go by the points left.</p>
         <p id="abandon-detail" class="su-note"></p>
+      </div>
+      <!-- Party 501: somebody who has just arrived is no reason for a new game -->
+      <div id="abandon-join" class="su-card pg-narrow mt-3 hidden">
+        <p class="text-base text-ink">Somebody wants to play too? They can come into this game.</p>
+        <button id="abandon-join-go" type="button" class="px-4 min-h-[44px] rounded-theme bg-surface-3 font-bold">Add a player</button>
       </div>
     </div>
     <div class="su-bar pg-narrow">
       <button id="abandon-no" type="button" class="su-cancel">Cancel</button>
+      <!-- somebody has won: the way out that is not a new game -->
+      <button id="abandon-see" type="button" class="su-cancel hidden">See results</button>
       <button id="abandon-yes" type="button" class="su-start pg-danger">Abandon &amp; continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- A code: this tournament on somebody's own phone -->
+<div id="follow-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Follow on a phone</h2><button id="follow-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow">
+        <p class="text-base text-ink">Scan this with the phone's camera. The phone shows the running match, the next one and the table, and can change nothing.</p>
+        <img id="follow-code-img" class="hidden mx-auto my-2 rounded-theme" alt="Code that opens this tournament on a phone" width="280" height="280">
+        <p id="follow-code-msg" class="text-sm text-accent-text" aria-live="polite"></p>
+        <p id="follow-code-url" class="text-sm text-ink break-all select-all"></p>
+        <p class="su-note">The phone has to be on the same Wi-Fi as the board.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Party 501: somebody new comes into the running game -->
+<div id="join-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Add a player</h2><button id="join-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow">
+        <p id="join-note" class="text-base text-ink"></p>
+        <!-- only where every player has their own finish -->
+        <div id="join-out" class="su-row hidden"><span class="su-lbl">Finish</span><div id="join-out-keys" class="su-seg" role="radiogroup" aria-label="Finish"></div></div>
+        <div id="join-names" class="su-roster hidden"></div>
+        <div class="flex gap-2 items-center">
+          <input id="join-name" class="flex-1 min-w-0 px-3 py-2 min-h-[44px] rounded-theme bg-surface-2" placeholder="New name…" aria-label="New name" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <button id="join-go" type="button" class="px-4 min-h-[44px] rounded-theme bg-surface-3 font-bold shrink-0">Add</button>
+        </div>
+        <p id="join-msg" class="text-sm text-accent-text" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Party 501: everybody in the running game -->
+<div id="game-players-pane" class="hidden fixed inset-0 bg-app z-40">
+  <div class="su-page pg-page">
+    <div class="su-head"><h2 class="su-title">Players in this game</h2><button id="game-players-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
+    <div class="pg-body">
+      <div class="su-card pg-narrow">
+        <ul id="game-players-list" class="gp-list"></ul>
+        <p class="su-note">Whoever sits out keeps their score. Their turns pass by until they are back in.</p>
+        <button id="game-players-add" type="button" class="px-4 min-h-[44px] rounded-theme bg-surface-3 font-bold">Add a player</button>
+      </div>
+      <!-- somebody has won, the others play for the places -->
+      <div id="game-players-end" class="su-card pg-narrow mt-3 hidden">
+        <p class="text-base text-ink"><b id="game-players-won" class="text-accent-text"></b>, and that counts. End the game now and the open places go by the points left.</p>
+        <button id="game-players-see" type="button" class="px-4 min-h-[44px] rounded-theme bg-surface-3 font-bold">End and see results</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1940,6 +2064,16 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     <div class="su-head"><h2 id="summary-title" class="su-title">Game over</h2><button id="summary-fb" type="button" class="su-icon" title="Feedback" aria-label="Feedback">💬</button><button id="summary-close" type="button" class="su-icon" title="Close" aria-label="Close">✕</button></div>
     <div class="pg-body sum-body">
   <p class="sum-mode"><span id="summary-mode"></span><span id="summary-session" class="hidden font-normal"></span></p>
+  <!-- Party 501: who sat out to the end has left, and can be brought back into the next game. It
+       stands first, to be seen before Play again is pressed.-->
+  <div id="summary-sat-out" class="hidden mb-3 px-3 py-2 rounded-theme bg-surface-1 border border-surface-2 text-sm text-left">
+    <div class="flex flex-wrap items-center gap-2">
+      <p id="summary-sat-out-say" class="grow basis-60" aria-live="polite"></p>
+      <div id="summary-sat-out-keys" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+  <!-- Handicap: the winner may start the next game one step higher -->
+  <div id="summary-step" class="hidden mb-3"><button id="summary-step-key" type="button" class="sum-key sum-toggle"><span><span id="summary-step-say"></span> · <span class="key-state"></span></span></button></div>
   <div id="summary-spinner" class="hidden text-ink-muted py-8">loading stats…</div>
   <div id="summary-fallback" class="hidden pg-narrow flex flex-col gap-2"></div>
   <div id="summary-recap" class="hidden summary-recap-layout">
@@ -2009,7 +2143,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
        their icon. Play again shows wherever a game may start from here (a Play game, or a Trainer game
        with a game to repeat); the hosted page has Back to room instead. Pick another game leads back
        to where the game was started (Play's home, or the start screen), wherever a game may start
-       from here; Swap order is Play's own. The bar stands OUTSIDE the
+       from here; Shuffle needs three players. The bar stands OUTSIDE the
        scroller: right under a
        short result, at the foot of the screen while the result scrolls behind it.-->
   <div class="su-bar sum-bar">
@@ -2020,7 +2154,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
     </span>
     <button id="summary-play-again" type="button" class="hidden sum-key sum-go"><i data-icon="play"></i><span class="ico-words">Play again</span></button>
     <span id="summary-play-actions" class="hidden sum-group">
-      <button id="summary-play-swap" type="button" class="sum-key"><i data-icon="shuffle"></i><span class="ico-words">Swap order &amp; rematch</span></button>
+      <button id="summary-play-shuffle" type="button" class="sum-key"><i data-icon="shuffle"></i><span class="ico-words">Shuffle &amp; rematch</span></button>
       <button id="summary-play-pick" type="button" class="sum-key"><i data-icon="book"></i><span class="ico-words">Pick another game</span></button>
     </span>
     <button id="summary-lb" type="button" class="sum-key"><i data-icon="chart"></i><span class="ico-words">Leaderboards</span></button>
@@ -2064,6 +2198,7 @@ html,body{height:100%;height:100dvh;margin:0;background:rgb(var(--c-app));color:
 .sum-key{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:52px;padding:0 1.1rem;
   border-radius:var(--radius);font-size:1rem;font-weight:700;background:rgb(var(--c-surface-3));color:rgb(var(--c-ink-bright))}
 .sum-key.hidden{display:none}
+.sum-toggle[aria-pressed="true"]{box-shadow:inset 0 0 0 2px rgb(var(--c-info-text));color:rgb(var(--c-info-text))}
 .sum-key:active{background:rgb(var(--c-surface-2))}
 .sum-key .ico{width:1.25rem;height:1.25rem;flex:none}
 .sum-bar>.sum-key,.sum-group>.sum-key{height:auto;font-size:1rem}

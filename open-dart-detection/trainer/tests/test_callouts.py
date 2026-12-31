@@ -272,6 +272,20 @@ def test_a_winning_team_hears_both(tmp_path):
     assert said == ["callouts/" + "a" * 16, "callouts/" + "c" * 16]
 
 
+def test_the_second_player_of_a_pair_hears_what_the_pair_requires(tmp_path, monkeypatch):
+    """Four players share two scores. The third and the fourth got no call at all."""
+    from trainer.caller import phrases
+    from trainer.games.teams import TeamGame
+    monkeypatch.setattr(phrases, "STEMS", phrases.STEMS | {"ann", "bob", "cat", "dan"})
+    game = TeamGame.init_from("x01", {"teams": [["ann", "cat"], ["bob", "dan"]], "start": 170})
+    caller, calls, _ = _caller(tmp_path, game=lambda: game)
+    game.games[0].score, game.games[1].score = 40, 32
+    caller.on_game_start("x01", {}, "ann")
+    for name, left in (("cat", "40"), ("dan", "32")):
+        caller.open_visit(name, False)
+        assert calls[-1]["clips"][0] == name and calls[-1]["clips"][-1] == "c_" + left, calls[-1]
+
+
 def test_outside_party_games_the_name_is_said_as_before(tmp_path, monkeypatch):
     from trainer.caller import phrases
     from trainer.games.x01 import X01

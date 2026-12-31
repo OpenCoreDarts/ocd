@@ -407,6 +407,15 @@ def record_highscore(p: HighscoreHost):
     stats_safe(lambda: stats.finish_game(run_id=st.run_id, ended_ts=time.time(),
                                          metric=g.metric, metric_kind=g.metric_kind,
                                          summary=g.state()))
+    if teams and getattr(g, "per_player_stats", False):
+        # A game of pairs has a row per player and none of its own. No metric: the darts
+        # of the leg are the pair's, not one player's result.
+        now, summary = time.time(), g.state()
+        for i in range(len(getattr(g, "players", None) or [])):
+            run = "%s-p%d" % (st.run_id, i)
+            stats_safe(lambda run=run: stats.finish_game(
+                run_id=run, ended_ts=now, metric=None, metric_kind=g.metric_kind, summary=summary))
+        return
     if party and g is not None:
         # Per-seat local finish for stats.db; never boards / central.
         players = getattr(g, "players", None)
@@ -507,6 +516,27 @@ def record_highscore(p: HighscoreHost):
         return
     v = getattr(g, "variant", None)
     post_board(payload, extra_tags=(["variant:%s" % v] if v else None))
+
+
+def withdraw_result(ctx, st, was, was_finished: bool) -> None:
+    """`was` is the game with a dart that has just been taken back. Where that dart had ended the game
+    or a leg, and now it goes on: the game's rows run again, and the scores that dart brought leave
+    the lists. A score already sent is replaced when the game or the leg ends again."""
+    base, legs = st.run_id, [sum(getattr(g, "legs", None) or []) for g in (was, st.game)]
+    reopened = was_finished and not st.finished
+    runs = ["%s-l%d" % (base, legs[1] + 1)] if legs[0] > legs[1] else []
+    if not base or not (runs or reopened):
+        return
+    if reopened:
+        stats = ctx.stats
+        if stats is not None:
+            ctx.stats_safe(lambda: stats.reopen_game(base))
+        runs += [base] + ["%s-p%d" % (base, i) for i in range(len(getattr(st.game, "players", None) or []))]
+    runs += [run + "-fin" for run in runs]
+    ctx.local_lb.withdraw(runs)
+    waiting = getattr(ctx.submitter, "withdraw_scores", None)
+    ctx.elog("result_withdrawn", run_id=base, reopened=reopened,
+             unsent=waiting(runs) if callable(waiting) else 0)
 
 
 @dataclasses.dataclass(frozen=True)

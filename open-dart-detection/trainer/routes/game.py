@@ -9,12 +9,14 @@ from trainer.games.match_rules import BLOCKER_MESSAGES, STARTER_MODES, resolve a
 from trainer.games.registry import honours_start_seat, pickable_modes
 from trainer.game_resume import find_resumable, resumable_public, family_run_ids, base_run_id
 from trainer.online_match_port import live_match_port, notify_match_port
-from trainer.schemas import GameNew, GameResume, GameAbandon
+from trainer.schemas import GameNew, GameResume, GameAbandon, JoinReq, SitOutReq
 from trainer.boards import X01_STARTS
 from trainer.central_client import RAMDISK_MIN_FREE
 from trainer import send_consent, stage_retention
 from trainer.throw_store import StageWriteError
 from trainer.pipeline.score import restore_record_ids as _restore_record_ids
+from trainer.pipeline.score import withdraw_result
+from trainer.pipeline.join import join_game, keep_table
 from trainer.pipeline.skip import persist_skip_log as _persist_skip_log
 from trainer.pipeline.game_shapes import decided_places
 from trainer.pipeline.visit import announce_places, end_without_a_dart
@@ -40,23 +42,8 @@ def mount(app, ctx, pipe):
 
     PRESSURE_MODES = ("checkout", "around_the_clock", "bobs_27")
 
-    @app.post("/game/new")
-    def game_new(req: GameNew):
-        """Start a new game in the requested mode/player/config (replaces any active game).
-
-        HTTP validation (x01 start, ranked identity, cricket defaults) stays here so the
-        tournament runner can call Pipeline.start_game without tripping ranked 400 gates.
-        Core work lives in pipe.start_game (flush after validation — deliberate order change).
-        """
-        tr = getattr(ctx, "tournaments", None)
-        if tr is not None and (tr.live() is not None or tr.starting()):
-            raise HTTPException(status_code=409,
-                                detail="a tournament match is in flight — finish or void it first")
-        if live_match_port(ctx) is not None:
-            raise HTTPException(status_code=409,
-                                detail="an online match is in progress — leave or void it first")
-        cfg = req.config or {}
-        players = cfg.get("players") or [req.player]
+    def _not_now(players: list, can_ask: bool) -> JSONResponse | None:
+        """Why these players can not play a game that starts now, or None."""
         # An old name of a Player ID is a history label, never a player —
         # said before "the guest pass has ended": an old name's ended passes are not its row's
         old = [(p, ctx.old_name_of(p)) for p in players
@@ -81,11 +68,33 @@ def mount(app, ctx, pipe):
                 "detail": "%s: this name belongs to a Player ID — scan a guest pass with it to play"
                           % ", ".join(closed), "code": "needs_id"})
         # Nobody's games leave the board before they said yes. A screen that can ask gets the names.
-        if req.can_ask:
+        if can_ask:
             try:
                 send_consent.ask_first(ctx, players)
             except send_consent.NeedsAnswer as ask:
                 return JSONResponse(status_code=409, content=ask.body)
+        return None
+
+    @app.post("/game/new")
+    def game_new(req: GameNew):
+        """Start a new game in the requested mode/player/config (replaces any active game).
+
+        HTTP validation (x01 start, ranked identity, cricket defaults) stays here so the
+        tournament runner can call Pipeline.start_game without tripping ranked 400 gates.
+        Core work lives in pipe.start_game (flush after validation — deliberate order change).
+        """
+        tr = getattr(ctx, "tournaments", None)
+        if tr is not None and (tr.live() is not None or tr.starting()):
+            raise HTTPException(status_code=409,
+                                detail="a tournament match is in flight — finish or void it first")
+        if live_match_port(ctx) is not None:
+            raise HTTPException(status_code=409,
+                                detail="an online match is in progress — leave or void it first")
+        cfg = req.config or {}
+        players = cfg.get("players") or [req.player]
+        refused = _not_now(players, req.can_ask)
+        if refused is not None:
+            return refused
         # Every player gets a Player ID, but only once the start succeeds:
         # pipe.start_game makes a typed name's ID before the game's row records who played,
         # and ranked below counts such a name as signed in. A refused start leaves no key behind.
@@ -102,18 +111,21 @@ def mount(app, ctx, pipe):
             stats_off = [not ctx.roster.records_stats(player) for player in players]
         cfg = dict(cfg)
         cfg.pop("stats_off", None)
+        cfg.pop("joined", None)             # everybody is in a new game from its start
         if any(stats_off):
             cfg["stats_off"] = stats_off
-        # 2v2 Teams: exactly [[A1,A2],[B1,B2]]; never with ranked.
+        # 2v2 Teams: exactly [[A1,A2],[B1,B2]], in Party 501 up to five pairs; never with ranked.
         # Canonicalize players (+ stats_off) to throw order A1→B1→A2→B2 so seat indices
         # match TeamGame / Cricket (team-grouped wire order would mis-align stats_off).
         if cfg.get("teams") is not None:
+            from trainer.games.party501_pairs import MOST_PAIRS
             from trainer.games.teams import align_stats_off, throw_order, validate_teams
             if cfg.get("ranked"):
                 raise HTTPException(status_code=400,
                                     detail="Ranked matches cannot use teams")
             try:
-                cfg["teams"] = validate_teams(cfg.get("teams"), players)
+                cfg["teams"] = validate_teams(cfg.get("teams"), players,
+                                              most=MOST_PAIRS if req.mode == "party501" else 2)
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e))
             order = throw_order(cfg["teams"])
@@ -241,36 +253,88 @@ def mount(app, ctx, pipe):
         except StageWriteError as e:
             raise HTTPException(status_code=507, detail=str(e))
 
-    @app.post("/game/skip")
-    def game_skip():
-        """Party 501: pass the current player's turn to the next player, before a dart."""
+    def _change_turns(verb: str, *args, mid_visit: bool = False) -> tuple[str, str]:
+        """Change who throws, without a dart. (who was up, who is up now)
+        `mid_visit`: the game itself decides what goes while darts are in the visit."""
         if st.game is None:
             raise HTTPException(status_code=409, detail="start a game first")
         if st.game.is_over:
             raise HTTPException(status_code=409, detail="game over — start a new game")
         if live_match_port(ctx) is not None:
-            raise HTTPException(status_code=409, detail="online matches cannot skip a player")
-        if st.held or (st.throw_in_visit or 0) > 0:
+            raise HTTPException(status_code=409, detail="an online match keeps its turn order")
+        if not mid_visit and (st.held or (st.throw_in_visit or 0) > 0):
             raise HTTPException(status_code=409,
                                 detail="darts are in this visit — pull or confirm them first")
-        skip = getattr(st.game, "skip_turn", None)
-        if not callable(skip):
-            raise HTTPException(status_code=409,
-                                detail="this game does not support skipping a player")
+        change = getattr(st.game, verb, None)
+        if not callable(change):
+            raise HTTPException(status_code=409, detail="this game keeps its turn order")
         before, decided = st.game.current_player, decided_places(st.game)
         try:
-            skip()
+            change(*args)
         except ValueError as e:
             raise HTTPException(status_code=409, detail=str(e))
+        now = st.game.current_player
         _stats_safe(lambda: _persist_skip_log(stats, st))
-        _elog("skip_player", skipped=before, next=st.game.current_player, run_id=st.run_id)
+        _elog(verb, args=list(args), before=before, next=now, run_id=st.run_id)
         announce_places(pipe, decided)
         if st.game.is_over:
-            end_without_a_dart(pipe)        # it was the last turn of the catch-up round
-        else:
+            end_without_a_dart(pipe)        # it was the last turn the game waited for
+        elif now != before:
             pipe.pub_turn()
         _touch()
-        return {"skipped": before, "next": st.game.current_player, **_game_view()}
+        return before, now
+
+    @app.post("/game/skip")
+    def game_skip():
+        """Party 501: pass the current player's turn to the next player, before a dart."""
+        before, now = _change_turns("skip_turn")
+        return {"skipped": before, "next": now, **_game_view()}
+
+    @app.post("/game/skip/undo")
+    def game_skip_undo():
+        """Party 501: the skipped player's turn is theirs again, until the next dart."""
+        _before, now = _change_turns("undo_skip")
+        return {"restored": now, **_game_view()}
+
+    @app.post("/game/sit-out")
+    def game_sit_out(req: SitOutReq):
+        """Party 501: a player leaves the turn order for a while, or comes back."""
+        _before, now = _change_turns("set_sitting_out", req.seat, req.sitting, bool(st.held),
+                                     mid_visit=True)
+        return {"next": now, **(pipe.preview() if st.held else _game_view())}
+
+    @app.post("/game/join")
+    def game_join(req: JoinReq):
+        """Party 501: somebody new comes into the running game, until a player has finished."""
+        if st.game is None:
+            raise HTTPException(status_code=409, detail="start a game first")
+        if live_match_port(ctx) is not None:
+            raise HTTPException(status_code=409, detail="nobody can join an online match")
+        name = req.player.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="a player needs a name")
+        refused = _not_now([name], req.can_ask)
+        if refused is not None:
+            return refused
+        with st.scoring_lock:
+            try:
+                start = join_game(ctx, name, req.double_out, req.double_in)
+            except ValueError as e:
+                raise HTTPException(status_code=409, detail=str(e))
+        _touch()
+        return {"joined": name, "start": start, **(pipe.preview() if st.held else _game_view())}
+
+    @app.post("/game/settle")
+    def game_settle():
+        """Party 501: somebody has won and the others stop playing for places. The game is over with
+        its result, and the finished board stays."""
+        if st.game is None:
+            raise HTTPException(status_code=409, detail="start a game first")
+        if st.game.is_over:
+            raise HTTPException(status_code=409, detail="game over — start a new game")
+        if not pipe.settle_game():
+            raise HTTPException(status_code=409, detail="nobody has won this game yet")
+        return _game_view()
 
     @app.get("/game/resumable")
     def game_resumable():
@@ -370,7 +434,7 @@ def mount(app, ctx, pipe):
         # throws, and the journal must be able to represent that erase. If it can't (a leg
         # ended in the flushed region), refuse with the snapshot intact — void is the recovery.
         tr = getattr(ctx, "tournaments", None)
-        if tr is not None and tr.live() is not None:
+        if tr is not None and tr.on_board() is not None:
             try:
                 tr.check_rewind(snap["n_flushed"])
             except ValueError as e:
@@ -418,6 +482,8 @@ def mount(app, ctx, pipe):
             _card_run = throw_run_id(SimpleNamespace(run_id=snap["run_id"], game=snap["game"])) or snap["run_id"]
             for _ in range(snap["n_flushed"]):
                 _stats_safe(lambda: stats.void_last_throw(_card_run))
+            if not snap["n_flushed"] and stats is not None and snap["run_id"]:
+                _stats_safe(lambda: stats.add_pull(snap["run_id"], -1))    # else it went with the voided darts
             # Darts that landed AFTER the takeout (auto-bounce, late hold) sit in st.held while the
             # snapshot still points at the pre-takeout card. Blind-assign snap["held"] used to drop
             # them (0.7.50 follow-up). Keep post-snapshot arrivals on the restored card.
@@ -459,6 +525,8 @@ def mount(app, ctx, pipe):
             # dart flushed its visit inline, and /correct of it finds its central payload only here.
             _hist = {str(h.get("td")) for h in snap["history"]}
             st.last_flushed = {td: m for td, m in (st.last_flushed or {}).items() if str(td) in _hist}
+            undone, was_finished = st.game, st.finished
+            keep_table(undone, snap["game"])
             st.game = snap["game"]
             # A skip after the pull lives only on the live game until persist; the snapshot
             # is the pre-pull world, so stats must follow it the way /undo does.
@@ -476,6 +544,7 @@ def mount(app, ctx, pipe):
             st.visit_frames = snap["visit_frames"]
             st.throw_in_visit = snap["throw_in_visit"]
             st.finished = snap["finished"]
+            withdraw_result(ctx, st, undone, was_finished)
             st.throws_in_session = snap["throws_in_session"]
             st.disputed = False
             # The snapshot restores the visit's SCORE world. It also rolls back the board half of the
@@ -502,7 +571,7 @@ def mount(app, ctx, pipe):
             # Journal the rewind fact (after the restore, mirroring on_correct/on_undo policy):
             # replay erases the takeout's flush-commits + turn machinery from this fact. An append
             # OSError becomes a 500 + journal_broken — surfaced, never silent.
-            if tr is not None and tr.live() is not None:
+            if tr is not None and tr.on_board() is not None:
                 tr.on_visit_rewound(snap["n_flushed"])
             if mp is not None:
                 notify_match_port(ctx, "match_port_resumed", "on_visit_resumed", elog=_elog)

@@ -1,5 +1,5 @@
 {
-  "palette": ["#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff"],
+  "palette": ["#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff", "#0064ff", "#ff00c8", "#ffd000", "#00d4aa"],
   "cases": [
     {"why": "nobody picked: slot defaults",
      "picked": {}, "players": ["a", "b", "c"], "remote": null,
@@ -27,6 +27,12 @@
      "want": ["#80ff00", "#ff5200"]},
     {"why": "three seats, a short remote list",
      "picked": {}, "players": ["a", "b", "c"], "remote": ["#00ffff"],
-     "want": ["#00ffff", "#80ff00", "#ff0000"]}
+     "want": ["#00ffff", "#80ff00", "#ff0000"]},
+    {"why": "ten players, ten colours; the eleventh shares the first",
+     "picked": {}, "players": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"], "remote": null,
+     "want": ["#ff5200", "#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff", "#0064ff", "#ff00c8", "#ffd000", "#00d4aa", "#ff5200"]},
+    {"why": "the seventh player picked the first colour: the first seat steps on, the others keep theirs",
+     "picked": {"g": "#ff5200"}, "players": ["a", "b", "c", "d", "e", "f", "g"], "remote": null,
+     "want": ["#80ff00", "#00ffff", "#ff0000", "#8000ff", "#ffffff", "#0064ff", "#ff5200"]}
   ]
 }

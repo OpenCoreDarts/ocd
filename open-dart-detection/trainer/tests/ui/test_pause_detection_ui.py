@@ -23,15 +23,17 @@ SHOTS = os.environ.get("DT_PAUSE_SHOTS")         # a folder: save the portrait s
 
 @pytest.fixture(scope="module")
 def harness():
-    app = build_app(tempfile.mkdtemp(prefix="ocd-pause-"))
-    tc = TestClient(app)
-    gen = _serve(app)
-    url = next(gen)
-    yield url, tc
-    try:
-        next(gen)
-    except StopIteration:
-        pass
+    # the server may still write while it stops, so a file that appears late is no error
+    with tempfile.TemporaryDirectory(prefix="ocd-pause-", ignore_cleanup_errors=True) as data:
+        app = build_app(data)
+        tc = TestClient(app)
+        gen = _serve(app)
+        url = next(gen)
+        yield url, tc
+        try:
+            next(gen)
+        except StopIteration:
+            pass
 
 
 # The status cell's text lines and whether #say clips them (test_one_status_one_grid's measure).

@@ -1,3 +1,5 @@
+import { pairCards } from './pair_cards.ts'
+
 /** The success moment. The board derives it once, from the game's own verdict
  *  (trainer/pipeline/hold.is_success): in batch review as the view's `preview_success`, after an
  *  auto-commit as `success: true` stamped on the committed event. The UI never re-derives it per
@@ -42,7 +44,8 @@ const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInt
  *  a shared win the thrower's, if they are in it) — no card is on turn any more; otherwise (a leg won, a checkout made) → the THROWER's card, read
  *  from the state BEFORE the darts, because the state after a leg is already the next leg's.
  *  null when the game names nobody (a draw) — then no card glows.*/
-export function successCard(before: SeatState, after: SeatState): number | null {
+export function successCard(was: SeatState, now: SeatState): number | null {
+  const before = pairCards(was), after = pairCards(now)
   const pick = (a: unknown, b: unknown) => (isInt(a) ? a : isInt(b) ? b : null)
   const sideCards = (s: SeatState) => !!s && Array.isArray(s.teams) && s.teams.length === 2
   if (after && after.is_over) {
@@ -53,7 +56,7 @@ export function successCard(before: SeatState, after: SeatState): number | null 
     }
     const seats = Array.isArray(after.players) ? after.players : []
     const thrower = before ? pick(before.display_current, before.current) : null
-    // the winner had their moment: this one is for the player who has just taken a place
+    // the winner had their moment: this one is for whoever has just taken a place
     if (thrower !== null && before && before.playing_for) return thrower
     if (thrower !== null && Array.isArray(after.winners) && after.winners.indexOf(seats[thrower]) >= 0) return thrower
     const i = seats.indexOf(after.winner)

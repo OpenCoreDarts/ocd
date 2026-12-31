@@ -27,6 +27,8 @@ def _new_match501(cfg, players):
                                   "legs_to_win": int(cfg["legs_to_win"]),
                                   "start": ([int(v) for v in start]
                                             if isinstance(start, (list, tuple)) else int(start)),
+                                  # doubles: two pairs, one score each
+                                  **({"teams": cfg["teams"]} if cfg.get("teams") else {}),
                                   "double_out": cfg.get("double_out", True),
                                   "double_in": bool(cfg.get("double_in", False)),
                                   "ranked": False,
@@ -264,6 +266,9 @@ def replay_match(cfg, players, match_events, on_throw=None):
             # Decider re-roll / bulloff handover: force who throws next. Applied even mid-match
             # (after a level match point) so resume matches the live re-decision.
             pick = int(e["starter"])
+            if cfg.get("teams"):
+                g._set_leg_opener(pick)      # the opener moves on over four seats from here
+                continue
             g.leg_starter = pick
             g.cur = pick
             continue

@@ -1,34 +1,191 @@
-/** 🔁 with several players: the next game starts with the next player.
+import { cardNames, pairName } from './pair_cards.ts'
+import { throwOrderFromTeams, type Teams } from './play_teams.ts'
+import { STARTS } from './setup_schema.ts'
+
+/** 🔁 and Play again with several players: the next game starts with the next player.
  *
  * Pressing replay in an unranked multiplayer game
  * should change the starting order — "P1 macht den 3., P2 fängt an und P3 macht den zweiten".
  * 🔁 used to replay the stored game verbatim, so the same player started every time.
  *
  * The order moves up by one: [P1, P2, P3] -> [P2, P3, P1]. What belongs to a player moves with
- * them. Left alone: a solo game (nothing to rotate) and a ranked match (it decides its own
- * start, by coin or bull-off). Pure — the caller starts the game.
+ * them; in 2v2 the partners stay together. Left alone: a solo game (nothing to rotate) and a ranked
+ * match (it decides its own start, by coin or bull-off). Pure — the caller starts the game.
 */
-export type LastGame = { mode: string; players: string[]; cfg?: Record<string, unknown> | null }
+export type LastGame = {
+  mode: string; players: string[]; cfg?: Record<string, unknown> | null
+  /** Who came into it later: they did not play it from their own start.*/
+  joined?: string[]
+  /** The winner's start was put one step up for the next game; `from` is what they played.*/
+  up?: { name: string; from: number }
+}
 
 /** Config entries that are one value PER PLAYER, in player order. Named, not guessed: a
  *  two-player Checkout Routes game also has a two-element `routes` list that is NOT per player.*/
 const PER_PLAYER = ['players', 'double_in', 'double_out', 'start', 'stats_off', 'numbers'] as const
 
-const up = <T>(a: T[]): T[] => a.length > 1 ? [...a.slice(1), a[0]] : a
+/** The seats after the next player's: seat 1 throws first, seat 0 last.*/
+const nextUp = (n: number): number[] => Array.from({ length: n }, (_x, i) => (i + 1) % n)
 
 export function isRanked(g: LastGame): boolean {
   return g.mode === 'match501' ? (g.cfg?.ranked !== false) : g.cfg?.ranked === true
 }
 
-export function nextRematch(g: LastGame): LastGame {
-  const n = Array.isArray(g.players) ? g.players.length : 0
-  if (n < 2 || isRanked(g)) return g
+const seatsOf = (g: LastGame): number => Array.isArray(g.players) ? g.players.length : 0
+
+/** The pairs, when the game is played in teams: there the teams say who throws when, not the players.*/
+function teamsOf(g: LastGame): Teams | null {
+  const t = g.cfg?.teams
+  return Array.isArray(t) && t.length >= 2 && t.every((p) => Array.isArray(p) && p.length === 2) ? t as Teams : null
+}
+
+/** How many play against each other: pairs in a game in teams, else players.*/
+export function sidesIn(g: LastGame): number {
+  return teamsOf(g)?.length ?? seatsOf(g)
+}
+
+/** The same game with its seats in this order: `order[i]` is the seat that throws i-th now. A seat
+ *  that is not in it leaves the game with all that belongs to it.*/
+function reseated(g: LastGame, order: number[]): LastGame {
+  const move = <T>(a: T[]): T[] => order.map((seat) => a[seat])
   const cfg: Record<string, unknown> = { ...(g.cfg || {}) }
   for (const k of PER_PLAYER) {
     const v = cfg[k]
-    if (Array.isArray(v) && v.length === n) cfg[k] = up(v)
+    if (Array.isArray(v) && v.length === seatsOf(g)) cfg[k] = move(v)
   }
-  return { mode: g.mode, players: up(g.players), cfg }
+  const teams = teamsOf(g)
+  const players = move(teams ? throwOrderFromTeams(teams) : g.players)
+  const half = players.length / 2                      // seat i and seat half + i are partners
+  if (teams) cfg.teams = players.slice(0, half).map((name, i) => [name, players[half + i]])
+  return { mode: g.mode, players, cfg }
+}
+
+export function nextRematch(g: LastGame): LastGame {
+  const n = seatsOf(g)
+  return n < 2 || isRanked(g) ? g : reseated(g, nextUp(n))
+}
+
+/** Who has left: whoever still sits out when the game is over, a pair as "Ann + Dan". Before that
+ *  they may come back.*/
+export function satOut(v: BoardView | null | undefined): string[] {
+  const s = v?.state
+  if (!s?.is_over || !Array.isArray(s.sitting_out) || !Array.isArray(s.players)) return []
+  const names = cardNames(s)
+  return s.sitting_out.map((card: number) => names[card]).filter(Boolean)
+}
+
+/** This game without these players, a pair together; null when fewer than two sides are left.*/
+export function withoutPlayers(g: LastGame, gone: string[]): LastGame | null {
+  if (!gone.length) return g
+  const away = new Set(gone.map((n) => n.toLowerCase()))
+  const teams = teamsOf(g)
+  if (teams) {
+    const left = teams.map((_t, i) => i).filter((i) => !away.has(pairName(teams[i]!).toLowerCase()))
+    return left.length < 2 ? null : reseated(g, [...left, ...left.map((i) => teams.length + i)])
+  }
+  const staying = g.players.map((_n, seat) => seat).filter((seat) => !away.has(g.players[seat].toLowerCase()))
+  return staying.length < 2 ? null : reseated(g, staying)
+}
+
+/** What a player starts on who has no rules of their own.*/
+const USUAL: Record<string, unknown> = { start: 501, double_out: true, double_in: false, stats_off: false }
+
+/** The stored game with a player who came into it later. The next one they start like everybody:
+ *  on `own` rules, else on the game's.*/
+export function withJoined(g: LastGame, name: string, own: Record<string, unknown> = {}): LastGame {
+  const n = seatsOf(g)
+  const cfg: Record<string, unknown> = { ...(g.cfg || {}) }
+  if (Array.isArray(cfg.players)) cfg.players = [...cfg.players, name]
+  for (const [k, usual] of Object.entries(USUAL)) {
+    const v = cfg[k]
+    const each = Array.isArray(v) && v.length === n
+    const mine = own[k] ?? (each || v === undefined ? usual : v)
+    if (each) cfg[k] = [...v, mine]
+    else if (mine !== (v ?? usual)) cfg[k] = [...Array<unknown>(n).fill(v ?? usual), mine]
+  }
+  return { mode: g.mode, players: [...g.players, name], cfg, joined: [...(g.joined || []), name] }
+}
+
+const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The start above this one, of those a player can choose; null on the highest.*/
+const stepAbove = (start: number): number | null => STARTS.find((s) => s > start) ?? null
+
+/** Handicap: the winner may start the next game one step higher. `on`: it is set already. Null when
+ *  there is no higher step, or they came in later and did not play from their own start.*/
+export function winnersStep(g: LastGame, winner: string): { to: number; on: boolean } | null {
+  const seat = g.players.findIndex((n) => same(n, winner))
+  if (seat < 0 || (g.joined || []).some((n) => same(n, winner))) return null
+  const on = !!g.up && same(g.up.name, winner)
+  const start = g.cfg?.start
+  const to = stepAbove(on ? g.up!.from : Number((Array.isArray(start) ? start[seat] : start) ?? USUAL.start))
+  return to === null ? null : { to, on }
+}
+
+/** Who won the finished game alone; '' while it runs, and where several share the win.*/
+export function soleWinner(s: Record<string, any> | null | undefined): string {
+  if (!s?.is_over || (Array.isArray(s.winners) && s.winners.length > 1)) return ''
+  return String(s.winner || '')
+}
+
+/** The stored game with the winner's step taken, or taken back.*/
+export function withStep(game: LastGame, winner: string, on: boolean): LastGame {
+  // a corrected result has another winner: the step the first one took is not theirs
+  const g = game.up && !same(game.up.name, winner) ? withStep(game, game.up.name, false) : game
+  const step = winnersStep(g, winner)
+  if (!step || step.on === on) return g
+  const n = seatsOf(g), start = g.cfg?.start ?? USUAL.start
+  const starts = Array.isArray(start) ? [...start] : Array<unknown>(n).fill(start)
+  const seat = g.players.findIndex((p) => same(p, winner))
+  const from = on ? Number(starts[seat]) : g.up!.from
+  starts[seat] = on ? step.to : from
+  const { up: _taken, ...rest } = g
+  return { ...rest, cfg: { ...(g.cfg || {}), start: starts }, ...(on ? { up: { name: g.players[seat], from } } : {}) }
+}
+
+/** The persons behind these names of a result: a pair's two.*/
+export function peopleOf(g: LastGame, names: string[]): string[] {
+  const teams = teamsOf(g)
+  return names.flatMap((name) => teams?.find((pair) => pairName(pair) === name) ?? [name])
+}
+
+/** What the result says about whoever sat out, over a key each. `playing`: how many the next game
+ *  has, pairs in a game of `pairs`.*/
+export function satOutSay(sat: string[], playing: number, pairs = false): string {
+  if (!sat.length) return ''
+  const one = sat.length === 1
+  const who = one ? sat[0] : sat.slice(0, -1).join(', ') + ' and ' + sat[sat.length - 1]
+  return playing < 2
+    ? who + ' sat out, and one ' + (pairs ? 'pair' : 'player') + ' alone is no game. Tap ' + (one ? who : 'somebody') + ' to play again.'
+    : who + ' sat out. Tap to choose who is in the next game.'
+}
+
+/** With two players the next player's turn to start is the only other order.*/
+export function canShuffle(g: LastGame): boolean {
+  return seatsOf(g) > 2 && !isRanked(g)
+}
+
+/** Shuffle & rematch: a drawn order, never the one that was just played.*/
+export function shuffleRematch(g: LastGame, rng: () => number = Math.random): LastGame {
+  if (!canShuffle(g)) return g
+  const n = seatsOf(g)
+  const either = <T>(a: T, b: T): [T, T] => rng() < 0.5 ? [a, b] : [b, a]
+  const mixed = (count: number): number[] => {
+    const seats = Array.from({ length: count }, (_x, i) => i)
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [seats[i], seats[j]] = [seats[j], seats[i]]
+    }
+    return seats
+  }
+  const pairs = teamsOf(g)?.length ?? 0
+  const draw = (): number[] => {
+    if (!pairs) return mixed(n)            // partners stay together: seat i and seat pairs + i
+    return throwOrderFromTeams(mixed(pairs).map((i) => either(String(i), String(pairs + i)))).map(Number)
+  }
+  let order = draw()
+  for (let i = 0; i < 20 && order.every((seat, k) => seat === k); i++) order = draw()
+  return reseated(g, order.every((seat, k) => seat === k) ? nextUp(n) : order)
 }
 
 /** The game on the board, as a stored one names it: the mode and who plays. A solo game's state

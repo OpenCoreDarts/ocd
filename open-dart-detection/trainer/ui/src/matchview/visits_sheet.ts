@@ -237,8 +237,10 @@ export function sheetFromHistory(view: MatchView, seat: number, start = 501,
   };
 }
 
-/** The sheet's markup. `closeId` names the ✕ for the host's handler and for tests.*/
-export function sheetHtml(d: SheetData, opts: { closeId?: string; closeAsLink?: boolean } = {}): string {
+/** The sheet's markup. `closeId` names the ✕ for the host's handler and for tests. `foot`: keys of
+ *  the host's own, under the visits.*/
+export function sheetHtml(d: SheetData, opts: { closeId?: string; closeAsLink?: boolean;
+                                                foot?: { id: string; text: string }[] } = {}): string {
   const close = opts.closeId ? ` id="${esc(opts.closeId)}"` : "";
   let h = `<div class="vs-sheet" role="dialog" aria-label="${esc(d.name)}'s visits">`;
   // the watch page has no button at all: there the ✕ is a read-only link, like its table strip
@@ -276,7 +278,12 @@ export function sheetHtml(d: SheetData, opts: { closeId?: string; closeAsLink?: 
       + `<span class="vs-r vs-c1${cls}${s1}">${esc(r.cells[0])}</span><span class="vs-r vs-c2${cls}${s2}">${esc(r.cells[1])}</span></div>`;
   });
   if (!d.rows.length) h += `<span class="vs-empty">No visits pulled in this leg yet.</span>`;
-  h += `</div></div></div>`;
+  h += `</div></div>`;
+  if (opts.foot?.length) {
+    h += `<div class="vs-feet">` + opts.foot.map((k) =>
+      `<button type="button" class="vs-foot" id="${esc(k.id)}">${esc(k.text)}</button>`).join("") + `</div>`;
+  }
+  h += `</div>`;
   return h;
 }
 
@@ -333,6 +340,7 @@ export function placeSheet(sheet: HTMLElement, card: HTMLElement, win: Window = 
     sheet.dataset.turn = "outer";
     sheet.style.setProperty("--vs-ring", ring[2] + "px");
     sheet.style.setProperty("--vs-ring-c", ring[1]);
+    card.setAttribute("data-vs-ring", "outer");
   } else if (ow > 0 && cs.outlineStyle !== "none") {
     sheet.dataset.turn = "inner";
     for (const el of [sheet, card]) {

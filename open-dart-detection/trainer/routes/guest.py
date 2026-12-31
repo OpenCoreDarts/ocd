@@ -45,6 +45,25 @@ def lan_ipv4() -> str | None:
     return None
 
 
+def board_url(request: Request) -> str:
+    """This board as another device on the network opens it, for a code to scan."""
+    from trainer.json_body import host_and_port
+    host = (request.headers.get("host") or "").strip()
+    name, port = host_and_port(host, str(request.url.port or 8788))
+    if not name or name.lower().startswith(_LOOPBACK):
+        name = lan_ipv4() or name or "localhost"     # a code that says localhost cannot be scanned
+    return "http://%s:%s" % (name, port)
+
+
+def qr_png(text: str) -> str | None:
+    """The text as a QR code, a data URI. None without segno: the screen shows the text instead."""
+    try:
+        import segno
+        return segno.make(text).png_data_uri(scale=6, border=2)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "guest_page")
 _ASSETS = {"guest.js": "text/javascript; charset=utf-8", "guest.css": "text/css; charset=utf-8"}
 _RETURN_MAX = 8192                       # a signed pass is ~1 KB; anything this big is not one
@@ -225,14 +244,6 @@ def mount(app, ctx, pipe):
     # one source for the board's name (trainer.board_name): never the hostname
     from trainer.board_name import board_name as _board_name
     board_name = getattr(ctx, "board_name", None) or _board_name(ctx.rig_id)
-
-    def _lan_url(request: Request, nonce: str) -> str:
-        from trainer.json_body import host_and_port
-        host = (request.headers.get("host") or "").strip()
-        name, port = host_and_port(host, str(request.url.port or 8788))
-        if not name or name.lower().startswith(_LOOPBACK):
-            name = lan_ipv4() or name or "localhost"     # a code that says localhost cannot be scanned
-        return "http://%s:%s/g/%s" % (name, port, nonce)
 
     # ── phone-facing (LAN) ───────────────────────────────────────────────────────────────────
     @app.get("/api/guest/v1/challenge/{nonce}")
@@ -444,15 +455,9 @@ def mount(app, ctx, pipe):
         if ch.rig_pk:
             _ensure_residents(ctx)
         _elog("guest_open", household=household, **({"renew": True} if for_npub else {}))
-        lan_url = _lan_url(request, ch.nonce)
+        lan_url = board_url(request) + "/g/" + ch.nonce
         code_url = lan_url + "#" + code_fragment(ch, board_name)
-        qr_png = None
-        try:
-            import segno
-            qr_png = segno.make(code_url).png_data_uri(scale=6, border=2)
-        except Exception:
-            pass                                         # no segno: the screen shows the address
-        return {"nonce": ch.nonce, "grant_id": ch.grant_id, "qr_png": qr_png, "host_key": ch.host_key,
+        return {"nonce": ch.nonce, "grant_id": ch.grant_id, "qr_png": qr_png(code_url), "host_key": ch.host_key,
                 **_codes(ch), "expires_s": 120,
                 "household": household, "renew": for_name,
                 # no internet route; the key stays so the shape does not change if that is decided otherwise

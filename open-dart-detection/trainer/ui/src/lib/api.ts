@@ -99,6 +99,9 @@ export function said<T>(out: BoardResult<T>): T | null {
   return out.body as T
 }
 
+/** A board that does not know a question yet answers one of these; any other refusal has a reason. */
+export const UNKNOWN = [403, 404, 405]
+
 /** A reply req() would hand back: ok, and actually JSON.*/
 export function usable(out: BoardResult): boolean {
   return out.ok && out.body !== undefined

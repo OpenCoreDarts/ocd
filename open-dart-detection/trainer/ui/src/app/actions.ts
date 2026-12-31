@@ -23,9 +23,14 @@ import { isXhair } from '../lib/prefs'
 import { CLEAR_CHECKING, clearVisitLine } from '../lib/board_prompts'
 import {
   clearDarts, pushDart, setCurrentDart, setVisitTotal, visitLine,
-  renderHeld, renderReviewHint, syncBounce,
+  renderHeld, renderReviewHint, syncBounce, shortAskOpen, syncShortAsk,
 } from './visit'
 import { renderView, announce, setReady, legToast } from './render'
+import { handleSitOut } from './visits_sheet'
+import { handleGamePlayers } from './game_players'
+import { sitOutMsg } from '../lib/skip_player'
+import { shortVisit, shortVisitAsk } from '../lib/short_visit'
+import { cardNames } from '../lib/pair_cards'
 import type { ContactMm, GameView } from '../lib/types'
 
 /**
@@ -199,16 +204,13 @@ export async function save(){
         : 'pending correction — hold still to confirm (or cancel), then Confirm visit';
       return;
     }
-    if(bd.XH) cancelCrosshairEdit('visit-commit');
-    $('msg').textContent='committing visit…'; setReady('busy');
-    const v=await req('/visit/commit',{method:'POST'});
-    if(v){ clearDarts(); $('seg-hl').style.display='none';
-           const a=announce(v.events||[]);            // bust / game_over from the batched darts
-           renderView(v); zoomReset();
-           // Do not clobber a live dispute prompt (renderView just painted it) or a game-over
-           // line. Empty commit can leave disputed true; the amber re-sync copy wins.
-           if(!a.gameover && !a.busted && !v.disputed)
-             $('msg').textContent=afterCommitMsg(v); }   // online: names who throws next
+    const n=shortVisit(st.VIEW);
+    if(n){                                              // the row asks before the turn passes early
+      st.SHORT_ASK=n; st.SHORT_AT=Date.now();
+      syncShortAsk(); $('msg').textContent=shortVisitAsk(n, st.VIEW).ask;
+      return;
+    }
+    await commitVisit();
     return;
   }
   if(!st.contact){$('msg').textContent= st.HAS_MODEL?'press Detect (or tap the dart) first':'tap where the dart landed first';return;}
@@ -221,6 +223,29 @@ export async function save(){
   renderView(v); zoomReset();
   if(a.busted) setVisitTotal('💥 BUST');
   else if(!v.is_over && !(v.throw_in_visit>=3)) $('msg').textContent='saved '+fmtScore({score:v.score,sector:v.sector,bounce:v.bounce});
+}
+async function commitVisit(){
+  if(bd.XH) cancelCrosshairEdit('visit-commit');
+  $('msg').textContent='committing visit…'; setReady('busy');
+  const v=await req('/visit/commit',{method:'POST'});
+  if(v){ clearDarts(); $('seg-hl').style.display='none';
+         const a=announce(v.events||[]);            // bust / game_over from the batched darts
+         renderView(v); zoomReset();
+         // Do not clobber a live dispute prompt (renderView just painted it) or a game-over
+         // line. Empty commit can leave disputed true; the amber re-sync copy wins.
+         if(!a.gameover && !a.busted && !v.disputed)
+           $('msg').textContent=afterCommitMsg(v); }   // online: names who throws next
+}
+/** "Pass the turn" stands where Confirm stood: the second tap of a double tap is no answer.*/
+const SECOND_TAP_MS = 400;
+async function passTurn(){
+  if(!shortAskOpen() || Date.now()-st.SHORT_AT<SECOND_TAP_MS) return;
+  st.SHORT_ASK=0; syncShortAsk();
+  await commitVisit();
+}
+function keepThrowing(){
+  st.SHORT_ASK=0; syncShortAsk();
+  renderReviewHint((st.VIEW && st.VIEW.held) || []);
 }
 export const onVisitBtn = async()=>{
   if(st.BATCH){                                        // discard held darts, restart THIS thrower at dart 1
@@ -475,13 +500,43 @@ export async function skipPlayer(){
   } finally { if(btn) btn.disabled = false; }
 }
 
+/** The turn that was just skipped is that player's again. */
+async function undoSkip(){
+  const btn = $('undo-skip') as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    const v = await req<any>('/game/skip/undo',
+      {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    if(v){
+      renderView(v);
+      $('msg').textContent = 'Undid skip — ' + v.restored + ' to throw';
+    } else { const s = await req('/status'); if(s) renderView(s); }
+  } finally { btn.disabled = false; }
+}
+
+/** A player leaves the turn order for a while, or comes back. */
+async function sitOut(seat: number, sitting: boolean){
+  const before = st.VIEW && st.VIEW.state && st.VIEW.state.current_player;
+  const v = await req<any>('/game/sit-out',
+    {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({seat, sitting})});
+  if(!v){ const s = await req('/status'); if(s) renderView(s); return; }
+  renderView(v);
+  const over = !!(v.state && v.state.is_over);
+  $('msg').textContent = sitOutMsg(cardNames(v.state)[seat] || '', sitting, !over && v.next !== before ? v.next : null);
+}
+
 /** Visit controls, wired once — same point in script order as the inline script. */
 export function init(): void {
 $('pause-detection').onclick=()=>{ void pauseDetection(); };
 $('resume-detection').onclick=()=>{ void resumeDetection(); };
 $('detect').onclick=detect;
 $('save').onclick=save;
+$('short-pass').onclick=()=>{ void passTurn(); };
+$('short-keep').onclick=keepThrowing;
 $('skip-player').onclick=()=>{ void skipPlayer(); };
+$('undo-skip').onclick=()=>{ void undoSkip(); };
+handleSitOut((seat, sitting)=>{ void sitOut(seat, sitting); });
+handleGamePlayers({ sitOut: (seat, sitting)=>{ void sitOut(seat, sitting); } });
 $('visit').onclick=onVisitBtn;
 $('bounce').onclick=bounceOut;
 $('bounce-hit').onclick=bounceHit;

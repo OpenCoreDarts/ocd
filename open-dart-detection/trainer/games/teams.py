@@ -8,15 +8,15 @@ from __future__ import annotations
 
 
 def throw_order(teams) -> list[str]:
-    """A1 → B1 → A2 → B2 from [[A1, A2], [B1, B2]]."""
-    a, b = teams[0], teams[1]
-    return [a[0], b[0], a[1], b[1]]
+    """A1 → B1 → A2 → B2 from [[A1, A2], [B1, B2]], and the same for more pairs."""
+    return [side[k] for k in range(2) for side in teams]
 
 
-def validate_teams(teams, players) -> list[list[str]]:
-    """Exactly 2 teams of 2 unique names; set(names) == set(players). Raises ValueError."""
-    if not isinstance(teams, (list, tuple)) or len(teams) != 2:
-        raise ValueError("teams must be [[A1, A2], [B1, B2]]")
+def validate_teams(teams, players, most: int = 2) -> list[list[str]]:
+    """Two teams, or up to `most`, of 2 unique names; set(names) == set(players). Raises ValueError."""
+    if not isinstance(teams, (list, tuple)) or not 2 <= len(teams) <= most:
+        raise ValueError("teams must be [[A1, A2], [B1, B2]]" if most == 2
+                         else "teams must be 2 to %d pairs" % most)
     out: list[list[str]] = []
     names: list[str] = []
     for side in teams:
@@ -27,11 +27,12 @@ def validate_teams(teams, players) -> list[list[str]]:
             raise ValueError("each team needs two distinct player names")
         out.append(pair)
         names.extend(pair)
-    if len(set(names)) != 4:
-        raise ValueError("teams need four unique player names")
+    size = 2 * len(out)
+    if len(set(names)) != size:
+        raise ValueError("every player needs a unique name")
     plist = [str(p).strip() for p in (players or [])]
-    if len(plist) != 4 or len(set(plist)) != 4:
-        raise ValueError("teams require exactly four unique players")
+    if len(plist) != size or len(set(plist)) != size:
+        raise ValueError("teams of two need exactly %d players" % size)
     if set(names) != set(plist):
         raise ValueError("every teams name must appear in players")
     return out

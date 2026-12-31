@@ -31,6 +31,7 @@ import { closedVisitMsg, pullMsg } from '../lib/turn_view'
 import { catchUpMsg } from '../lib/labels'
 import { icon, type IconName } from '../lib/icons'
 import { choiceOpen, missedOffered } from '../lib/bounce_choice'
+import { shortVisit, shortVisitAsk } from '../lib/short_visit'
 
 // Opponent pin FX: one tracker for the standing visit, one brief zoom hold.
 const oppArrivals = createOppArrivals({ now: () => performance.now() })
@@ -229,6 +230,7 @@ export function syncBounce(_held){
   ms.classList.toggle('ring-info-text', armed);
   keyLabel(ms, 'plus', 'text-info-text', armed ? st.SEL+1 : null, 'Dart');
   syncBounceChoice();
+  syncShortAsk();
 }
 /** A correction key's face: its tinted icon, then the armed dart's number or its word (in a <span>,
  *  which a narrow row hides). Rewritten only when it changes — this runs on every render.*/
@@ -237,6 +239,17 @@ function keyLabel(el: HTMLElement, name: IconName, tint: string, armedDart: numb
   if(el.dataset.keyLabel === html) return;
   el.dataset.keyLabel = html;
   el.innerHTML = html;
+}
+/** ✓ Confirm with darts missing asks "Pass the turn?" in its own row, for as long as those are the
+ *  visit's darts: the next dart, a pull or a dispute answers it.*/
+export function shortAskOpen(): boolean {
+  return st.SHORT_ASK > 0 && !st.DISPUTED && st.SHORT_ASK === shortVisit(st.VIEW)
+}
+export function syncShortAsk(): void {
+  const open = shortAskOpen()
+  if(open) $('short-pass').textContent = shortVisitAsk(st.SHORT_ASK, st.VIEW).yes
+  else st.SHORT_ASK = 0
+  for(const id of ['short-keep', 'short-pass']) $(id).classList.toggle('hidden', !open)
 }
 /** 💥's Hit / Missed choice takes the row's place while it is open and gives it
  *  back when it closes. Only a CHANGE touches `hidden`: outside batch review the row stays hidden.*/
@@ -558,6 +571,7 @@ export function renderReviewHint(held){
   if(pend){ const el=$('msg'); if(el.textContent!==pend) el.textContent=pend; return; }
   if(st.CLEARING) return;                     // Clear visit's "checking the board…"   // runs per drag frame: write only on change (a same-text write still dirties layout, and the next frame's CTM read pays for it)
   const v = st.VIEW;
+  if(shortAskOpen()){ $('msg').textContent = shortVisitAsk(st.SHORT_ASK, st.VIEW).ask; return; }
   // Online, not this board's turn: the review hint below ("all good? just pull") is the
   // THROWER's prompt — the waiting player was told to pull the opponent's darts.
   if(reassertOnlineTurn()) return;

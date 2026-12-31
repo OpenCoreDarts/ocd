@@ -82,6 +82,9 @@ def board(tmp_path, monkeypatch):
     monkeypatch.setattr("trainer.params.WIRE_REFINER_MODEL", __file__)
     monkeypatch.setattr("trainer.params.GEOM_ARBITRATE", True)
     monkeypatch.setattr("trainer.params.GEOM_ARB_DEADLINE_MS", 30000.0)     # a busy test machine is not the subject
+    # The board photographs itself again 1.5 s after a start. Drawing the first dart takes longer than that on a slow
+    # computer, and these cameras show it at once, so the new empty picture would already have the dart in it.
+    monkeypatch.setattr("trainer.params._GAME_START_ANCHOR_SETTLE_S", 3600.0)
     return lambda cams, **kw: Board(tmp_path, cams, **kw)
 
 

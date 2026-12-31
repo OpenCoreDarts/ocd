@@ -130,8 +130,11 @@ def test_a_live_scanned_words_code_links_like_the_photo(board):  # noqa: F811
     r = c.post("/identity/scan-text", json={"player": "Livia", "text": words})
     assert r.status_code == 200, r.text
     assert c.get("/identity/status?player=Livia").json()["npub"] == ident.npub
-    evs = [e for e in _log(out) if e.get("type") == "identity_scan"]
-    assert evs and words.split()[0] not in json.dumps(evs)      # the words never reach the log
+    ev, = [e for e in _log(out) if e.get("type") == "identity_scan"]
+    # The words never reach the log. Exactly these fields: "type" is itself one of the 2048 words.
+    assert {k: v for k, v in ev.items() if k != "ts"} == {
+        "type": "identity_scan", "player": "livia", "npub": ident.npub}
+    assert words not in json.dumps(_log(out))
 
 
 def test_a_words_text_is_refused_like_typed_words(board):  # noqa: F811

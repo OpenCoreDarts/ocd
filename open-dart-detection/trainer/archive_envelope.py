@@ -9,7 +9,8 @@ Wire layout and HKDF inputs follow the archive design. `meta_json` is sorted-key
 Bech32 stays `trainer.identity`. scrypt parameters match the key seal;
 this module does not call `backup.seal`.
 
-Decrypt reads the caller's buffer through a memoryview and does not copy it. AES-GCM
+Decrypt reads the caller's buffer through a memoryview and does not copy it, except with
+an old cryptography library that takes only bytes. AES-GCM
 returns the decrypted payload, which is held until the one-pass read. Gzip output is
 streamed in chunks under a 64 MiB cap and is not assembled into one buffer. Unknown
 record types are counted and omitted. The record schema itself belongs to the restore
@@ -223,7 +224,8 @@ class OpenedArchive:
 def open_archive(blob: bytes, key_or_passphrase: bytes | str) -> OpenedArchive:
     """Check the framing limits, verify the tag, and return a one-pass line iterator.
 
-    The archive buffer is read through a memoryview and is not copied. AES-GCM returns
+    The archive buffer is read through a memoryview and is copied only for an old
+    cryptography library. AES-GCM returns
     the decrypted payload, which the result holds until the one-pass read. Gzip output,
     when bit 0 is set, is produced in chunks under the 64 MiB cap and is not assembled
     into one buffer.
@@ -319,22 +321,31 @@ def _authenticated_payload(
     # json.loads does not accept memoryview. Meta is at most 4096 bytes.
     created_ts, v = _parse_meta(bytes(blob[12:12 + meta_len]))
     salt = bytes(blob[12 + meta_len:28 + meta_len])
-    nonce = blob[28 + meta_len:header_len]
-    payload = _decrypt(kdf_mode, key_or_passphrase, salt, nonce, blob[:header_len], blob[header_len:])
+    nonce = bytes(blob[28 + meta_len:header_len])
+    aad = bytes(blob[:header_len])
+    payload = _decrypt(kdf_mode, key_or_passphrase, salt, nonce, aad, blob[header_len:])
     return payload, bool(flags & 0x0001), created_ts, v, kdf_mode
+
+
+def _open_sealed(aes: AESGCM, nonce: bytes, ciphertext: memoryview, aad: bytes) -> bytes:
+    """Decrypt without a copy where the library allows it. cryptography 38 (Debian 12) takes only bytes."""
+    try:
+        return aes.decrypt(nonce, ciphertext, aad)
+    except TypeError:
+        return aes.decrypt(nonce, bytes(ciphertext), aad)
 
 
 def _decrypt(
     kdf_mode: int,
     key_or_passphrase: bytes | str,
     salt: bytes,
-    nonce: memoryview,
-    aad: memoryview,
+    nonce: bytes,
+    aad: bytes,
     ciphertext: memoryview,
 ) -> bytes:
     derived = file_key(kdf_mode, key_or_passphrase, salt)
     try:
-        return AESGCM(derived).decrypt(nonce, ciphertext, aad)
+        return _open_sealed(AESGCM(derived), nonce, ciphertext, aad)
     except InvalidTag:
         raise InvalidKeyOrCorruptArchive("invalid key or corrupt archive") from None
     finally:

@@ -34,6 +34,7 @@ const PATHS = {
     + '<circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/>',
   // sliders, not a cog: a cog's teeth read as the bounce burst at button size
   settings: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   repeat: '<path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19m-3-3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5'
     + 'm3 3l-3-3 3-3"/>',
   chart: '<path d="M4 20h16M7 16.5V11m5 5.5V6m5 10.5V8.5"/>',

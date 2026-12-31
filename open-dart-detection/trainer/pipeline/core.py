@@ -31,6 +31,7 @@ import time
 
 from trainer.clock import clock_synced
 from trainer.pipeline.errors import PipelineConflict
+from trainer.pipeline.game_shapes import decided_places
 
 from trainer import stage_retention
 from trainer import throw_store
@@ -501,18 +502,56 @@ class Pipeline:
         except Exception:  # noqa: BLE001 — a preview fault must never block the pull or a dart
             return False
 
+    def _settle(self) -> bool:
+        """Somebody has won and the others are playing for places: that result counts, so the game
+        ends here with it and is not abandoned. False, and nothing happens, in any other game."""
+        settle = getattr(self.st.game, "settle", None)
+        if self.st.finished or not callable(settle) or not settle():
+            return False
+        visit.end_without_a_dart(self)
+        return True
+
+    def settle_game(self) -> bool:
+        """End the game with the win somebody has, and keep it on the board as a finished one. Darts
+        nobody confirmed are not part of it, as in a game that is ended for a new one."""
+        from trainer import sign_run
+        st = self.st
+        with st.scoring_lock:
+            sign_run.clear_quiet(st)
+            self._seal_ending_card()
+            self.flush_visit()
+            if not (self._settle() or st.finished):     # the held dart was the last one
+                return False
+            if st.held or getattr(st, "revert_open", None):
+                from trainer.pipeline.removed import discard_card
+                discard_card(self.ctx, "settle")
+                st.held = []
+            self.ctx.elog("game_settled", run_id=st.run_id)
+            self.ctx.touch()
+            return True
+
     def _seal_ending_card(self) -> None:
         """Commit a held checkout before End game / New game signs the run.
 
-        A dart that already ended the game and is still on the card is part of the
-        result. An ordinary held dart stays held: the pull is what commits that.
+        A dart that already ended the game, or won it while the others may play on for places,
+        and is still on the card is part of the result. An ordinary held dart stays held: the
+        pull is what commits that.
         """
         st = self.st
         if st.game is None or getattr(st.game, "is_over", False):
             return
-        if not st.held or not self.game_ended():
+        if not st.held or not (self.game_ended() or self._won_on_the_card()):
             return
         self.commit_held()
+
+    def _won_on_the_card(self) -> bool:
+        """A held dart decided the win of a game that goes on for places."""
+        if not callable(getattr(self.st.game, "settle", None)) or decided_places(self.st.game):
+            return False
+        try:
+            return bool((self.preview().get("preview_state") or {}).get("playing_for"))
+        except Exception:  # noqa: BLE001 — a preview fault must never block ending a game
+            return False
 
     def visit_closed(self) -> bool:
         """A held dart already ended the visit (leg won, game over): the next change at
@@ -1059,11 +1098,8 @@ class Pipeline:
             sign_run.clear_quiet(st)
             self._seal_ending_card()
             self.flush_visit()
-            # Somebody has won and the others were playing for places: that result counts, so the
-            # game ends here with it and is not abandoned.
-            settle = getattr(st.game, "settle", None)
-            if not explicit_ids and not st.finished and callable(settle) and settle():
-                visit.end_without_a_dart(self)
+            if not explicit_ids:
+                self._settle()
         if not ids and st.run_id:
             base = st.run_id
             if st.game is not None and getattr(st.game, "per_player_stats", False):
@@ -1165,7 +1201,7 @@ class Pipeline:
         not in the DB and are not restored.
         """
         self.ensure_cameras("game_resume")      # woken + ready before the reference capture
-        from trainer.game_resume import find_resumable, base_run_id, replay_game
+        from trainer.game_resume import base_run_id, darts_since_pull, find_resumable, replay_game
         st, ctx = self.st, self.ctx
         stats, capture_fn, monitor = ctx.stats, ctx.capture_fn, ctx.monitor
         tr = ctx.tournaments
@@ -1226,6 +1262,11 @@ class Pipeline:
             tiv = int(getattr(sub, "dart_in_visit", 0) or 0)
         else:
             tiv = int(getattr(game, "dart_in_visit", 0) or 0)
+        # A confirmed visit that was not pulled yet: the game counts it as done, the board still
+        # waits for the pull.
+        waiting = darts_since_pull(throws)
+        if waiting is not None:
+            tiv = waiting
         st.throw_in_visit = tiv
         st.ref_frames = frames
         round_ref.on_open(st, frames, "resume", verified=False, judge=st.empty_anchor, elog=ctx.elog,

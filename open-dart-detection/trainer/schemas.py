@@ -199,6 +199,18 @@ class ReviewCorrectReq(BaseModel):   # batch-review: move a held dart's contact 
     contact_mm: Pt
 
 
+class JoinReq(BaseModel):            # Party 501: somebody new comes into the running game
+    player: str
+    double_out: Optional[bool] = None   # their own rules; without them the game's
+    double_in: Optional[bool] = None
+    can_ask: bool = False               # as in GameNew
+
+
+class SitOutReq(BaseModel):          # Party 501: this player leaves the turn order, or is back
+    seat: int
+    sitting: bool
+
+
 class ReviewIdxReq(BaseModel):       # batch-review: remove a held dart (phantom / bounce-out)
     idx: int
     # WHY it was removed. A bounce-out is a real dart that did not stay; a PHANTOM is a dart that was
@@ -238,7 +250,9 @@ class TournamentNew(BaseModel):
     out: Literal["double", "straight"] = "double"
     handicap: bool = False
     target_games: Optional[Literal[2, 3, 4]] = None      # open pool: games each, for the estimate only
+    semis: Optional[bool] = None                         # groups and finals: with semi-finals
     entrants: Optional[list[TournamentEntrant]] = None   # entered in the same step, all or none
+    draw: bool = False               # they are in the order of the draw: start with them
 
 
 class TournamentDraw(BaseModel):
@@ -252,18 +266,32 @@ class TournamentMatchStart(BaseModel):
 
 class TournamentMatchVoid(BaseModel):
     match_id: str
+    running: bool = False           # void it only while it runs: a result it got meanwhile stays
 
 
 class TournamentPlayoffs(BaseModel):
-    """Close an open pool: a bracket of the top 2, 4 or 8, or 0 = the leader wins now."""
-    size: Literal[0, 2, 4, 8]
+    """Close an open pool: a bracket of the best 2 to 8, or 0 = the leader wins now."""
+    size: Literal[0, 2, 3, 4, 5, 6, 7, 8]
     legs_to_win: int
     final_legs_to_win: Optional[int] = None
     bronze: bool = False
+    seeds: Optional[list[str]] = None        # who plays, best first; None = as the table has them
+
+
+class TournamentFinals(BaseModel):
+    """Groups and finals, once the groups are done: how the matches after them are played."""
+    semis: bool
+    legs_to_win: int
+    final_legs_to_win: Optional[int] = None
 
 
 class TournamentRetire(BaseModel):
     entrant_id: str
+
+
+class TournamentAway(BaseModel):
+    entrant_id: str
+    away: bool
 
 
 class FeedbackReq(BaseModel):        # "something's wrong", from the person at the board

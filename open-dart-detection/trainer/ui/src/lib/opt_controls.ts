@@ -40,9 +40,36 @@ export function optHtml(o: Opt, c: Ctx, prefix: string): string {
     + esc(o.placeholder) + '" value="' + esc(String(v || '')) + '"></label>' + note
 }
 
+/** An answer can show or hide other rows, and what stood under the finger is another one's key then.
+ *  The second tap of a double tap is no answer to it.*/
+const SECOND_TAP_MS = 400
+const guarded = new WeakSet<HTMLElement>()
+const rowOf = (t: EventTarget | null): string => {
+  const el = (t as HTMLElement | null)?.closest?.<HTMLElement>('[data-opt],[data-step],[data-toggle],[data-text]')
+  return el?.dataset.opt || el?.dataset.step || el?.dataset.toggle || el?.dataset.text
+    || ((t as HTMLElement | null)?.closest?.('button') ? 'player' : '')      // a player's own row
+}
+export function guardSecondTap(root: HTMLElement): void {
+  if (guarded.has(root) || !root.addEventListener) return
+  guarded.add(root)
+  let last = { row: '', at: 0, x: 0, y: 0 }
+  root.addEventListener('click', (ev) => {
+    const row = rowOf(ev.target)
+    if (!row) return
+    const near = Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 24
+    if (near && row !== last.row && ev.timeStamp - last.at < SECOND_TAP_MS) {
+      ev.preventDefault()
+      ev.stopPropagation()
+      return
+    }
+    last = { row, at: ev.timeStamp, x: ev.clientX, y: ev.clientY }
+  }, true)
+}
+
 /** Every control drawn into `root` answers through `answer`; the caller stores it and redraws.*/
 export function wireOpts(root: HTMLElement, values: Values,
   answer: (id: string, raw: unknown, kind: Opt['kind']) => void): void {
+  guardSecondTap(root)
   for (const b of root.querySelectorAll<HTMLElement>('.su-seg[data-opt]>button')) {
     b.onclick = () => answer((b.parentElement as HTMLElement).dataset.opt!, b.dataset.v, 'seg')
   }

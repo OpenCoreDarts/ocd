@@ -26,15 +26,18 @@ const INPUT = ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup'
   'contextmenu', 'touchstart', 'touchmove', 'touchend', 'wheel', 'keydown', 'keypress', 'keyup', 'beforeinput',
   'paste', 'dragstart', 'drop', 'submit']
 
+/** What scrolls a page. Somebody holds the phone that follows a tournament.*/
+const SCROLLS = new Set(['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'wheel'])
+
 /** One gate for the whole page. Only what a person does is stopped: the page presses some of its
  *  own buttons in code.*/
-function takeNoInput(): void {
+function takeNoInput(scrolls: boolean): void {
   const stop = (ev: Event): void => {
     if (!ev.isTrusted) return
     ev.stopImmediatePropagation()
     ev.preventDefault()
   }
-  for (const type of INPUT) window.addEventListener(type, stop, { capture: true, passive: false })
+  for (const type of INPUT) if (!scrolls || !SCROLLS.has(type)) window.addEventListener(type, stop, { capture: true, passive: false })
 }
 
 /** A normal tab of the same browser keeps its own settings: a viewer writes none.*/
@@ -44,9 +47,9 @@ function storeNothing(): void {
   Storage.prototype.clear = () => {}
 }
 
-export function enterViewer(): void {
+export function enterViewer(scrolls = false): void {
   document.documentElement.dataset.viewer = 'on'
-  takeNoInput()
+  takeNoInput(scrolls)
   storeNothing()
   setBoardTransport(viewerTransport(lanTransport()))
 }

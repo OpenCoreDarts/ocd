@@ -1,4 +1,4 @@
-"""Party 501 with each player's own rules: start 301 or 501, double in, double out.
+"""Party 501 with each player's own rules: starting score, double in, double out.
 
 A player's result counts where the same rules count in a normal 501, so nothing of one player's
 rules may reach another player's score, leaderboard or average."""
@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 
 from trainer.game_resume import replay_game
+from trainer.boards import X01_STARTS
 from trainer.games.base import Throw
 from trainer.games.multiplayer import MultiPlayer
+from trainer.games.party501 import STARTS
 from trainer.games.registry import make_game
 from trainer.pipeline.score import record_highscore
 
@@ -56,6 +58,21 @@ def test_every_player_plays_their_own_start_double_in_and_double_out():
 def test_one_choice_for_everybody_needs_no_list():
     g = _party(start=301, double_out=False, double_in=True)
     assert [(s.start, s.double_out, s.double_in) for s in g.games] == [(301, False, True)] * 4
+
+
+def test_the_starting_scores_are_those_of_a_normal_501():
+    assert STARTS == X01_STARTS
+    g = _party(start=[170, 301, 501, 701])
+    assert [s.start for s in g.games] == [170, 301, 501, 701]
+
+
+@pytest.mark.parametrize("start", [170, 701])
+def test_the_board_starts_a_party_from_every_starting_score(mk_client, start):
+    import numpy as np
+    cl = mk_client(lambda: {i: np.zeros((720, 1280, 3), np.uint8) for i in range(3)})
+    r = cl.post("/game/new", json={"mode": "party501", "config": {"players": ["ann", "bob"], "start": start}})
+    assert r.status_code == 200, r.text
+    assert [p["score"] for p in r.json()["state"]["per_player"]] == [start, start]
 
 
 def test_a_straight_out_player_wins_on_a_single():

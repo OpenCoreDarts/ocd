@@ -218,6 +218,23 @@ def test_scrypt_roundtrip() -> None:
     assert "".join(opened) == _MANIFEST.decode("utf-8")
 
 
+def test_opens_with_a_library_that_only_takes_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Debian 12 ships cryptography 38. Its AES-GCM refuses a memoryview."""
+
+    class _BytesOnly:
+        def __init__(self, key: bytes) -> None:
+            self._aes = AESGCM(key)
+
+        def decrypt(self, nonce: bytes, data: bytes, aad: bytes) -> bytes:
+            if not all(isinstance(value, bytes) for value in (nonce, data, aad)):
+                raise TypeError("data must be bytes")
+            return self._aes.decrypt(nonce, data, aad)
+
+    blob = seal(_MANIFEST, 1, _sk(), created_ts=42)
+    monkeypatch.setattr(envelope, "AESGCM", _BytesOnly)
+    assert "".join(open_archive(blob, _sk())) == _MANIFEST.decode("utf-8")
+
+
 def test_plain_cap_stops_a_gzip_bomb() -> None:
     """A gzip whose plaintext would pass 64 MiB raises, and the test keeps only a counter."""
     assert MAX_PLAIN_BYTES == 64 * 1024 * 1024

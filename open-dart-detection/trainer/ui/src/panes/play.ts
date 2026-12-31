@@ -28,11 +28,13 @@ import {
 } from '../lib/play_lineup.ts'
 import {
   teamsFromLineup, throwOrderFromTeams, swapPartners, randomTeams,
-  modesSupportTeams, withTeamsConfig, teamSideLabel, type Teams,
+  canPairUp, formatNames, modesSupportTeams, withTeamsConfig, teamSideLabel, type Teams,
 } from '../lib/play_teams.ts'
+import { accentIn } from '../lib/colors.ts'
+import { pairName } from '../lib/pair_cards.ts'
 import {
   setupFor, allOpts, initialValues, shown, coerce, settle, shownChoices,
-  recallSeats, rememberSeats,
+  recallSeats, rememberSeats, withSeatAnswer,
 } from '../lib/setup_schema.ts'
 import { loadStarterMode } from './settings.ts'
 import type { ModeSetup, Opt, SeatMemory, SeatValues, Values, Ctx } from '../lib/setup_schema.ts'
@@ -48,14 +50,15 @@ import { showHelp } from './help.ts'
 import { MODE_DESC } from '../lib/labels.ts'
 import { seatRows, segBtn } from '../lib/seat_rows.ts'
 import { modeTip, RULES_FOOT } from '../lib/mode_tips.ts'
-import { nextRematch, type LastGame } from '../lib/rematch.ts'
+import { guardSecondTap } from '../lib/opt_controls.ts'
+import { isThatGame, winnersStep, withJoined, withStep, type LastGame } from '../lib/rematch.ts'
 
 let lineup: string[] = []
 let roster: RosterEntry[] = []
 let statuses: Record<string, IdStatus | null> = {}
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
-/** 2v2 Teams mode — only meaningful with exactly 4 checked.*/
+/** Teams of two — only meaningful with a number of checked players that pairs up.*/
 let teamsMode = false
 let teams: Teams | null = null
 
@@ -70,17 +73,17 @@ const KILLER_NUMBERS_KEY = "ocd-play-killer-numbers"
 let optsOpen = false
 
 function ensureTeamsFromLineup(): void {
-  if (lineup.length !== 4) {
+  if (!canPairUp(lineup.length)) {
     teamsMode = false
     teams = null
     return
   }
   if (teamsMode && teams) {
-    // Drop teams if membership drifted (someone unchecked/rechecked).
+    // A pair stays while both are checked; new pairs are made when somebody is left without one.
     const set = new Set(lineup.map(n => n.toLowerCase()))
-    const members = [...teams[0], ...teams[1]].map(n => n.toLowerCase())
-    if (members.length === 4 && members.every(m => set.has(m))
-        && new Set(members).size === 4) {
+    const kept = teams.filter(pair => pair.every(n => set.has(n.toLowerCase())))
+    if (2 * kept.length === lineup.length) {
+      teams = kept
       return
     }
   }
@@ -92,7 +95,7 @@ function paintTeamsUi(): void {
   const box = $('play-teams')
   if (!box) return
   ensureTeamsFromLineup()
-  if (lineup.length !== 4) {
+  if (!canPairUp(lineup.length)) {
     box.classList.add('hidden')
     box.innerHTML = ''
     return
@@ -104,7 +107,9 @@ function paintTeamsUi(): void {
   seg.className = 'play-teams-seg'
   seg.setAttribute('role', 'group')
   seg.setAttribute('aria-label', 'Play format')
-  for (const [label, on] of [['4 Players', !teamsMode], ['2v2 Teams', teamsMode]] as const) {
+  const names = formatNames(lineup.length)
+  for (const [label, inTeams] of [[names.alone, false], [names.teams, true]] as const) {
+    const on = teamsMode === inTeams
     const b = document.createElement('button')
     b.type = 'button'
     b.className = 'px-3 py-2 rounded-theme text-sm font-bold '
@@ -112,12 +117,8 @@ function paintTeamsUi(): void {
     b.textContent = label
     b.setAttribute('aria-pressed', on ? 'true' : 'false')
     b.onclick = () => {
-      if (label === '2v2 Teams') {
-        teamsMode = true
-        teams = teamsFromLineup(lineup)
-      } else {
-        teamsMode = false
-      }
+      teamsMode = inTeams
+      if (inTeams) teams = teamsFromLineup(lineup)
       paintTeamsUi()
       paintShelf()
       paintOptsIfOpen()
@@ -133,13 +134,14 @@ function paintTeamsUi(): void {
   teams.forEach((pair, side) => {
     const chip = document.createElement('div')
     chip.className = 'play-team-chip'
-    chip.dataset.side = String(side)
+    // the colour its card has in the game: the first player's
+    chip.style.borderColor = accentIn(teams!.map(t => t[0]), side)
     const lab = document.createElement('div')
     lab.className = 'play-team-chip-lab'
     lab.textContent = teamSideLabel(side)
     const names = document.createElement('div')
     names.className = 'play-team-chip-names'
-    names.textContent = pair[0] + ' + ' + pair[1]
+    names.textContent = pairName(pair)
     chip.appendChild(lab)
     chip.appendChild(names)
     chips.appendChild(chip)
@@ -211,6 +213,54 @@ export function loadPlayLast(): LastGame | null {
 
 function savePlayLast(mode: string, players: string[], cfg: Record<string, unknown>): void {
   localStorage.setItem(PLAY_LAST_KEY, JSON.stringify({ mode, players, cfg }))
+}
+
+/** Party 501 is set to let everybody have their own rules, as it is until somebody switches it off.*/
+export const partyHandicapOn = (): boolean => readStored<Values>(playOptsKey('party501'))?.handicap !== false
+
+/** The rules this player had last time, when Party 501 is set to let everybody have their own.*/
+export function ownPartyRules(name: string): { start?: number; double_in?: boolean; double_out?: boolean } {
+  const s = setupFor('party501')
+  if (!partyHandicapOn()) return {}
+  const [start, dIn, dOut] = ['start', 'double_in', 'double_out']
+    .map((id) => recallSeats(readStored<SeatMemory>(playSeatsKey('party501')), s, [name])[id]?.[0])
+  return { ...(start === undefined ? {} : { start: Number(start) }),
+           ...(dIn === undefined ? {} : { double_in: dIn === 'on' }),
+           ...(dOut === undefined ? {} : { double_out: dOut === 'on' }) }
+}
+
+/** Was this stored game set to let everybody start on their own score? Never in teams, in legs or ranked.*/
+export function hadHandicap(g: LastGame): boolean {
+  if (!['party501', 'x01'].includes(g.mode) || g.cfg?.teams) return false
+  const kept = playOptsRemembered(g.mode, readStored<Values>(playOptsKey(g.mode)))
+  return (kept.handicap ?? allOpts(setupFor(g.mode)).find((o) => o.id === 'handicap')?.def) === true
+}
+
+/** The winner of the stored game starts the next one a step higher, or as before again. Play again,
+ *  the repeat key and the game's options all read it from here.*/
+export function rememberStep(winner: string, on: boolean): void {
+  const last = loadPlayLast()
+  if (!last) return
+  const next = withStep(last, winner, on)
+  localStorage.setItem(PLAY_LAST_KEY, JSON.stringify(next))
+  const key = playSeatsKey(last.mode)
+  const step = winnersStep(last, winner)
+  const start = step && (on ? step.to : last.up?.from)
+  if (start) localStorage.setItem(key, JSON.stringify(withSeatAnswer(readStored<SeatMemory>(key), winner, 'start', start)))
+}
+
+/** Somebody joined the running game (`before`: the players it had): Play again, and the next game's
+ *  list, have them too. `out`: the finish they got here, when every player has their own.*/
+export function rememberJoined(name: string, before: string[], out?: boolean): void {
+  const last = loadPlayLast()
+  if (isThatGame(last, { mode: 'party501', players: before })) {
+    localStorage.setItem(PLAY_LAST_KEY, JSON.stringify(withJoined(last, name,
+      { ...ownPartyRules(name), ...(out === undefined ? {} : { double_out: out }) })))
+  }
+  loadLineup()
+  if (lineup.some(n => n.toLowerCase() === name.toLowerCase())) return
+  lineup = [...lineup, name]
+  saveLineup()
 }
 
 function statsOnMap(): Record<string, boolean> {
@@ -432,7 +482,7 @@ async function onShelfTap(t: ShelfTile): Promise<void> {
     return
   }
   if (t.opens === 'tournament') {
-    openPartyTournament([...lineup])
+    openPartyTournament([...lineup], teamsMode && canPairUp(lineup.length))
     return
   }
   if (t.instant) {
@@ -482,7 +532,7 @@ function openOpts(mode: string): void {
 }
 
 function usingTeamsForOpts(): boolean {
-  return teamsMode && !!teams && modesSupportTeams(optsMode)
+  return teamsMode && !!teams && modesSupportTeams(optsMode, lineup.length)
 }
 
 function closeOpts(): void {
@@ -517,6 +567,7 @@ function paintOpts(): void {
   }
   const body = $('play-opts-body')
   if (!body) return
+  guardSecondTap(body)
   body.innerHTML = ''
   // A choice the screen no longer offers (2v2 Cut-throat) falls back to its default.
   optsValues = settle(optsSetup, optsCtx())
@@ -625,9 +676,8 @@ function paintOpts(): void {
   if (usingTeamsForOpts() && teams) {
     const note = document.createElement('div')
     note.className = 'rounded-theme bg-surface-1 px-3 py-2 text-sm text-ink-muted'
-    note.textContent = '2v2 Teams · '
-      + teams[0].join(' + ') + '  vs  ' + teams[1].join(' + ')
-      + ' — shared score, alternating throws'
+    note.textContent = formatNames(lineup.length).teams + ' · ' + teams.map(pairName).join('  vs  ')
+      + ' — shared score, partners take turns'
     body.appendChild(note)
   }
 
@@ -695,10 +745,11 @@ async function launchPlay(
   let launchCfg = { ...cfg }
   // Attach teams when the format is on and the mode supports it (opts path may
   // already have done this; shelf/instant and rematch still go through here).
-  if (teamsMode && teams && modesSupportTeams(mode) && !launchCfg.teams) {
+  if (teamsMode && teams && modesSupportTeams(mode, launchPlayers.length) && !launchCfg.teams) {
     launchCfg = withTeamsConfig(launchCfg, teams)
-    launchPlayers = launchCfg.players as string[]
   }
+  // a pairs game is kept in its throwing order, as the board plays it
+  if (launchCfg.teams && Array.isArray(launchCfg.players)) launchPlayers = launchCfg.players as string[]
   // Marks the game as Play's, so Trainer's home leaves it out of its quick cards.
   launchCfg = withPlayOrigin(launchCfg)
   setLaunchedFromView('play')
@@ -716,10 +767,9 @@ async function launchPlay(
   }
 }
 
-/** Start this game again through Play, in the same or the next throwing order.*/
-export async function rematchFromPlay(swap: boolean, game: LastGame): Promise<void> {
-  const next = swap ? nextRematch(game) : game
-  // It starts as it was stored, 2v2 or not, and the home it goes back to shows the same.
+/** Start this stored game through Play, in its own throwing order.*/
+export async function rematchFromPlay(next: LastGame): Promise<void> {
+  // It starts as it was stored, in teams or not, and the home it goes back to shows the same.
   teams = (next.cfg?.teams as Teams | undefined) || null
   teamsMode = !!teams
   if (Array.isArray(next.players) && next.players.length) {
@@ -729,8 +779,15 @@ export async function rematchFromPlay(swap: boolean, game: LastGame): Promise<vo
   await launchPlay(next.mode, next.players, (next.cfg || {}) as Record<string, unknown>)
 }
 
-/** Land on Play home (caller abandons a live/finished game first when needed).*/
-export function returnToPlayHome(): void {
+/** Land on Play home (caller abandons a live/finished game first when needed). `gone`: players who
+ *  left the last game for good; they are not checked for the next one.*/
+export function returnToPlayHome(gone: string[] = []): void {
+  if (gone.length) {
+    const away = new Set(gone.map(n => n.toLowerCase()))
+    loadLineup()
+    lineup = lineup.filter(n => !away.has(n.toLowerCase()))
+    saveLineup()
+  }
   setLaunchedFromView('play')
   hideScreen('summary-pane')
   setView('play')

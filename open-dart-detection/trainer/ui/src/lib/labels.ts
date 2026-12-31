@@ -1,3 +1,5 @@
+import { pairCards } from './pair_cards.ts'
+
 /** Display names for game modes. Shared: main renders the mode tiles and the
  *  setup title from these, the leaderboard renders its rail and crumb. */
 export const LABELS={count_up:"Count-Up",around_the_clock:"Around the Clock",bobs_27:"Bob's 27",bobs_27_reach:"Bob's 27 · furthest, then points",shanghai:"Shanghai",shanghai_hit:"Shanghai! (fewest darts)",x01:"X01",x01_170:"170",x01_301:"301",x01_701:"701",x01_170_so:"170 · straight-out",x01_301_so:"301 · straight-out",x01_501_so:"501 · straight-out",x01_701_so:"701 · straight-out",x01_finish:"Highest Finish",hs3:"High Score 3",treble20:"Treble 20",treble20_until:"Treble 20 · until",group_builder:"Group Builder",jdc:"JDC Challenge",checkout:"Checkout 121",finishing50:"Finishing 50",match501:"501 H2H",around_the_world:"Around the World",checkout_routes:"Checkout Routes",bermuda:"Bermuda Triangle",cricket:"Cricket",cricket_noscore:"Cricket · no score",party501:"Party 501",gotcha:"Gotcha",killer:"Killer",killer_claim:"Killer · weak-hand claim",tictactoe:"Tic-Tac-Toe",golf:"Golf",pin_sniper:"Closest to the Pin",beat_score:"Beat the Score",scram:"Scram"};
@@ -23,8 +25,8 @@ export const MODE_DESC: Record<string, string> = {
   bermuda: "hit the target or LOSE HALF your score",
   cricket: "close 20–15 + bull (or Random / Hidden) · score, no-score, or cut-throat",
   cricket_noscore: "close 20–15 + bull · first to close wins",
-  party501: "301 or 501 free-for-all · no player limit · own rules per player",
-  party_tournament: "4–16 players · whoever is free plays · playoffs when you like",
+  party501: "170 to 701 free-for-all or in pairs · no player limit · own rules per player",
+  party_tournament: "4–16 players · everybody alone, or doubles with changing partners · one winner",
   gotcha: "count up · exact finish · land on their score to reset them",
   killer: "hit your double to arm · knock out rivals' lives · last standing",
   tictactoe: "3×3 board numbers · S/D/T marks · first 3-in-a-row",
@@ -46,14 +48,16 @@ function outWord(out: unknown): string {
   return 'double-out';
 }
 
-function x01Start(s: Record<string, any> | null | undefined, fallback: number | null): number | null {
+function x01Start(st: Record<string, any> | null | undefined, fallback: number | null): number | null {
+  const s = pairCards(st);
   if (s && s.start != null && s.start !== '') return Number(s.start);
   const p0 = s && Array.isArray(s.per_player) ? s.per_player[0] : null;
   if (p0 && p0.start != null) return Number(p0.start);
   return fallback;
 }
 
-function x01Outs(s: Record<string, any> | null | undefined): string[] {
+function x01Outs(st: Record<string, any> | null | undefined): string[] {
+  const s = pairCards(st);
   if (s && Array.isArray(s.per_player) && s.per_player.length) {
     const outs = s.per_player.map((p: any) => p && p.out).filter(Boolean);
     return [...new Set(outs.map(String))];
@@ -162,11 +166,15 @@ export function winText(s: Record<string, any> | null | undefined): string {
   return s && s.winner ? s.winner + ' wins' : '';
 }
 
-function namesText(all: string[]): string {
+/** A finished match's legs behind its winner's name: theirs first, whichever seat they had.*/
+export const wonLegs = (legs: unknown): string =>
+  (Array.isArray(legs) ? legs.map(Number) : [0, 0]).sort((a, b) => b - a).join('–')
+
+export function namesText(all: string[]): string {
   return all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : (all[0] || '');
 }
 
-function ordinal(n: number): string {
+export function ordinal(n: number): string {
   const teen = n % 100 > 10 && n % 100 < 14;
   return n + ((!teen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th');
 }
@@ -177,9 +185,18 @@ export function placeLabel(n: number): string {
 }
 
 /** The figure behind a name in a ranking: what the finisher needed, or the points a 301/501
- *  player had left.*/
-export function rankFigure(r: { metric?: unknown; left?: unknown }): string {
-  return typeof r.left === 'number' ? r.left + ' left' : String(r.metric ?? '');
+ *  player had left. Whoever left the game ranks last whatever their points, so that is said too.*/
+export function rankFigure(r: { metric?: unknown; left?: unknown; sits_out?: unknown }): string {
+  return typeof r.left === 'number' ? r.left + ' left' + (r.sits_out ? ', sat out' : '') : String(r.metric ?? '');
+}
+
+/** What was played in a Party 501: the rules everybody had, or that each player had their own.*/
+function partyRules(s: Record<string, any>): string {
+  const each = (s.per_player || []) as { start?: number; out?: string; double_in?: boolean }[]
+  const one = new Set(each.map((p) => [p.start, p.out, !!p.double_in].join())).size === 1
+  if (!one) return 'own rules per player'
+  return [each[0].start, each[0].double_in ? 'double in' : '', outWord(each[0].out)].filter(Boolean).join(' · ')
+    + (Array.isArray(s.teams) ? ' · in pairs' : '')
 }
 
 /**
@@ -188,7 +205,7 @@ export function rankFigure(r: { metric?: unknown; left?: unknown }): string {
  * The title says who won, or "Game over" when a solo game has no winner to name.
 */
 export function recapHeading(mode?: string | null, s?: Record<string, any> | null): { title: string; sub: string } {
-  const st = s || {};
+  const st = pairCards(s) || {};
   const played = playedLabel(mode, st);
   // 2v2 Teams: name both partners of the winning side.
   if (Array.isArray(st.teams) && st.teams.length === 2) {
@@ -199,18 +216,17 @@ export function recapHeading(mode?: string | null, s?: Record<string, any> | nul
       ? (String(side[0]) + ' + ' + String(side[1]))
       : String(st.winner || '');
     if (st.game === 'match501' || (Array.isArray(st.legs) && st.legs_to_win != null)) {
-      const lg = st.legs || [0, 0];
-      return { title: '🏆 ' + who + ' wins ' + lg.join('–') + '!', sub: played };
+      return { title: '🏆 ' + who + ' wins ' + wonLegs(st.legs) + '!', sub: played };
     }
     return { title: '🏆 ' + who + ' wins!', sub: played };
   }
   if (st.game === 'match501') {
-    const lg = st.legs || [0, 0];
-    return { title: '🏆 ' + (st.winner || '') + ' wins ' + lg.join('–') + '!', sub: played };
+    return { title: '🏆 ' + (st.winner || '') + ' wins ' + wonLegs(st.legs) + '!', sub: played };
   }
   if (st.multiplayer) {
     const pod = st.standings || [];
-    return { title: '🏆 ' + (winText(st) || ((pod[0] || {}).player || '') + ' wins') + '!', sub: played };
+    return { title: '🏆 ' + (winText(st) || ((pod[0] || {}).player || '') + ' wins') + '!',
+      sub: st.game === 'party501' ? played + ' · ' + partyRules(st) : played };
   }
   return { title: 'Game over', sub: played };
 }
@@ -260,7 +276,8 @@ function placeMsg(s: Record<string, any>): string {
 /** Human-readable status line during an active casual catch-up round (when someone has already
  *  checked out and remaining players throw their equalizing visit), and while places are played
  *  for. Returns '' outside both.*/
-export function catchUpMsg(s: Record<string, any> | null | undefined): string {
+export function catchUpMsg(state: Record<string, any> | null | undefined): string {
+  const s = pairCards(state)
   if (!s || s.is_over) return ''
   if (!s.catch_up_by) return placeMsg(s)
   const cu = s.catch_up_by as { player?: string; darts?: number; chance?: boolean }
@@ -268,12 +285,12 @@ export function catchUpMsg(s: Record<string, any> | null | undefined): string {
   const fin = typeof cu.darts === 'number' ? cu.darts : null
   const cur = String(s.current_player || '')
   if (!who) return ''
-  if (!cur || cur === who) {
+  const idx = typeof s.current === 'number' ? s.current : -1
+  if (!cur || cur === who || (s.pairs && s.players[idx] === who)) {
     return fin != null
       ? `${who} checked out (${fin} darts) — pull darts for catch-up round`
       : `${who} checked out — pull darts for catch-up round`
   }
-  const idx = typeof s.current === 'number' ? s.current : -1
   // `counted`: a turn that was skipped, bust or pulled early counts as three darts
   const darts = Array.isArray(s.counted) ? s.counted : s.darts
   const curDarts = (Array.isArray(darts) && idx >= 0 && typeof darts[idx] === 'number')

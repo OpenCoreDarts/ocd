@@ -102,7 +102,9 @@ def _players_from(cfg: dict, player: str) -> list[str]:
 def _label_from_state(mode: str, players: list[str], state: dict | None) -> str:
     """Short human line for the resume card."""
     st = state or {}
-    names = " vs ".join(players) if len(players) > 1 else (players[0] if players else mode)
+    # partners stand together: in throw order they would read as opponents
+    sides = [" + ".join(pair) for pair in st.get("teams") or []] or players
+    names = " vs ".join(sides) if sides else mode
     rem = st.get("remaining")
     if isinstance(rem, list) and rem:
         score_bit = "–".join(str(int(x)) if x is not None else "?" for x in rem)
@@ -140,8 +142,9 @@ def _ring(raw) -> Ring:
 def replay_game(mode: str, config: dict, throws: list[dict]):
     """Build a fresh game and apply every committed throw in order.
 
-    On `round_idx` change, call `new_visit()` first so early-pull / bust turn
-    rotation matches live takeouts (multiplayer legged + casual).
+    Pulls: each row says how many came after it (`pulls`), and the last visit of a rebuilt game was
+    pulled only when its row says so: the turn passes there. A row that does not know (None) is taken
+    as pulled once where the next one is of another round.
     """
     cfg = dict(config or {})
     raw_skips = cfg.pop("skips", None)
@@ -182,15 +185,24 @@ def replay_game(mode: str, config: dict, throws: list[dict]):
     apply_skips(0)
     decider_starter = cfg.get("decider_starter")
     prev_round = None
+    pulls: int | None = None
+
+    def pull(times: int) -> None:
+        if hasattr(game, "new_visit"):
+            for _ in range(times):
+                game.new_visit()
+
     for t in throws:
         if t.get("voided"):
             continue
         ri = t.get("round_idx")
-        if prev_round is not None and ri is not None and ri != prev_round:
-            if hasattr(game, "new_visit"):
-                game.new_visit()
+        if pulls is not None:
+            pull(pulls)
+        elif prev_round is not None and ri is not None and ri != prev_round:
+            pull(1)
         if ri is not None:
             prev_round = ri
+        pulls = t.get("pulls")
         apply_skips(applied)
         evs = game.apply_throw(Throw(
             score=str(t.get("score") or "MISS"),
@@ -207,10 +219,14 @@ def replay_game(mode: str, config: dict, throws: list[dict]):
             pick = int(decider_starter) % n_seats
             game.leg_starter = pick
             game.cur = pick
+    if pulls and not getattr(game, "is_over", False):
+        pull(pulls)
     apply_skips(applied)
     restore = getattr(game, "restore_skip", None)
     if callable(restore) and skip_i < len(skip_log):
         raise ValueError("skip log does not match committed throws")
+    if getattr(game, "waiting", None):
+        raise ValueError("the log does not say when a player joined")
     if hasattr(game, "skip_log"):
         game.skip_log = list(skip_log)
     # The loop pulls between rounds, so every visit gets its new_visit() EXCEPT the last one.
@@ -219,6 +235,19 @@ def replay_game(mode: str, config: dict, throws: list[dict]):
     if display_held(game):
         catch_up_display(game)
     return game
+
+
+def darts_since_pull(throws: list[dict]) -> int | None:
+    """How many of the last darts still wait for their pull. None: the rows do not say."""
+    n = 0
+    for t in reversed([t for t in throws if not t.get("voided")]):
+        pulls = t.get("pulls")
+        if pulls is None:
+            return n or None
+        if pulls:
+            break
+        n += 1
+    return n
 
 
 def find_resumable(stats) -> Optional[Resumable]:
@@ -255,7 +284,7 @@ def find_resumable(stats) -> Optional[Resumable]:
                 run_id=base, run_ids=rids, mode=mode, config=cfg,
                 player=g.get("player") or (players[0] if players else ""),
                 players=players, throws_n=0,
-                label=_label_from_state(mode, players, None) + " · no darts yet",
+                label=_label_from_state(mode, players, {"teams": cfg.get("teams")}) + " · no darts yet",
                 started_ts=g.get("started_ts"),
             )
         try:

@@ -175,6 +175,9 @@ def _m1_extras():
     ]
 
 
+_rmtree = shutil.rmtree          # the real one: _keep_tmp switches it off for the import's folders
+
+
 def _keep_tmp(monkeypatch):
     made = []
     real = backup.tempfile.mkdtemp
@@ -199,7 +202,7 @@ def _keep_tmp(monkeypatch):
 def _drop(kept):
     """The patch above keeps import temps alive for the disk check. This removes them for real."""
     for d in kept:
-        shutil.rmtree(d, ignore_errors=True)
+        _rmtree(d, ignore_errors=True)
 
 
 def _hits(root, needle: bytes):

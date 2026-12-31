@@ -82,6 +82,9 @@ export const st: {
   HOLD_MSG: string
   /** 💥 on an empty slot opened the Hit / Missed choice for this slot.*/
   BOUNCE_CHOICE: number | null
+  /** ✓ Confirm with this many darts asks whether to pass the turn; 0 = nothing asked. And since when.*/
+  SHORT_ASK: number
+  SHORT_AT: number
   /** POST /review/missed was refused as unknown (an older board or bridge): offer the bounce-out only.*/
   MISSED_REFUSED: boolean
   LOWCONF: number
@@ -158,6 +161,8 @@ export const st: {
   SAID_UNTIL: 0,
   HOLD_MSG: '',
   BOUNCE_CHOICE: null,
+  SHORT_ASK: 0,
+  SHORT_AT: 0,
   MISSED_REFUSED: false,
   LOWCONF: 0.25,
   CORR_DIRTY_MM: 1.0,

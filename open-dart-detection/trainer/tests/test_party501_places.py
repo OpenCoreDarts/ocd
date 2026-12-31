@@ -8,7 +8,7 @@ import pytest
 from trainer.game_resume import replay_game
 from trainer.games.multiplayer import MultiPlayer
 from trainer.tests.test_party501_catch_up import (
-    OPEN, SIX_DARTS, _board, _ends, _finished, _game, _play, _pull, _rows, _throw, _visit,
+    OPEN, SIX_DARTS, _board, _ends, _finished, _game, _hold, _play, _pull, _rows, _throw, _visit,
 )
 
 FOUR = ["ann", "bob", "cat", "dan"]
@@ -340,3 +340,96 @@ def test_before_anybody_has_won_a_new_game_abandons_as_ever(mk_client):
     _pull(cl, OPEN)
     out = cl.post("/game/abandon", json={"reason": "new_game"}).json()
     assert len(out["abandoned"]) == 3 and "cleared_finished" not in out and _ends(cl) == []
+
+
+def test_the_game_can_stop_after_the_win_and_keep_its_result(mk_client):
+    """End & see results: the same end as a new game gives it, but the finished board stays."""
+    cl = _board(mk_client, FOUR, catch_up=False, places=True)
+    _ann_wins(cl, 4)
+    _pull(cl, "S20")
+    out = cl.post("/game/settle", json={})
+    assert out.status_code == 200
+    state = out.json()["state"]
+    assert (state["is_over"], state["winner"], "playing_for" in state) == (True, "ann", False)
+    assert [r["player"] for r in state["standings"]][:2] == ["ann", "bob"]
+    assert [d["winner"] for d in _ends(cl)] == ["ann"]
+    st, stats = cl.app.state.ctx.st, cl.app.state.ctx.stats
+    rows = {r["run_id"]: r["status"] for r in stats.games()}
+    assert [rows["%s-p%d" % (st.run_id, i)] for i in range(4)] == ["finished"] * 4
+    assert cl.post("/game/settle", json={}).status_code == 409          # it is over
+    cl.post("/visit/new", json={})                                      # the last darts are pulled
+    assert len(_ends(cl)) == 1 and cl.get("/status").json()["state"]["is_over"] is True
+
+
+def test_darts_nobody_confirmed_are_not_in_a_result_that_was_stopped(mk_client):
+    cl = _board(mk_client, THREE, catch_up=False, places=True)
+    _ann_wins(cl, 3)
+    left = cl.get("/status").json()["state"]["standings"][1]["left"]
+    cl.post("/review/add", json={"contact_mm": {"x": 0.0, "y": 103.0}})
+    assert cl.app.state.ctx.st.held
+    out = cl.post("/game/settle", json={}).json()
+    assert out["state"]["is_over"] is True and out["state"]["standings"][1]["left"] == left
+    assert cl.app.state.ctx.st.held == []
+
+
+@pytest.mark.parametrize("how", ["/game/abandon", "/game/settle"])
+def test_the_win_counts_while_its_dart_is_still_in_the_board(mk_client, how):
+    """The page says so before anybody pulled, so the board has to keep it."""
+    cl = _board(mk_client, THREE, catch_up=False, places=True)
+    for _ in THREE:
+        _pull(cl, OPEN)
+    _hold(cl, SIX_DARTS)
+    run, stats = cl.app.state.ctx.st.run_id, cl.app.state.ctx.stats
+    assert cl.get("/status").json()["preview_state"]["winner"] == "ann"
+    assert cl.post(how, json={}).status_code == 200
+    assert [d["winner"] for d in _ends(cl)] == ["ann"] and _decided(cl) == [(1, ["ann"])]
+    rows = {r["run_id"]: r["status"] for r in stats.games()}
+    assert [rows["%s-p%d" % (run, i)] for i in range(3)] == ["finished"] * 3
+
+
+def test_a_last_dart_that_is_still_in_the_board_ends_the_game_by_itself(mk_client):
+    cl = _board(mk_client, THREE, catch_up=False, places=True)
+    _ann_wins(cl, 3)
+    _hold(cl, SIX_DARTS)                                # bob is second, and cat has nobody to play
+    out = cl.post("/game/settle", json={})
+    assert out.status_code == 200 and out.json()["state"]["is_over"] is True
+    assert _finished(cl) == {0: 6, 1: 6, 2: 3} and len(_ends(cl)) == 1
+
+
+def test_a_game_nobody_has_won_cannot_be_stopped_with_a_result(mk_client):
+    cl = _board(mk_client, THREE, catch_up=False, places=True)
+    _pull(cl, OPEN)
+    out = cl.post("/game/settle", json={})
+    assert out.status_code == 409 and "nobody has won" in out.json()["detail"]
+    assert cl.get("/status").json()["state"]["is_over"] is False and _ends(cl) == []
+
+
+def test_only_party501_can_be_stopped_with_a_result(mk_client):
+    cl = mk_client()
+    assert cl.post("/game/settle", json={}).status_code == 409          # no game at all
+    assert cl.post("/game/new", json={"mode": "x01", "player": "ann", "config": {}}).status_code == 200
+    assert cl.post("/game/settle", json={}).status_code == 409
+
+
+# --- who is next ---
+
+def test_the_board_says_who_throws_after_the_current_player():
+    g = _places()
+    assert g.state()["up_next"] == 1
+    g.skip_turn()
+    assert g.state()["up_next"] == 2
+    g.set_sitting_out(2, True)
+    assert g.state()["up_next"] == 3                    # whoever sits out is passed by
+
+
+def test_whoever_has_finished_is_not_next_and_an_ended_game_has_no_next():
+    g = _play(_places(["ann", "bob", "cat"]), OPEN, OPEN, OPEN, SIX_DARTS, ONES)
+    assert g.current_player == "cat" and g.state()["up_next"] == 1      # ann has won
+    assert g.settle() is True and "up_next" not in g.state()
+
+
+def test_the_last_one_in_play_has_nobody_after_them():
+    g = _places(["ann", "bob", "cat"])
+    for seat in (1, 2):
+        g.set_sitting_out(seat, True)
+    assert "up_next" not in g.state()

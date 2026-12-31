@@ -70,9 +70,11 @@ def _checkout_counts(units):
 def _won_leg_darts(units) -> list[int]:
     """Darts in each leg THIS player took out. A lost match leg is complete (window.py) but holds
     only the darts thrown before the opponent finished: 9 of them against a 12-darter is not a
-    9-dart leg, and it must not lower Darts / leg either (same rule as the recap's fastest_leg)."""
+    9-dart leg, and it must not lower Darts / leg either (same rule as the recap's fastest_leg).
+    Nor does a leg a pair shares: this player threw about half of its darts."""
     return [len(live(u.throws)) for u in units
-            if u.throws and any(checked_out(t.get("context") or {}) for t in u.throws)]
+            if u.throws and not u.shared
+            and any(checked_out(t.get("context") or {}) for t in u.throws)]
 
 
 def _darts_per_leg(units):

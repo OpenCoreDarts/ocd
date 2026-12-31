@@ -24,8 +24,9 @@ import { hostedPlayer, hostedRoomHref, isHostedSession } from '../lib/online/hos
 import { isOnlineBound } from '../lib/online/online'
 import { newGameAction } from '../lib/online/online_session'
 import { showSetup, startGame } from './setup'
-import { type BoardView, type GameOwner, type Repeat, gameToRepeat, isOnlineRun, ownerFromView, shownGame } from '../lib/rematch'
+import { type BoardView, type GameOwner, type Repeat, gameToRepeat, isOnlineRun, nextRematch, ownerFromView, satOut, shownGame, shuffleRematch, withoutPlayers } from '../lib/rematch'
 import { MODE_DESC, winText } from '../lib/labels'
+import { cardNames } from '../lib/pair_cards'
 import { showHelp } from './help'
 import { kickPoll } from '../app/poll'
 import { clearDarts } from '../app/visit'
@@ -40,8 +41,11 @@ import { photoHint, photoHosted, photoRow, type PhotoView } from '../lib/photo_p
 import { setCalibratedHook } from './calibrate'
 import { forgetTournamentMatch, resumeTournamentMatch } from './tournaments'
 import { getLaunchedFromView, getView, hideHomes, onViewShown, showHome, type OcdView } from '../app/views'
+import { handleGamePlayers } from '../app/game_players'
+import { joinOffered, openJoin } from './join'
 import { loadPlayLast, refreshPlay, rematchFromPlay } from './play'
 import type { LastGame } from '../lib/rematch'
+import { throwersLine } from '../lib/tournament_formats'
 import { abandonStep, Latest } from '../lib/board_prompts'
 
 const DESC = MODE_DESC;
@@ -75,10 +79,24 @@ function showAbandon(detail: string, then: AbandonThen, tournament=false, won=''
   $('abandon-what-won')?.classList.toggle('hidden', !won)
   const w=$('abandon-won'); if(w) w.textContent=won
   const y=$('abandon-yes'); if(y) y.textContent=won ? 'End game & continue' : 'Abandon & continue'
+  $('abandon-see')?.classList.toggle('hidden', !won)
   const d=$('abandon-detail')
   if(d) d.textContent=detail||''
+  $('abandon-join')?.classList.toggle('hidden', tournament || !joinOffered())
   _abandonThen=then
   showScreen('abandon-pane')
+}
+
+/** Somebody has won and the others stop playing for the places: the game ends with its result, which
+ *  opens as after any other game.*/
+async function endAndSeeResults(){
+  hideAbandon()
+  _abandonAsk.next()                               // no older ask may re-open the question
+  const v = await req<GameView>('/game/settle', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+  if(!v){ const s = await req<GameView>('/status'); if(s) renderView(s); return }
+  renderView(v)
+  const { openSummary } = await import('./summary')     // it starts games through this file
+  openSummary()
 }
 
 /** If a game is RUNNING on the board, ask before abandoning; otherwise run `then` immediately.
@@ -134,7 +152,7 @@ export function confirmAbandonIfPlaying(then: AbandonThen, detail?: string): voi
     }
     const v = st.VIEW
     const who = (v && v.state)
-      ? ((v.state.players||[]).join(' vs ') || st.MODE)
+      ? (cardNames(v.state).join(' vs ') || st.MODE)
       : st.MODE
     // a tournament match is paused by this, not lost: the board keeps it in its bracket
     const tour = !!(v && v.tournament)
@@ -203,7 +221,7 @@ function paintHome(): void {
   const quick=$('home-quick'); if(quick) quick.style.visibility = loading ? 'hidden' : '';
   renderHome(v, {
     play: (m, cfg)=>showSetup(m, cfg),
-    again: (g)=>confirmAbandonIfPlaying(()=>startAgain({ game: g, launch: 'trainer' }, false)),
+    again: (g)=>confirmAbandonIfPlaying(()=>startAgain({ game: g, launch: 'trainer' })),
     help: (m)=>showHelp(m),
     // The practice tile's key only where New game opens the picker.
     practise: newGameAction(isOnlineBound(), isHostedSession())==='start-picker'
@@ -244,10 +262,10 @@ export function repeatOf(v: BoardView | null | undefined): Repeat | null {
   return gameToRepeat({ trainer: lastGameStored(), play: loadPlayLast() }, shownGame(v), gameOwner(v));
 }
 
-/** Start that game again: mode, players and setup. `rotate`: with several unranked players the
- *  next player starts it (lib/rematch).*/
-export async function startAgain(r: Repeat, rotate: boolean): Promise<void> {
-  if(r.launch==='play') await rematchFromPlay(rotate, r.game);
+/** Start that game again: mode, players and setup. With several unranked players the next player
+ *  starts it, or all of them are shuffled (lib/rematch).*/
+export async function startAgain(r: Repeat, shuffle = false): Promise<void> {
+  if(r.launch==='play') await rematchFromPlay(shuffle ? shuffleRematch(r.game) : nextRematch(r.game));
   else await startGame(r.game.mode, r.game.players, r.game.cfg);
 }
 
@@ -366,7 +384,7 @@ export async function refreshResumable(): Promise<void> {
     const t=d && !d.resumable && tour
     const r=d && (d.resumable || (t ? {
       tournament: t,
-      label: 'Tournament ' + (t.name || '') + ' · ' + (t.players||[]).join(' vs '),
+      label: 'Tournament ' + (t.name || '') + ' · ' + throwersLine(t.players),
     } : null))
     if(!r){ hideResumeCard(); return }
     _resumable=r
@@ -437,7 +455,8 @@ export async function boot(){
     else { const name=localStorage.getItem('dt_name'); if(validPlayer(name))($('name') as HTMLInputElement).value=name; }
   }
   refreshUserChip();
-  loadColors();   // fire-and-forget: scoreboard accents fall back to slot defaults meanwhile
+  // Not awaited: the cards show slot defaults meanwhile. A running game is drawn again with the picked colours.
+  void loadColors().then(()=>{ if(st.VIEW) renderView(st.VIEW); });
   const g=await req<{ modes?: string[] }>('/games');
   const modes=(g && Array.isArray(g.modes) && g.modes.length) ? g.modes : ['count_up'];
   st.GAMES_LIST=modes;
@@ -494,10 +513,12 @@ $('newgame').onclick=()=>{
 };
 // 🔁 repeat: the game on the board once more, one tap, no picker — with several unranked players the
 // starting order moves up by one. This tablet did not start it: the picker, like New game. A
-// tournament match: back to its tournament, like New game.
+// tournament match: back to its tournament, like New game. After a finished game it starts without
+// the players who left, as long as two are still there.
 $('repeatgame').onclick=()=>{
   const left=st.VIEW, again=repeatOf(left);          // before the ask: ending the game forgets it
-  confirmAbandonIfPlaying(()=>again ? startAgain(again, true)
+  const game=again && (withoutPlayers(again.game, satOut(left)) || again.game);
+  confirmAbandonIfPlaying(()=>again && game ? startAgain({ ...again, game })
     : showStartPicker(gameOwner(left)==='tournaments' ? '' : 'no previous game — pick one', left));
 };
 
@@ -506,6 +527,9 @@ if(ay) ay.onclick=async()=>{
   const fn=_abandonThen; hideAbandon(); if(fn) await fn()
 }
 if(an) an.onclick=()=>hideAbandon()
+$('abandon-join-go').onclick=()=>{ hideAbandon(); void openJoin() }
+const as=$('abandon-see'); if(as) as.onclick=()=>{ void endAndSeeResults() }
+handleGamePlayers({ seeResults: ()=>{ void endAndSeeResults() } })
 
 // Play shows the same card: place it with the view and ask the board again (Trainer asks in
 // showStartPicker). The hosted page has no home and never asks.

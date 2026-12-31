@@ -476,7 +476,8 @@ def test_make_format_passes_params():
 def test_offline_formats_exclude_group_knockout(tmp_path):
     from trainer.tests.test_tournament_runner import StubPipe, stub_ctx
     from trainer.tournament.runner import TournamentRunner
-    assert OFFLINE_FORMATS == ("single_elim", "round_robin", "double_elim", "open_pool")
+    assert OFFLINE_FORMATS == ("single_elim", "round_robin", "double_elim", "open_pool", "open_doubles",
+                               "groups_finals")
     r = TournamentRunner(stub_ctx(tmp_path), StubPipe())
     with pytest.raises(ValueError, match="group_knockout"):
         r.create("cup", "group_knockout", legs_to_win=2)

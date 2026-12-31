@@ -111,7 +111,7 @@ export function clearLineup(): string[] {
   return []
 }
 
-import { modesSupportTeams } from './play_teams.ts'
+import { canPairUp, formatNames, modesSupportTeams } from './play_teams.ts'
 
 /** `opens`: the tile starts no game of its own, it takes the checked players there. */
 export type ShelfTile = {
@@ -169,11 +169,11 @@ export function shelfTileUnavailable(
   teamsMode: boolean,
 ): string | null {
   if (playerCount < 1) return 'Check at least 1 player above'
-  const teamsActive = teamsMode && playerCount === 4
-  if (teamsActive) {
-    return modesSupportTeams(t.mode)
+  const teamsActive = teamsMode && canPairUp(playerCount)
+  if (teamsActive && t.opens !== 'tournament') {          // a tournament has its own doubles
+    return modesSupportTeams(t.mode, playerCount)
       ? null
-      : (t.label + ' is free-for-all — switch to 4 Players')
+      : (t.label + ' is free-for-all — switch to ' + formatNames(playerCount).alone)
   }
   if (TWO_SIDES.has(t.mode) && playerCount !== 2) {
     return t.label + ' needs 2 players or 2v2 Teams'
@@ -209,8 +209,10 @@ export function shelfWhyText(
   const blocked = tiles.filter(t => shelfTileUnavailable(t, playerCount, teamsMode) !== null)
   if (!blocked.length) return ''
   if (playerCount < 1) return 'Check at least 1 player above to start a game.'
-  if (teamsMode && playerCount === 4) {
-    return '2v2 Teams supports X01, Cricket, Tic-Tac-Toe, and Scram — switch to 4 Players for free-for-all games.'
+  if (teamsMode && canPairUp(playerCount)) {
+    const { alone, teams } = formatNames(playerCount)
+    const games = (playerCount === 4 ? 'X01, Cricket, Tic-Tac-Toe, Scram, ' : '') + 'Party 501 and Party Tournament'
+    return teams + ' play ' + games + ' — switch to ' + alone + ' for free-for-all games.'
   }
   const who = playerCount === 1 ? '1 player' : (playerCount + ' players')
   const items = blocked.map(t => `${t.label} (${requirementTag(t)})`).join(' · ')

@@ -51,9 +51,9 @@ def label_for(key: str) -> str:
         return "All Doubles"
     mode, _, variant = key.partition(":")
     if mode in ("x01", "match501") and variant:
-        start, _, out = variant.partition("_")
-        base = "%s · %s" % (start, "double-out" if out == "do" else "straight-out")
-        return base if mode == "x01" else "%s H2H · %s" % (start, base.split(" · ")[1])
+        start, *tags = variant.split("_")            # "501_do", "301_so_di"
+        rule = ("double-in, " if "di" in tags else "") + ("double-out" if "do" in tags else "straight-out")
+        return "%s%s · %s" % (start, "" if mode == "x01" else " H2H", rule)
     if mode == "treble20" and variant:
         parts = variant.split("_")
         t = int(parts[0][1:]) if parts[0].startswith("t") and parts[0][1:].isdigit() else 20

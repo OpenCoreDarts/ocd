@@ -39,19 +39,19 @@ def types(r, tid):
     return [e["type"] for e in r._events(tid)]
 
 
-def decide(r, tid, winner=None):
+def decide(r, tid, winner=None, **more):
     """The live match ends: what on_throw journals for its last dart."""
     live = r._live
     winner = winner or live["entrants"][0]
     r._safe_append(tid, [{"type": "match_won", "match_id": live["match_id"], "set": 1,
-                          "winner_entrant": winner, "legs": [live["legs_to_win"], 0]}])
+                          "winner_entrant": winner, "legs": [live["legs_to_win"], 0], **more}])
     r._live = None
     r.ctx.st.game = None
 
 
-def play(r, tid, slot_id=None, winner=None):
+def play(r, tid, slot_id=None, winner=None, **more):
     r.start_next_match(tid, slot_id=slot_id)
-    decide(r, tid, winner)
+    decide(r, tid, winner, **more)
 
 
 def refolds(r, tid):
@@ -486,6 +486,178 @@ def test_crowning_the_leader_finishes_the_tournament(tmp_path):
         with pytest.raises(ValueError):
             call()
     refolds(r, tid)
+
+
+def one_win_each(r, tid, a, b, c, d):
+    """Ann and Bob each won their only match: level but for their averages, 30 and 40."""
+    play(r, tid, "pool-0-2", a, totals={a: [300, 30], c: [100, 30]})
+    play(r, tid, "pool-1-3", b, totals={b: [400, 30], d: [100, 30]})
+    return r.state(tid)
+
+
+def test_the_average_decides_a_tie(tmp_path):
+    r = runner(tmp_path)
+    tid, (a, b, c, d) = pool(r, "ann", "bob", "cat", "dan")
+    s = one_win_each(r, tid, a, b, c, d)
+    assert [x["entrant"] for x in s["standings"]][:2] == [b, a]
+    assert {x["entrant"]: x["avg"] for x in s["standings"]}[b] == 40.0
+    assert s["engine"]["level"] == [[2, 3]]
+    refolds(r, tid)
+
+
+@pytest.mark.parametrize("ann, first", [(501, "bob"), (301, "ann")])
+def test_with_a_handicap_the_average_counts_against_the_own_start(tmp_path, ann, first):
+    """30 a visit is more of 301 than 40 is of 501."""
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat", "dan", handicap=True)
+    if ann != 501:
+        r.retire(tid, ids[0])
+        r.add_entrant(tid, "ann", start=ann)            # back, with her own start
+    s = one_win_each(r, tid, *ids)
+    assert s["entrants"][s["standings"][0]["entrant"]]["name"] == first
+    assert [x["entrant"] for x in s["standings"] if x.get("by_start")][:2] == [x["entrant"] for x in s["standings"]][:2]
+    assert s["engine"]["level"] == [[2, 3]]             # Cat and Dan: the same darts, the same start
+    refolds(r, tid)
+
+
+def test_an_average_keeps_the_start_it_was_played_from(tmp_path):
+    """Ann comes back with another start: what she threw from 301 still counts as 301."""
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat", "dan", handicap=True)
+    r.retire(tid, ids[0])
+    r.add_entrant(tid, "ann", start=301)
+    one_win_each(r, tid, *ids)
+    r.retire(tid, ids[0])
+    r.add_entrant(tid, "ann", start=501)
+    assert r.state(tid)["standings"][0]["entrant"] == ids[0]
+
+
+def test_a_handicap_pool_from_before_that_rule_keeps_its_order(tmp_path):
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat", "dan", handicap=True)
+    s = one_win_each(r, tid, *ids)
+    assert s["standings"][0]["entrant"] == ids[1]
+    path = r.dir / ("%s.jsonl" % tid)
+    path.write_text(path.read_text().replace('"average_by_start": true', '"x": 1').replace('"average_by_start":true', '"x":1'))
+    old = TournamentRunner(stub_ctx(tmp_path), StubPipe()).state(tid)
+    assert "average_by_start" not in old["cfg"]
+    assert old["standings"][0]["entrant"] == ids[0] and old["engine"]["level"] == [[0, 1], [2, 3]]
+
+
+# -- away for a bit ------------------------------------------------------------------------------
+def pairs_with(s, eid):
+    return [x["slot_id"] for x in s["playable_slots"] if eid in (x["a"], x["b"])]
+
+
+def test_whoever_is_away_gets_no_match_and_keeps_their_row(tmp_path):
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat", "dan")
+    play(r, tid, "pool-0-1", ids[0])
+    before = r.state(tid)
+    r.set_away(tid, ids[0], True)
+    s = r.state(tid)
+    assert s["engine"]["away"] == [ids[0]]
+    assert pairs_with(before, ids[0]) and not pairs_with(s, ids[0]) and s["next_match"]
+    assert s["standings"] == before["standings"]         # nothing in the table moves
+    assert s["engine"]["need"] == before["engine"]["need"]
+    with pytest.raises(ValueError, match="not open right now"):
+        r.start_next_match(tid, slot_id=pairs_with(before, ids[0])[0])
+    refolds(r, tid)
+    r.set_away(tid, ids[0], False)
+    assert r.state(tid) == before
+    n = len(r._events(tid))
+    r.set_away(tid, ids[0], False)                       # said twice: written once
+    assert len(r._events(tid)) == n
+
+
+def test_whoever_is_away_when_the_playoffs_start_keeps_their_place(tmp_path):
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat")
+    play(r, tid, "pool-0-1", ids[0])
+    r.set_away(tid, ids[0], True)
+    assert r.start_playoffs(tid, 2, 1)["seeds"][0] == ids[0]
+    s = r.state(tid)
+    assert s["engine"]["away"] == [] and pairs_with(s, ids[0])
+    with pytest.raises(ValueError, match="running pool"):
+        r.set_away(tid, ids[0], True)
+    refolds(r, tid)
+
+
+def test_away_can_be_said_during_the_own_match_and_ends_with_leaving(tmp_path):
+    r = runner(tmp_path)
+    tid, ids = pool(r, "ann", "bob", "cat", "dan")
+    r.start_next_match(tid, slot_id="pool-0-1")
+    r.set_away(tid, ids[0], True)
+    decide(r, tid, ids[0])
+    s = r.state(tid)
+    assert s["standings"][0]["entrant"] == ids[0] and not pairs_with(s, ids[0])
+    r.retire(tid, ids[0])
+    with pytest.raises(ValueError, match="ann has left"):
+        r.set_away(tid, ids[0], False)
+    r.add_entrant(tid, "ann")
+    assert r.state(tid)["engine"]["away"] == [] and pairs_with(r.state(tid), ids[0])
+    with pytest.raises(ValueError):
+        r.set_away(tid, "ghost", True)
+    refolds(r, tid)
+
+
+def test_only_a_pool_has_players_away(tmp_path):
+    r = runner(tmp_path)
+    cup = r.create("cup", "single_elim", legs_to_win=1, entrants=people("ann", "bob"), draw=True)["tournament_id"]
+    waiting, ids = pool(r, "ann")
+    for tid, eid in ((cup, next(iter(r.tournament(cup).entrants))), (waiting, ids[0])):
+        with pytest.raises(ValueError, match="running pool"):
+            r.set_away(tid, eid, True)
+
+
+def test_doubles_are_drawn_from_who_is_here(tmp_path):
+    r = runner(tmp_path)
+    names = ["ann", "bob", "cat", "dan", "eve"]
+    tid = r.create("evening", "open_doubles", legs_to_win=1, entrants=people(*names))["tournament_id"]
+    ids = list(r.tournament(tid).entrants)
+    r.set_away(tid, ids[1], True)
+    s = r.state(tid)
+    assert s["playable_slots"]
+    assert all(ids[1] not in (x["a"], x["a2"], x["b"], x["b2"]) for x in s["playable_slots"])
+    assert r.matches(tid, [ids[1]]) == {"matches": []}
+    with pytest.raises(ValueError, match="not open right now"):
+        r.start_next_match(tid, slot_id="dbl-1-0.1-2.3")
+    r.set_away(tid, ids[2], True)
+    assert r.state(tid)["playable_slots"] == []
+    refolds(r, tid)
+
+
+def test_who_is_level_can_be_seated_by_hand(tmp_path):
+    r = runner(tmp_path)
+    tid, (a, b, c, d) = pool(r, "ann", "bob", "cat", "dan")
+    play(r, tid, "pool-0-1", a)
+    r.retire(tid, d)
+    for bad in ([a, d], [a, a], [a], [a, "ghost"], [a, b, c]):
+        with pytest.raises(ValueError):
+            r.start_playoffs(tid, 2, 1, seeds=bad)
+    assert "playoffs_started" not in types(r, tid)
+    assert r.start_playoffs(tid, 2, 1, seeds=[a, c])["seeds"] == [a, c]
+    assert r._events(tid)[-1]["seeds"] == [a, c]
+    refolds(r, tid)
+
+
+def test_the_playoffs_can_be_looked_at_first(tmp_path):
+    r = runner(tmp_path)
+    tid, ids = pool(r, *("p%d" % i for i in range(7)))
+    play(r, tid, "pool-0-1", ids[0])
+    before = r._events(tid)
+    ahead = r.preview_playoffs(tid, 6, 1, 2, bronze=True)
+    assert ahead["left"] == 6
+    first, *_rest, last = ahead["plan"]["sections"][0]["rounds"]
+    assert [m.get("note") for m in first["matches"]] == ["bye", None, "bye", None]
+    assert sorted(m.get("legs", 1) for m in last["matches"]) == [1, 2]      # third place, final
+    assert first["matches"][0]["a"] == ids[0]
+    assert r.preview_playoffs(tid, 2, 1, seeds=[ids[5], ids[6]])["plan"]["sections"][0]["rounds"][0][
+        "matches"][0]["a"] == ids[5]
+    assert r.preview_playoffs(tid, 0, 1) == {"plan": None, "left": 0}
+    with pytest.raises(ValueError):
+        r.preview_playoffs(tid, 8, 1)
+    assert r._events(tid) == before and r.tournament(tid).engine.phase == "pool"
 
 
 def test_playoffs_wait_for_the_match_in_flight(tmp_path):

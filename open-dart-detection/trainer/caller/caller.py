@@ -287,7 +287,8 @@ class Caller:
         players = getattr(game, "players", None)
         if games and players:
             try:
-                sub = games[list(players).index(player)]
+                # the seats of a pair game go round the pairs: partners play on the same score
+                sub = games[list(players).index(player) % len(games)]
             except ValueError:
                 return None
             return getattr(sub, "score", None), getattr(sub, "double_out", True)

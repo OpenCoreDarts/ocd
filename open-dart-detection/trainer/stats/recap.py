@@ -741,7 +741,8 @@ def leg_rows(throws: list[dict], start: int | None, summary: dict | None = None,
     """One row per leg of a match. Only a leg this player WON has a darts-to-
     finish figure ("for the 'darts to finish' only won legs count"): a leg
     they lost holds the darts they threw before someone else finished, and 23 thrown beside a
-    24-dart finish read as the better leg. A lost leg says `lost` and
+    24-dart finish read as the better leg. A leg a team won has none for anybody: its darts are
+    the team's. A lost leg says `lost` and
     what was left; a leg nobody finished (an abandoned match) says `open` and what was left.
 
     Row: {"leg", "result": "won"|"lost"|"open", "darts" (won only), "left" (not won),
@@ -768,11 +769,13 @@ def leg_rows(throws: list[dict], start: int | None, summary: dict | None = None,
     rows = []
     for no, lts in sorted(legs.items()):
         won = any(_checked_out(t.get("context") or {}) for t in lts)
-        if not won and won_by_team and no in won_by_team:
-            # the team won it, the partner finished: no darts to finish for this player
+        if (won and mates) or (won_by_team and no in won_by_team):
+            # the team won it: the darts it took are the team's, so this player has no number for it
             _pct, hit, at = x01_checkout_pct(lts)
             rows.append({"leg": no, "result": "won", "avg": round(_visit_points(lts) / len(lts) * 3, 1),
-                         "hit": hit, "at": at, "read": "Leg %d · won by the team" % no})
+                         "hit": hit, "at": at,
+                         "read": "Leg %d · %s" % (no, "finished for the team" if won
+                                                  else "won by the team")})
             continue
         if won:
             result = "won"
@@ -823,7 +826,8 @@ def finish_lines(throws: list[dict], start: int | None, summary: dict | None = N
         return [leg_line(r) for r in rows]
     done = summary.get("finish") is not None or any(
         _checked_out(t.get("context") or {}) for t in live)
-    return [darts_sentence(len(live), start, done)]
+    # a pair's leg took more darts than this player threw: the count alone
+    return [darts_sentence(len(live), start, done and not _teammates(summary, player))]
 
 
 def _companions_x01(game: dict, summary: dict, throws: list[dict],
@@ -1543,7 +1547,8 @@ def match_report(player_names: list[str], streams: dict[str, list[dict]],
             "avg": x01_match_avg(th), "first9": x01_first9(th), "leg_avgs": leg_avgs,
             "checkout_pct": pct, "checkouts": "%d/%d" % (hit, at),
             "high_finish": _high_finish(th),
-            "fastest_leg": min((len(legs[no]) for no in won), default=None),
+            "fastest_leg": None if _teammates(summary, name) else min(
+                (len(legs[no]) for no in won), default=None),
             # "N+" is N or more ("140+ ... of course includes 180").
             "n180": sum(1 for v in vt if v == 180),
             "n140": sum(1 for v in vt if v >= 140),

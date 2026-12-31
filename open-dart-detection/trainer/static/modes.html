@@ -102,7 +102,7 @@ try{var _t=localStorage.getItem('dt_theme');document.documentElement.dataset.the
     <ul>
       <li>Every dart subtracts its value. <b>Finish on a double</b> (or bull) unless straight-out is on.</li>
       <li><b>Bust</b> cancels the whole visit — score snaps back to the visit start.</li>
-      <li><b>Setup:</b> start score · Double out or Straight out · Double-In.</li>
+      <li><b>Setup:</b> start score · Double out or Straight out · Double in.</li>
       <li>Two or more players start in Play: one game or first to 2, 3 or 5 legs, Handicap with each player's own start and finish, or a ranked 501 for two players with a Player ID.</li>
       <li>Leaderboards are per combo (<code>x01</code>, <code>x01_301</code>, <code>x01_501_so</code>, …) plus Highest Finish.</li>
     </ul>
@@ -303,27 +303,42 @@ try{var _t=localStorage.getItem('dt_theme');document.documentElement.dataset.the
 
   <article class="card" id="party501">
     <h3>Party 501</h3>
-    <p class="blurb">301 or 501 free-for-all · no player limit · own rules per player</p>
-    <p><b>Goal:</b> be the first to bring your score to exactly <b>0</b>, with any number of players passing one board.</p>
+    <p class="blurb">170 to 701 on one board, alone or in pairs · no player limit · own rules per player</p>
+    <p><b>Goal:</b> bring your score to exactly <b>0</b> with the fewest darts.</p>
     <ul>
-      <li><b>2+ players</b>, no player limit; 3 darts per turn, then pull.</li>
-      <li><b>Own rules:</b> at setup, each player picks <b>301</b> or <b>501</b>, <b>Double in</b> and <b>Double out</b>. Switch <b>Handicap</b> off to set them once for everybody.</li>
-      <li>The first player to finish exactly wins. Every player keeps their own darts and average.</li>
-      <li><b>Skip player</b> (optional at setup, on by default): before a player has thrown a dart in their turn, pass the turn to the next player. The skipped player stays in the game and comes up again on their next turn.</li>
-      <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish. Not available in 2v2 Teams.</li>
+      <li><b>2 or more players</b>, 3 darts per turn. Every player keeps their own score, average and finish.</li>
+      <li><b>Own rules:</b> at setup, each player picks <b>170</b>, <b>301</b>, <b>501</b> or <b>701</b>, <b>Double in</b> and <b>Double out</b>. Switch <b>Handicap</b> off to set them once for everybody.</li>
+      <li><b>Catch-up round</b> (on by default): when somebody finishes, everyone who has not thrown in that round still gets their turn. The fewest darts win, and the same number shares the win.</li>
+      <li>Switched off, the first player to finish wins at once.</li>
+      <li><b>Pairs:</b> with 4, 6, 8 or 10 players, make teams of two on the Play page. A pair shares one score, and its partners take turns.</li>
+      <li>A turn that was skipped, bust or pulled early counts as <b>three darts</b>, so nobody gets ahead by leaving darts out.</li>
+      <li><b>Play for 2nd and 3rd place</b> (off by default, from 3 players): after the win the others play on. They have at most <b>3 rounds</b> for 2nd place and, if somebody takes it, 3 more for 3rd.</li>
+      <li>If nobody finishes in those rounds, the open places go by the <b>points left</b>, fewest first.</li>
+      <li><b>Statistics:</b> your darts count like in a normal 170, 301, 501 or 701 with the same rules, and so does your score if you finish.</li>
+      <li><b>Skip</b> (on by default): before any dart of the visit, pass the turn. The skipped player stays in and comes up again. <b>Undo skip</b> gives the turn back, until the next dart.</li>
+      <li><b>Sit out:</b> tap a player's card, then <b>Sit out</b>. Their turns pass by and count as skipped, until somebody taps <b>Back in</b> there. Whoever still sits out at the end ranks last and isn't in the next game.</li>
+      <li><b>Add a player:</b> until somebody has finished, somebody new can come in. They start on the most points anybody still has and throw last in the round.</li>
+      <li><b>The winner starts higher:</b> with <b>Handicap</b> on, a key on the result lets the winner start one step higher next time.</li>
+      <li>Play-only: it is not a Trainer drill, and it is not the two-player 501 Head-to-Head match.</li>
     </ul>
     <div class="meta"><span class="chip">2+ players</span><span class="chip">party</span></div>
   </article>
 
   <article class="card" id="party_tournament">
     <h3>Party Tournament</h3>
-    <p class="blurb">4–16 players · whoever is free plays · playoffs when you like</p>
+    <p class="blurb">4–16 players · everybody alone, or doubles with changing partners · one winner</p>
     <p><b>Goal:</b> a whole evening on one board, with one winner at the end.</p>
     <ul>
-      <li><b>4–16 players.</b> Everybody meets everybody at most once, in any order.</li>
+      <li><b>Open pool, 4–16 players:</b> everybody meets everybody at most once, in any order.</li>
       <li>The board suggests who should play next. Tap the names of whoever is ready to see only their matches.</li>
-      <li>Add a player at any time. Someone who leaves keeps their results.</li>
-      <li>Start the playoffs when you like: a final, the top 4 or the top 8, or crown the leader at once.</li>
+      <li>Add a player at any time. A tap on a name in the table says who is away for a bit or leaves for good; the results stay.</li>
+      <li>Start the playoffs when you like: a final, the top 4, 6 or 8, or crown the leader at once. With 3, 5 or 7 players everybody can play on.</li>
+      <li>Level at the cut? Play it out, or tap who plays on.</li>
+      <li><b>Open doubles:</b> two against two, with another partner every match. Everybody has their own row in the table, and the top four play one final.</li>
+      <li><b>Groups and finals, 6–10 players:</b> two groups, then every place is played for, so nobody is out early.</li>
+      <li><b>Or a cup:</b> single elimination, double elimination or round robin.</li>
+      <li><b>Follow on a phone:</b> scan the code, and the running match, the next one and the table are on your own phone, on the same Wi-Fi.</li>
+      <li><b>At the end:</b> the winner, the highest checkout, the biggest visit and the biggest surprise.</li>
       <li>501, 301 or 170, double or straight out, the same for all or with a handicap per player.</li>
     </ul>
     <div class="meta"><span class="chip">4–16 players</span><span class="chip">party</span></div>

@@ -207,9 +207,12 @@ class MultiPlayer:
         n = len(self.players)
         for step in range(1, n + 1):
             j = (frm + step) % n
-            if not self.games[j].is_over:
+            if self._takes_turns(j):
                 return j
         return frm                                # everyone finished — leave cur
+
+    def _takes_turns(self, i: int) -> bool:
+        return not self.games[i].is_over
 
     def new_visit(self):
         """The pull: (1) run the active sub-game's own visit hook, (2) rotate.
@@ -359,7 +362,7 @@ class MultiPlayer:
     def _still_to_throw(self, finish_round: int) -> list[int]:
         """The seats that have not had their turn of that round and are still in."""
         return [i for i in range(len(self.players))
-                if self._visits[i] < finish_round and not self.games[i].is_over]
+                if self._visits[i] < finish_round and self._takes_turns(i)]
 
     @property
     def metric(self):

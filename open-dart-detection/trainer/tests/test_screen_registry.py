@@ -17,7 +17,7 @@ HTMLS = (
 )
 # Full-screen shells that are not registered screens (view homes + relay).
 NOT_SCREENS = {"start", "play-root", "tournaments-root", "relay-error"}
-N_SCREENS = 22
+N_SCREENS = 25
 ROW = re.compile(
     r"pane: '([\w-]+)', exit: '([\w-]+)', flex: (true|false)"
     r"(?:, head: \[((?:'[\w-]+'(?:, )?)*)\])?"
@@ -37,7 +37,7 @@ def _ids(html: str) -> set[str]:
     return set(re.findall(r'\bid="([\w-]+)"', html))
 
 
-def test_the_registry_is_twenty_two_screens_each_with_one_exit():
+def test_every_screen_of_the_registry_has_one_exit():
     screens = _screens()
     assert len(screens) == N_SCREENS, [s["pane"] for s in screens]
     panes = [s["pane"] for s in screens]

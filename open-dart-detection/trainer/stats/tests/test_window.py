@@ -224,3 +224,11 @@ def test_own_checkout_routes_and_until_n_are_their_own_variant():
     assert label_for(mode_key("group_builder", "19")) == "Group Builder · 19"
     assert label_for(mode_key("group_builder", "10r")) == "Group Builder · 10 rounds"
     assert label_for(mode_key("group_builder", "19_10r")) == "Group Builder · 19 · 10 rounds"
+
+
+def test_x01_labels_name_the_way_in_as_well():
+    from trainer.stats.player import label_for
+    assert label_for("x01:501_do") == "501 · double-out"
+    assert label_for("x01:301_so") == "301 · straight-out"
+    assert label_for("x01:301_do_di") == "301 · double-in, double-out"
+    assert label_for("match501:501_so_di") == "501 H2H · double-in, straight-out"

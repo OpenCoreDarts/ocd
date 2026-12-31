@@ -140,17 +140,12 @@ def test_on_a_pin_protected_board_only_the_selected_players_groups_are_listed(tm
     assert [g["hash"] for g in d["groups"]] == [H]
 
 
-def test_a_new_group_offers_six_words():
+def test_a_new_group_offers_six_words(tmp_path):
     from mnemonic import Mnemonic
     words = set(Mnemonic("english").wordlist)
-    c = _app_tmp()
+    c = _app(tmp_path)
     w = c.get("/groups/passphrase").json()["words"].split()
     assert len(w) == 6 and all(x in words for x in w)
-
-
-def _app_tmp():
-    import tempfile
-    return _app(__import__("pathlib").Path(tempfile.mkdtemp()))
 
 
 # --- the migration on update -------------------------------------------------------------------------

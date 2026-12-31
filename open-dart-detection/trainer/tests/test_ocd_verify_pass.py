@@ -490,3 +490,10 @@ def test_resident_consent_venue_and_bounds_are_reached() -> None:
     assert _loose(
         check_pass, other, path="board_resident", rig_pk=k, rig_id=rid,
     ) == "wrong_rig_key"
+
+
+def test_the_contract_quotes_the_vectors_own_event_id() -> None:
+    row = next(r for r in _CONSENT if r["name"] == "answer QR with c")
+    text = (Path(__file__).parents[2] / "docs" / "SIGNER_CONTRACT.md").read_text(encoding="utf-8")
+    said = text.split('Vector "answer QR with c"', 1)[1].split("`", 2)[1]
+    assert said == _str(_obj(row["event"]), "id")

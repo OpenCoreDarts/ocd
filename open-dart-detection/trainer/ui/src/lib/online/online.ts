@@ -8,6 +8,7 @@
 import { matchViewFromTrainer, renderMatchView, visitText } from '@ocd/matchview'
 import { $, setText } from '../dom'
 import { accentIn, inkFor, setRemoteColors } from '../colors'
+import { turnRing } from '../turn_ring'
 import { matchSettingsLine } from '../labels'
 import type { GameView } from '../types'
 import { onlineSessionControls } from './online_session'
@@ -248,6 +249,7 @@ export function paintOnlineMatch(v: GameView): void {
     const ac = accentIn(view.players, seat)
     col.style.background = ac
     col.style.color = inkFor(ac)
+    col.style.setProperty('--turn-c', turnRing(ac))
     col.classList.toggle('is-turn', live && turnSeat === seat)
     col.classList.toggle('is-waiting', live && turnSeat != null && turnSeat !== seat)
     const visitEl = col.querySelector("[data-mu='visit-total']") as HTMLElement | null

@@ -160,17 +160,23 @@ const RULES: Record<string, {title: string, html: string}> = {
     <p><b>Goal:</b> bring your score to exactly <b>0</b> with the fewest darts, on one board with as many players as you like.</p>
     <ul class="list-disc pl-5 space-y-1 mt-2">
       <li><b>Players:</b> 2 or more — no player limit.</li>
-      <li><b>Own rules:</b> at setup, each player picks <b>301</b> or <b>501</b>, <b>Double in</b> and <b>Double out</b>. Switch <b>Handicap</b> off to set them once for everybody.</li>
+      <li><b>Pairs:</b> with 4, 6, 8 or 10 players, <b>2v2 Teams</b> or <b>Pairs</b> on the Play page makes teams of two. A pair shares <b>one score</b>, and its partners take turns: one throws in this round, the other in the next.</li>
+      <li><b>Own rules:</b> at setup, each player picks <b>170</b>, <b>301</b>, <b>501</b> or <b>701</b>, <b>Double in</b> and <b>Double out</b>.</li>
+      <li><b>Handicap</b> off sets them once for everybody. Pairs all play by the same rules.</li>
+      <li><b>The winner starts higher:</b> with <b>Handicap</b> on, a key on the result lets the winner start one step higher next time.</li>
       <li><b>Double in:</b> your score starts to count with your first double or inner bull. <b>Double out:</b> your last dart has to be one.</li>
       <li><b>Turn:</b> each player throws 3 darts, then pull the darts to pass the turn.</li>
       <li><b>Catch-up round</b> (at setup, on by default): when somebody finishes, everyone who has not thrown in that round still gets their turn. The <b>fewest darts</b> win, and the same number shares the win.</li>
       <li>A turn that was skipped, bust or pulled early counts as <b>three darts</b>, so nobody gets ahead by leaving darts out.</li>
       <li>The round ends early when nobody left can finish any more. With the switch off, the first player to finish <b>wins</b> at once.</li>
-      <li><b>Play for 2nd and 3rd place</b> (at setup, off by default, from 3 players): after the win the others play on. They have at most <b>3 rounds</b> for 2nd place and, if somebody takes it, 3 more for 3rd.</li>
-      <li>If nobody finishes in those rounds, the open places go by the <b>points left</b>, fewest first.</li>
+      <li><b>Play for 2nd and 3rd place</b> (at setup, off by default, from 3 players or pairs): after the win the others play on. They have at most <b>3 rounds</b> for 2nd place and, if somebody takes it, 3 more for 3rd.</li>
+      <li>If nobody finishes in those rounds, the open places go by the <b>points left</b>, fewest first. Enough played? <b>Players</b>, then <b>End and see results</b>: the win counts.</li>
       <li><b>Skip player</b> (optional at setup, on by default): before a player has thrown a dart in their turn, <b>Skip player</b> passes the turn straight to the next player.</li>
-      <li>The skipped player stays in the game and comes up again on their next turn.</li>
-      <li><b>Statistics:</b> your darts count like in a normal 301 or 501 with the same rules, and so does your score if you finish.</li>
+      <li>The skipped player stays in the game and comes up again on their next turn. <b>Undo skip</b> gives the turn back, until the next dart.</li>
+      <li><b>Sit out:</b> tap <b>Players</b> or a player's card, then <b>Sit out</b>. Their turns pass by and count as skipped, until somebody taps <b>Back in</b> there. Whoever still sits out at the end ranks last and isn't in the next game.</li>
+      <li><b>Add a player:</b> until somebody has finished, somebody new can come in. Tap <b>Players</b> or a player's card, then <b>Add a player</b>.</li>
+      <li><b>Whoever joins</b> starts on the most points anybody still has and throws last in the round. Missed rounds count as skipped, and the game doesn't count for their statistics.</li>
+      <li><b>Statistics:</b> your darts count like in a normal 170, 301, 501 or 701 with the same rules, and so does your score if you finish. A score a pair shares is nobody's own record.</li>
     </ul>`},
   party_tournament:{title:"Party Tournament",html:`
     <p><b>Goal:</b> play a whole evening on one board, with as many short matches as you like, and one winner at the end.</p>
@@ -178,11 +184,26 @@ const RULES: Record<string, {title: string, html: string}> = {
       <li><b>Players:</b> 4 to 16. Check them in Play, then tap the tile.</li>
       <li><b>Open pool:</b> everybody meets everybody at most once, in any order. The board suggests who should play next, and you can start any other match.</li>
       <li><b>Tap who is ready:</b> one name shows that player's open matches, two or more show the matches between them.</li>
-      <li><b>Come and go:</b> add a player at any time with <b>+ Add player</b>. Someone who leaves goes to ⋯ and <b>Retire player</b>; the results stay.</li>
-      <li><b>Table:</b> the share of matches won decides, then wins, then legs. Players with fewer than 2 games stand below the others.</li>
-      <li><b>Start playoffs</b> when you like: a final, the top 4 or the top 8, or crown the leader at once.</li>
-      <li><b>Handicap</b> (off by default) gives each player their own start and finish.</li>
+      <li><b>Come and go:</b> add a player at any time with <b>+ Add player</b>.</li>
+      <li><b>Table:</b> the share of matches won decides, then wins, then legs. With only a game or two your share counts for less.</li>
+      <li><b>Level players:</b> the matches between them decide, then the better average. With a handicap it's who beat the better players, then the average measured against the own start.</li>
+      <li><b>Away or gone:</b> tap a name in the table. With <b>Away for a bit</b> the matches pass that player by until <b>Back in</b>. With <b>Leaves for good</b> only the results stay.</li>
+      <li><b>Follow on a phone</b> shows a code. Whoever scans it sees the running match, the next one and the table on their own phone, as long as it is on the same Wi-Fi as the board.</li>
+      <li><b>At the end</b> the winner stands on top, with the highest checkout, the biggest visit and, except in doubles, the biggest surprise: a win against somebody who finished at least two places higher.</li>
+      <li><b>Start playoffs</b> when you like: a final, the top 4, 6 or 8, or crown the leader at once. With 3, 5 or 7 players everybody can play on.</li>
+      <li><b>Still level at the cut?</b> The playoffs page says who. Play it out, or tap who plays on.</li>
+      <li><b>Open doubles:</b> two against two, with another partner every match. The pairs take turns, and each pair shares one score. Everybody has their own row in the table, and a win counts for both.</li>
+      <li><b>The end of open doubles</b> is one final: 1st and 4th against 2nd and 3rd. The pair that wins it wins together.</li>
+      <li><b>Handicap</b> (off by default, not in doubles) gives each player their own start and finish.</li>
       <li>A single leg opens with a bull-off, nearest dart. Change it under <b>Who throws first</b>.</li>
+    </ul>
+    <p class="mt-3"><b>The other formats:</b></p>
+    <ul class="list-disc pl-5 space-y-1 mt-2">
+      <li><b>Groups and finals</b> (6 to 10 players): two groups, everybody plays everybody in theirs. Then every place is played for, with or without semi-finals, so nobody is out early.</li>
+      <li><b>Round robin:</b> everybody plays everybody once, and the table decides.</li>
+      <li><b>Single elimination:</b> one lost match and you are out. <b>Double elimination:</b> two lost matches.</li>
+      <li>In these, somebody who leaves goes to ⋯ and <b>Retire player</b>: their other matches are given to the opponents.</li>
+      <li>With <b>+ New</b> in Tournaments you can set one up before the players are there.</li>
     </ul>`},
   gotcha:{title:"Gotcha",html:`
     <p><b>Goal:</b> count up from <b>0</b> to exactly <b>301</b> or <b>501</b> — and reset anyone whose score you match.</p>

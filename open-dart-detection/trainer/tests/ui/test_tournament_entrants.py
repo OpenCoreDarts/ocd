@@ -52,7 +52,7 @@ def test_tournament_entrants_are_one_tap_from_the_boards_players(ui):
 
     ui.locator("#t-roster button", has_text="cupbob").click()
     expect(ui.locator("#t-entrants")).to_contain_text("cupbob")
-    expect(ui.locator("#t-goto-draw")).to_be_enabled()
+    expect(ui.locator("#t-goto-plan")).to_be_enabled()
 
 
 def test_a_typed_new_name_still_adds_an_entrant(ui):
@@ -73,3 +73,21 @@ def test_a_typed_name_already_entered_is_refused_with_a_message(ui):
     ui.click("#t-entrant-add")
     expect(ui.locator("#t-msg")).to_contain_text("already entered")
     expect(ui.locator("#t-entrants > div")).to_have_count(1)
+
+
+def test_a_name_entered_by_mistake_goes_with_one_tap(ui):
+    _ensure_players(ui, ["cupalice"])
+    _open_new_tournament(ui, "tuesday")
+    expect(ui.locator("#t-goto-why")).to_have_text("Two players or more, then the overview.")
+    for name in ("bbo", "cat"):
+        ui.fill("#t-entrant-name", name)
+        ui.click("#t-entrant-add")
+        expect(ui.locator("#t-entrants")).to_contain_text(name)
+    expect(ui.locator("#t-goto-why")).to_have_text("")
+    key = ui.get_by_role("button", name="Remove bbo")
+    box = key.bounding_box()
+    assert min(box["width"], box["height"]) >= 44, box
+    key.click()
+    expect(ui.locator("#t-msg")).to_have_text("bbo is out")
+    expect(ui.locator("#t-entrants")).not_to_contain_text("bbo")
+    expect(ui.locator("#t-entrants")).to_contain_text("cat")

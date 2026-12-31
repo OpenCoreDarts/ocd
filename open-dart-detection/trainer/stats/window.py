@@ -50,6 +50,8 @@ class Unit:
     online: bool = False
     # Played as Party 501: its legs are x01 legs, but not solo ones.
     party: bool = False
+    # Two players share one score: its darts are this player's own, the leg is not.
+    shared: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,7 +144,7 @@ def _units_from_game(game: dict, throws: list, player: str) -> list[Unit]:
         out.append(Unit(key=key, mode=mode,
                         variant=variant, throws=lts,
                         ended_ts=max(t.get("captured_ts") or 0.0 for t in lts),
-                        complete=done, online=online, party=party))
+                        complete=done, online=online, party=party, shared=bool(cfg.get("teams"))))
     return out
 
 
@@ -188,13 +190,13 @@ def by_game(units: list[Unit]) -> list[Unit]:
             at[run] = len(out)
             out.append(Unit(key=run, mode=u.mode, variant=u.variant, throws=list(u.throws),
                             ended_ts=u.ended_ts, complete=u.complete, metric=u.metric,
-                            online=u.online, party=u.party))
+                            online=u.online, party=u.party, shared=u.shared))
             continue
         i = at[run]
         g = out[i]
         out[i] = Unit(key=run, mode=g.mode, variant=g.variant, throws=g.throws + list(u.throws),
                       ended_ts=max(g.ended_ts, u.ended_ts), complete=g.complete and u.complete,
-                      metric=g.metric, online=g.online)
+                      metric=g.metric, online=g.online, party=g.party, shared=g.shared)
     out.sort(key=lambda u: u.ended_ts)
     return out
 

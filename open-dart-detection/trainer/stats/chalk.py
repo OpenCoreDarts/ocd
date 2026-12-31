@@ -30,7 +30,7 @@ def run_ids(game, run_id: str) -> list[str]:
     """The stats rows this game writes its darts to (trainer.pipeline.score.commit): one per
     player (`-pN`) for a race, ONE shared run for a legged match and for a solo game."""
     if getattr(game, "per_player_stats", False):
-        return ["%s-p%d" % (run_id, i) for i in range(len(game.games))]
+        return ["%s-p%d" % (run_id, i) for i in range(len(game.players))]
     return [run_id]
 
 
@@ -278,6 +278,10 @@ def view(game, stats, run_id: str | None, round_idx: int) -> dict | None:
         leg = (max(legs) if legs else 1) if over else sum(game.legs) + 1
     start = [int(getattr(sub, "start", 501)) for sub in subs]
     who = names[:len(subs)]
+    if pairs := getattr(game, "teams", None):
+        # one score per pair, one column per score: the visits of both partners, as they were thrown
+        who = [" + ".join(pair) for pair in pairs]
+        throws = [{**t, "run_id": "-p%d" % (_seat(t, names) % len(who))} for t in throws]
     cols = columns(throws, who, start, leg=leg, open_round=None if over else round_idx)
     if legged:
         stamp_prior(cols, throws, who, start, leg)

@@ -129,13 +129,11 @@ def test_mode_starts_and_shows_a_board(ui, mode):
 
 
 def test_cricket_active_row_wears_the_501_ring_and_others_dim(ui):
-    """"the same highlight as around the score of the active
-    player in 501" — a green ring around the WHOLE active row (tr.cr-on), and the
-    inactive players' colors translucent (asked as "33% transparent", tuned live to
-    45% alpha + a 2px ring: "still too low on transparency. the highlight is too
-    thick"). Alpha on the background only (never a row filter), so the ✕ marks keep
-    full ink — the legibility rule survives. Bottom corners of the table
-    sit square (top-only radius)."""
+    """The same highlight as round the active player's score in 501: a frame round the WHOLE
+    active row (tr.cr-on), and the inactive players' colours translucent (45% alpha). Alpha on
+    the background only (never a row filter), so the ✕ marks keep full ink. The frame is thinner
+    than on a card because the rows touch; its colour is tested in test_turn_frame.py. Bottom
+    corners of the table sit square (top-only radius)."""
     _ensure_players(ui, ["chartest", "partner"])
     play_options(ui, "cricket", ["chartest", "partner"])
     ui.click("#play-opts-start")
@@ -154,7 +152,7 @@ def test_cricket_active_row_wears_the_501_ring_and_others_dim(ui):
                       wrap.borderBottomRightRadius]};
     }""")
     assert box["n"] >= 2 and box["non"] == 1, "exactly one active row: %s" % box
-    assert box["ow"] == "2px", "active row has no 501-style ring: %s" % box
+    assert box["ow"] == "4px", "active row has no 501-style ring: %s" % box
     # chartest (slot 0, active) keeps the full palette color; partner (slot 1) at 45% alpha.
     assert box["activeBg"] == "rgb(255, 82, 0)", box
     assert box["idleBg"] == "rgba(128, 255, 0, 0.45)", box

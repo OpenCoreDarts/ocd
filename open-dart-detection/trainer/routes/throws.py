@@ -15,6 +15,8 @@ from trainer.pipeline.dart import Dart
 from trainer.pipeline.score import correction_facts as _correction_facts
 from trainer.pipeline.score import is_corrected as _is_corrected
 from trainer.pipeline.score import release_record as _release_record
+from trainer.pipeline.score import withdraw_result
+from trainer.pipeline.join import keep_table
 from trainer.pipeline.skip import persist_skip_log as _persist_skip_log
 from trainer.schemas import ThrowReq, CorrectReq
 from trainer.session import context_outcome
@@ -80,7 +82,7 @@ def mount(app, ctx, pipe):
         commit lands — the normal idle-commit firing in the gap between a new dart settling and
         its envelope reaching the client, or a zombie second tab's /poll still running."""
         tr = getattr(ctx, "tournaments", None)
-        if tr is not None and tr.live() is not None:
+        if tr is not None and tr.on_board() is not None:
             try:
                 tr.guard_rewind()
             except ValueError as e:
@@ -124,8 +126,11 @@ def mount(app, ctx, pipe):
                 _elog("correct_rejected", reason="stale_target", expect=expect, old=old)
                 raise HTTPException(status_code=409, detail="stale correction target")
 
+        undone = st.game
         st.game = copy.deepcopy(last["snap"])     # undo the last apply
-        st.finished = False
+        if keep_table(undone, st.game):
+            _stats_safe(lambda: _persist_skip_log(stats, st))
+        was_finished, st.finished = st.finished, False
         labp = Path(last["td"]) / "label.json"
         if labp.exists():
             lab = json.loads(labp.read_text())
@@ -225,9 +230,9 @@ def mount(app, ctx, pipe):
         _stats_safe(lambda: stats.correct_last_throw(last.get("run") or st.run_id, x_mm=c["x"], y_mm=c["y"],
                                                      score=score, sector=sector, ring=ring,
                                                      outcome=out, corrected=new_flag))
-        if tr is not None and tr.live() is not None:
+        if tr is not None and tr.on_board() is not None:
             try:
-                tr.on_correct({"score": score, "sector": sector, "ring": ring}, c)
+                tr.on_correct({"score": score, "sector": sector, "ring": ring}, c, events=events)
             except OSError as e:
                 raise HTTPException(status_code=500, detail=str(e)) from e
         notify_match_port(ctx, "match_port_correct", "on_correct",
@@ -238,6 +243,7 @@ def mount(app, ctx, pipe):
             _record_highscore()
             sign_run.sign_finished(ctx, st)
         elif not st.finished:
+            withdraw_result(ctx, st, undone, was_finished)
             from trainer.photo_pref import round_reopened
             round_reopened(st, ctx)
         if old is not None:
@@ -251,7 +257,7 @@ def mount(app, ctx, pipe):
     def undo():
         """Undo the last committed throw: revert the game and discard its saved frames."""
         tr = getattr(ctx, "tournaments", None)
-        if tr is not None and tr.live() is not None:
+        if tr is not None and tr.on_board() is not None:
             try:
                 tr.guard_rewind()
             except ValueError as e:
@@ -269,7 +275,7 @@ def mount(app, ctx, pipe):
         # already flushed (after game over, or a dart a revert put back), central has the throw:
         # it gets a void below (0.11.43), and the folder stays for the upload job that owns it.
         _stats_safe(lambda: stats.void_last_throw(last.get("run") or st.run_id))
-        if tr is not None and tr.live() is not None:
+        if tr is not None and tr.on_board() is not None:
             try:
                 tr.on_undo()
             except OSError as e:
@@ -301,6 +307,8 @@ def mount(app, ctx, pipe):
                             give_back=unflushed and not last.get("restored"))
         if st.visit_frames:
             st.visit_frames.pop()             # revert the incremental-diff baseline
+        undone = st.game
+        keep_table(undone, last["snap"])
         st.game = last["snap"]
         _stats_safe(lambda: _persist_skip_log(stats, st))
         td = Path(last["td"])
@@ -320,7 +328,8 @@ def mount(app, ctx, pipe):
                 _elog("error", where="undo_flag_label", err=str(e), td=str(td))
         st.throw_in_visit = last["tiv"] - 1
         st.throws_in_session = max(0, st.throws_in_session - 1)
-        st.finished = st.game.is_over
+        was_finished, st.finished = st.finished, st.game.is_over
+        withdraw_result(ctx, st, undone, was_finished)
         from trainer.photo_pref import round_reopened
         round_reopened(st, ctx)
         from trainer import sign_run

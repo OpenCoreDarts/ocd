@@ -27,7 +27,7 @@ export type Ctx = {
   values: Values
   /** every player is named and has a Player ID on this board*/
   signedIn?: boolean
-  /** Play's 2v2 Teams format is on: one shared score per team (no handicap, no Cut-throat).*/
+  /** Play's teams of two are on: one shared score per team (no handicap, no Cut-throat).*/
   teams?: boolean
   /** Play: the first player whose Stats are off — Ranked says who.*/
   statsOff?: string
@@ -114,6 +114,9 @@ export type ModeSetup = {
 // start and finish. Two or more players and never 2v2 — a team shares one score. A solo game has
 // nothing to handicap against, and the board refuses a one-player list of starts (X01.init).
 export const handicapOn = (c: Ctx) => c.values.handicap === true && c.n >= 2 && !c.teams
+
+/** How many scores the game has: one per player, or one per team of two.*/
+const sides = (c: Ctx) => c.teams ? c.n / 2 : c.n
 
 // Ranked only exists between two signed-in players, with Stats on, without handicap, never in 2v2. `values.ranked` is the
 // WISH; while something blocks it the switch is off and locked with one line saying why,
@@ -205,10 +208,12 @@ function withStarter(s: ModeSetup): ModeSetup {
 // one Finish, per player only under Handicap). A solo game asks its finish on the player card.
 // A ranked or a legged match is 501 double-out for everyone: start and finish have no say.
 export const OUTS: Choice[] = [{ v: 'double', label: 'Double out' }, { v: 'straight', label: 'Straight out' }]
-const STARTS: Choice[] = [170, 301, 501, 701].map((v) => ({ v, label: String(v) }))
+/** Lowest first (trainer/games/party501.py STARTS).*/
+export const STARTS = [170, 301, 501, 701]
+const START_CHOICES: Choice[] = STARTS.map((v) => ({ v, label: String(v) }))
 const plainX01 = (c: Ctx) => !rankedOn(c) && !legged(c)
 const X01_SEAT: SeatOpt[] = [
-  { kind: 'seg', id: 'start', label: 'Start', choices: STARTS, when: handicapOn,
+  { kind: 'seg', id: 'start', label: 'Start', choices: START_CHOICES, when: handicapOn,
     def: (c) => Number(c.values.start) || 501 },
   { kind: 'seg', id: 'finish', label: 'Finish', choices: OUTS,
     when: (c) => plainX01(c) && (c.n === 1 || handicapOn(c)),
@@ -226,9 +231,8 @@ function x01Finish(c: Ctx): boolean[] {
 // The same Handicap as x01's, on from the start: a party is rarely all of one strength. Off, one
 // Starting score, Double in and Double out hold for everybody.
 export const ON_OFF: Choice[] = [{ v: 'on', label: 'On' }, { v: 'off', label: 'Off' }]
-const PARTY_STARTS: Choice[] = STARTS.filter((s) => s.v === 301 || s.v === 501)
 const PARTY_SEAT: SeatOpt[] = [
-  { kind: 'seg', id: 'start', label: 'Start', choices: PARTY_STARTS, when: handicapOn,
+  { kind: 'seg', id: 'start', label: 'Start', choices: START_CHOICES, when: handicapOn,
     def: (c) => Number(c.values.start) || 501 },
   { kind: 'toggle', id: 'double_in', label: 'Double in', choices: ON_OFF, when: handicapOn,
     def: (c) => c.values.double_in === true ? 'on' : 'off' },
@@ -293,14 +297,15 @@ export const SETUPS: Record<string, ModeSetup> = {
         enabled: rankedPossible, note: rankedWhy,
         promote: (c) => rankedFits(c) ? 'This 501 can be ranked. Switch it on and it counts for the Elo ranking.' : '',
         turnOn: (v) => ({ legs: rankedLegsFrom(v) }) },
-      { kind: 'seg', id: 'start', label: 'Starting score', def: 501, mirror: 'SETUP_START', choices: STARTS,
+      { kind: 'seg', id: 'start', label: 'Starting score', def: 501, mirror: 'SETUP_START', choices: START_CHOICES,
         when: (c) => plainX01(c) && !handicapOn(c) },
       { kind: 'seg', id: 'finish', label: 'Finish', def: 'double', choices: OUTS,
         when: (c) => plainX01(c) && c.n >= 2 && !handicapOn(c) },
       { kind: 'toggle', id: 'handicap', label: 'Handicap', def: false,
         when: (c) => c.n >= 2 && !c.teams && !rankedOn(c),
-        note: (c) => c.values.handicap === true ? 'Each player sets their own start and finish' : '' },
-      { kind: 'toggle', id: 'double_in', label: 'Double-In', def: false,
+        note: (c) => c.values.handicap === true ? 'Each player sets their own start and finish'
+          : 'Switch it on and each player sets their own start and finish.' },
+      { kind: 'toggle', id: 'double_in', label: 'Double in', def: false,
         when: (c) => !rankedOn(c),
         note: () => 'Scoring starts on a double or the inner bull' },
     ],
@@ -437,19 +442,20 @@ export const SETUPS: Record<string, ModeSetup> = {
         note: (c) => c.values.catch_up === false
           ? 'The game ends on the first finish'
           : 'After the first finish, everyone who has not thrown this round still gets their turn. The fewest darts win.' },
-      // with two players the other one is second as soon as somebody wins
-      { kind: 'toggle', id: 'places', label: 'Play for 2nd and 3rd place', def: false, when: (c) => c.n >= 3,
+      // with two players or pairs the other one is second as soon as somebody wins
+      { kind: 'toggle', id: 'places', label: 'Play for 2nd and 3rd place', def: false, when: (c) => sides(c) >= 3,
         note: (c) => c.values.places === true
           ? 'After the win the others play on, at most 3 rounds for each place. A place nobody takes goes by the points left.'
           : 'The game ends when the winner is known' },
-      { kind: 'seg', id: 'start', label: 'Starting score', def: 501, choices: PARTY_STARTS,
+      { kind: 'seg', id: 'start', label: 'Starting score', def: 501, choices: START_CHOICES,
         when: (c) => !handicapOn(c) },
       { kind: 'toggle', id: 'double_in', label: 'Double in', def: false, when: (c) => !handicapOn(c),
         note: () => 'Scoring starts on a double or the inner bull' },
       { kind: 'toggle', id: 'double_out', label: 'Double out', def: true, when: (c) => !handicapOn(c),
         note: (c) => c.values.double_out === false ? 'Any dart may finish' : 'The last dart is a double or the inner bull' },
-      { kind: 'toggle', id: 'handicap', label: 'Handicap', def: true,
-        note: (c) => c.values.handicap === false ? '' : 'Each player sets their own start, double in and double out' },
+      { kind: 'toggle', id: 'handicap', label: 'Handicap', def: true, when: (c) => !c.teams,
+        note: (c) => c.values.handicap === false ? 'One start and one finish for everybody. Switch it on and each player sets their own.'
+          : 'Each player sets their own start, double in and double out. Switch it off to set them once for everybody.' },
       { kind: 'toggle', id: 'skip', label: 'Skip player', def: true,
         note: (c) => c.values.skip === false
           ? 'No Skip player button during the game'
@@ -462,7 +468,7 @@ export const SETUPS: Record<string, ModeSetup> = {
       const cfg: Record<string, unknown> = { players, start: oneOrEach(own.start.map(Number)) }
       if (ins.some(Boolean)) cfg.double_in = oneOrEach(ins)
       if (!outs.every(Boolean)) cfg.double_out = oneOrEach(outs)
-      if (players.length >= 3) cfg.places = c.values.places === true
+      if (sides({ ...c, n: players.length }) >= 3) cfg.places = c.values.places === true
       return { mode, cfg: { ...cfg, catch_up: c.values.catch_up !== false, skip: c.values.skip !== false } }
     },
   },
@@ -669,6 +675,13 @@ export function rememberSeats(kept: SeatMemory | SeatValues | null | undefined, 
   const now = players.map((p, i) => [seatName(p), Object.fromEntries(s.seat.map((o) => [o.id, answers[o.id][i]]))])
   const old = (kept as SeatMemory | null | undefined)?.by
   return { by: { ...(old && !Array.isArray(old) ? old : {}), ...Object.fromEntries(now) } }
+}
+
+/** `kept` with one answer of one player changed.*/
+export function withSeatAnswer(kept: SeatMemory | SeatValues | null | undefined, player: string, id: string, v: string | number): SeatMemory {
+  const old = (kept as SeatMemory | null | undefined)?.by
+  const by = old && !Array.isArray(old) ? old : {}
+  return { by: { ...by, [seatName(player)]: { ...by[seatName(player)], [id]: v } } }
 }
 
 /** The choices seat `i` may take: its own and every one no other seat holds (a number

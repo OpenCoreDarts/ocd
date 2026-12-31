@@ -119,12 +119,12 @@ def _stats_player(ui):
     return ["#stats-pane"]
 
 
-def open_result(ui, from_play=False, player="tourann"):
+def open_result(ui, from_play=False, player="tourann", players=None):
     """A 170 checkout finished in one visit, its result opened from the game panel's See results.
-    `from_play`: a two-player game started in Play (its result offers Play again and Swap order)."""
+    `from_play`: a game started in Play, for two or for `players`."""
     from trainer.tests.ui.test_id_nudges import _checkout_170
     from trainer.tests.ui.test_summary import _open_recap
-    players = [player, "tourbob"] if from_play else [player]
+    players = players or ([player, "tourbob"] if from_play else [player])
     if from_play:
         _ensure_players(ui, players)
         ui.evaluate("ps => { localStorage.setItem('dt_play_lineup', JSON.stringify(ps));"

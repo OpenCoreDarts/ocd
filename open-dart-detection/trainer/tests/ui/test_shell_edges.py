@@ -203,11 +203,33 @@ def _open_cameras(ui):
     return "#cameras-pane"
 
 
+def _open_join(ui):
+    """Add a player, from the question New game asks about a running Party 501."""
+    from trainer.tests.ui.test_party501 import _post
+    _post(ui, "/roster", {"player": "cat"})
+    _post(ui, "/game/new", {"mode": "party501", "config": {"players": ["ann", "bob"]}})
+    ui.reload(wait_until="domcontentloaded")
+    ui.click("#newgame")
+    ui.click("#abandon-join-go")
+    expect(ui.locator("#join-names button").first).to_be_visible()
+    return "#join-pane"
+
+
+def _open_game_players(ui):
+    """Everybody in a running Party 501."""
+    from trainer.tests.ui.test_party501 import _post
+    _post(ui, "/game/new", {"mode": "party501", "config": {"players": ["ann", "bob", "cat"]}})
+    ui.reload(wait_until="domcontentloaded")
+    ui.click("#game-players")
+    expect(ui.locator("#game-players-list li").first).to_be_visible()
+    return "#game-players-pane"
+
+
 SCREENS = {
     "settings": _open_settings, "stats": _open_stats, "leaderboards": _open_leaderboards,
     "how-to-train": _open_guide, "rules": _open_rules, "players": _open_players,
     "feedback": _open_feedback, "feedback-offline": _open_feedback_offline, "setup-501": _open_setup_501, "setup-one-card": _open_setup_one_card,
-    "play-options": _open_play_options, "abandon": _open_abandon, "calibration": _open_calibration,
+    "play-options": _open_play_options, "abandon": _open_abandon, "add-player": _open_join, "game-players": _open_game_players, "calibration": _open_calibration,
     "orientation": _open_orientation, "cameras": _open_cameras, "result": _open_result, "callouts": _open_callouts,
 }
 if identity.AVAILABLE:

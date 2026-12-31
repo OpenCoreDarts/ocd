@@ -1010,6 +1010,25 @@ def test_consent_for_another_key_and_a_malformed_pass_are_anon(tmp_path):
         store.close()
 
 
+def test_a_party_501_of_three_pairs_lists_its_pairs_and_every_thrower(tmp_path):
+    out, store = _board(tmp_path)
+    try:
+        key = _key(out)
+        game = make_game("party501", {"teams": [["A", "D"], ["B", "E"], ["C", "F"]],
+                                      "start": 301, "places": True})
+        throws = [_dart(i + 1, "T20", who, round_idx=i) for i, who in enumerate("ABCD")]
+        _open(store)
+        body = _body(_sign(store, game, throws, [None] * 6, key))
+        assert body["rules"] == "ocd-unpinned-0" and body["mode"] == "party501"
+        assert body["mp"] == {"start": 301, "double_out": True, "double_in": False,
+                              "catch_up": False, "places": True,
+                              "teams": [["Player 1", "Player 4"], ["Player 2", "Player 5"],
+                                        ["Player 3", "Player 6"]]}
+        assert [p["seat"] for p in body["pl"]] == list(range(6)) and _tokens(body["legs"]) == 4
+    finally:
+        store.close()
+
+
 def test_a_non_list_of_names_does_not_make_a_solo_game_a_team(tmp_path):
     out, store = _board(tmp_path)
     try:

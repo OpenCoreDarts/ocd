@@ -9,15 +9,19 @@ import { rosterPlayers } from './api.ts'
 import { gameColorsFrom } from './game_colors.ts'
 import { correctionMap } from './correction.ts'
 
-export const PALETTE = ['#ff5200', '#80ff00', '#00ffff', '#ff0000', '#8000ff', '#ffffff'];
-export const PICKER_COLORS = [...PALETTE, '#0064ff', '#ff00c8'];
+export const PALETTE = ['#ff5200', '#80ff00', '#00ffff', '#ff0000', '#8000ff', '#ffffff',
+  '#0064ff', '#ff00c8', '#ffd000', '#00d4aa'];
+export const PICKER_COLORS = [...PALETTE];
+
+/** The colour of a seat nobody picked one for; the list starts over after its last.*/
+const slotColor = (slot: number): string => PALETTE[((slot % PALETTE.length) + PALETTE.length) % PALETTE.length]!;
 
 /** THE normalization rule — mirrors trainer.identity.normalize_player.*/
 export const normName = (n: string) => (n || '').trim().toLowerCase();
 
 /** Picked color for a name, else the slot default — accent(name, slot_i).*/
 export function accent(name: string, slot: number): string {
-  return st.PLAYER_COLORS[normName(name)] || PALETTE[((slot % 6) + 6) % 6];
+  return st.PLAYER_COLORS[normName(name)] || slotColor(slot);
 }
 
 /** The online match's per-seat colours (the hub's player_colors), held with the seat
@@ -43,7 +47,7 @@ export function gameColors(players: ReadonlyArray<string | null | undefined>): s
 /** accent() for a player IN a game — use this wherever the other players are known.*/
 export function accentIn(players: ReadonlyArray<string | null | undefined> | null | undefined, slot: number): string {
   const list = players || []
-  return gameColors(list)[slot] ?? PALETTE[((slot % 6) + 6) % 6]!
+  return gameColors(list)[slot] ?? slotColor(slot)
 }
 
 /** Readable text color ON a player-color background: dark ink over light colors

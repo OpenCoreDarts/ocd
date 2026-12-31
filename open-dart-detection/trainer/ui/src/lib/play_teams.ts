@@ -1,19 +1,34 @@
 /**
- * Play 2v2 Teams — pairing helpers + scorecard HTML.
+ * Play in teams of two — pairing helpers + scorecard HTML. Two teams (2v2) in the games that know
+ * teams, up to five pairs in Party 501.
  * Pure: unit-tested under node --test; panes/play + app/render consume these.
 */
 
 import { visitText } from '../matchview/visit_text.ts'
+import { cardPaint } from './turn_ring.ts'
+import { pairHtml } from './pair_cards.ts'
+import { wonLegs } from './labels.ts'
 
 export type TeamPair = [string, string]
-export type Teams = [TeamPair, TeamPair]
+export type Teams = TeamPair[]
 
-export const TEAM_LABELS = ['Team A', 'Team B'] as const
+/** The most players that can be sorted into pairs (trainer/games/party501_pairs.py MOST_PAIRS).*/
+const PAIRS_CAP = 10
 
-/** Modes that accept config.teams.*/
-export function modesSupportTeams(mode: string): boolean {
-  return mode === 'x01' || mode === 'cricket' || mode === 'match501' || mode === 'tictactoe'
-    || mode === 'scram'
+/** Modes that accept config.teams. Two teams, but Party 501 takes three to five pairs too.*/
+export function modesSupportTeams(mode: string, players = 4): boolean {
+  return mode === 'party501' || (players === 4 && (mode === 'x01' || mode === 'cricket' || mode === 'match501'
+    || mode === 'tictactoe' || mode === 'scram'))
+}
+
+/** This many checked players can be sorted into teams of two.*/
+export function canPairUp(players: number): boolean {
+  return players >= 4 && players <= PAIRS_CAP && players % 2 === 0
+}
+
+/** The two answers above the shelf: everybody alone, or in teams.*/
+export function formatNames(players: number): { alone: string; teams: string } {
+  return { alone: players + ' Players', teams: players === 4 ? '2v2 Teams' : players / 2 + ' Pairs' }
 }
 
 /**
@@ -43,32 +58,32 @@ export function filterCricketVariantChoices<T extends { v: unknown }>(
 
 /**
  * Default pairing from throw-order lineup [A1, B1, A2, B2]
- * → teams [[A1, A2], [B1, B2]].
+ * → teams [[A1, A2], [B1, B2]], and the same for more pairs.
 */
 export function teamsFromLineup(lineup: string[]): Teams | null {
-  if (!Array.isArray(lineup) || lineup.length !== 4) return null
-  const [a1, b1, a2, b2] = lineup.map(n => String(n ?? '').trim())
-  if (!a1 || !b1 || !a2 || !b2) return null
-  const keys = [a1, b1, a2, b2].map(n => n.toLowerCase())
-  if (new Set(keys).size !== 4) return null
-  return [[a1, a2], [b1, b2]]
+  if (!Array.isArray(lineup) || !canPairUp(lineup.length)) return null
+  const names = lineup.map(n => String(n ?? '').trim())
+  if (names.some(n => !n) || new Set(names.map(n => n.toLowerCase())).size !== names.length) return null
+  const half = names.length / 2
+  return names.slice(0, half).map((first, i) => [first, names[half + i]!])
 }
 
-/** Canonical throw order A1 → B1 → A2 → B2.*/
+/** Canonical throw order: every team's first player (A1 → B1 → …), then the partners.*/
 export function throwOrderFromTeams(teams: Teams): string[] {
-  const [[a1, a2], [b1, b2]] = teams
-  return [a1, b1, a2, b2]
+  return [...teams.map(t => t[0]), ...teams.map(t => t[1])]
 }
 
 /**
- * Cycle the three pairings of four players, keeping A1 fixed as Team A opener.
- * Rotates the other three so each becomes A1's partner once before repeating.
+ * The next pairing. A1 stays the first team's opener and everybody else moves one place round the
+ * table (a round robin), so nobody gets the same partner twice before everybody has had each other:
+ * three pairings with four players, five with six.
 */
 export function swapPartners(teams: Teams): Teams {
-  const [[a1, a2], [b1, b2]] = teams
-  const others = [a2, b1, b2]
-  const rotated = [others[1], others[2], others[0]] as [string, string, string]
-  return [[a1, rotated[0]], [rotated[1], rotated[2]]]
+  const last = 2 * teams.length - 2
+  const ring: string[] = new Array(last + 1)
+  teams.forEach(([a, b], i) => { if (i) ring[i] = a; ring[i ? last + 1 - i : 0] = b })
+  const next = [...ring.slice(1), ring[0]!]
+  return teams.map(([a], i) => i ? [next[i]!, next[last + 1 - i]!] : [a, next[0]!])
 }
 
 /** Shuffle lineup then form the default alternating pairing.*/
@@ -76,9 +91,9 @@ export function randomTeams(
   lineup: string[],
   rng: () => number = Math.random,
 ): Teams | null {
-  if (!Array.isArray(lineup) || lineup.length !== 4) return null
+  if (!Array.isArray(lineup) || !canPairUp(lineup.length)) return null
   const a = lineup.map(n => String(n ?? '').trim()).filter(Boolean)
-  if (a.length !== 4) return null
+  if (a.length !== lineup.length) return null
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     const t = a[i]; a[i] = a[j]; a[j] = t
@@ -87,7 +102,7 @@ export function randomTeams(
 }
 
 export function teamSideLabel(side: number): string {
-  return TEAM_LABELS[side === 1 ? 1 : 0]
+  return 'Team ' + 'ABCDE'.charAt(side)
 }
 
 /** "Ann + Cat" for a winning side; empty when unknown.*/
@@ -113,15 +128,11 @@ export function withTeamsConfig(
   teams: Teams,
 ): Record<string, unknown> {
   const next = { ...cfg }
-  next.teams = [list(teams[0]), list(teams[1])]
+  next.teams = teams.map(pair => [...pair])
   next.players = throwOrderFromTeams(teams)
   // Ranked + teams is refused by the server — never send both.
   if (next.ranked === true) next.ranked = false
   return next
-}
-
-function list(pair: TeamPair): string[] {
-  return [pair[0], pair[1]]
 }
 
 /** Escape for HTML text / attributes (same shape as lib/dom esc).*/
@@ -133,12 +144,8 @@ export function escTeam(s: unknown): string {
     .replace(/"/g, '&quot;')
 }
 
-/**
- * One team scorecard — 1v1 typography via .pcards[data-n="2"].
- * Active thrower · Team X on the name row; partner quietly underneath.
-*/
+/** One team's score card: the same card a pair has in Party 501, both names on it.*/
 export function teamScorecardHtml(args: {
-  side: number
   players: string[]
   score: string | number
   active: boolean
@@ -150,16 +157,8 @@ export function teamScorecardHtml(args: {
   meta?: string
   tapSeat?: number | null
 }): string {
-  const partner = args.players.find(p => p !== args.thrower) || args.players[1] || ''
-  const team = teamSideLabel(args.side)
-  const nameBlock = args.active && args.thrower
-    ? ('<div class="pcard-name sc-name truncate">'
-      + escTeam(args.thrower) + ' · ' + escTeam(team) + '</div>'
-      + (partner
-        ? '<div class="pcard-partner sc-meta">+ ' + escTeam(partner) + '</div>'
-        : ''))
-    : ('<div class="pcard-name sc-name truncate">' + escTeam(team) + '</div>'
-      + '<div class="pcard-partner sc-meta">' + escTeam(args.players.join(' + ')) + '</div>')
+  const nameBlock = '<div class="pcard-name sc-name truncate">'
+    + pairHtml(args.players, args.active ? args.thrower : null) + '</div>'
   const legs = (args.legs != null && args.legs !== undefined)
     ? '<div class="sc-legs">(' + escTeam(args.legs) + ')</div>' : ''
   const visit = (args.active && args.visitPts && args.visitPts > 0)
@@ -170,7 +169,7 @@ export function teamScorecardHtml(args: {
       + ' aria-label="' + escTeam(args.players.join(' + ')) + ': show the visits of this leg"'
     : ''
   return '<div class="pcard sc-card' + (args.active ? ' is-turn' : ' is-waiting')
-    + '" style="background:' + args.accent + ';color:' + args.ink + '"' + tap + '>'
+    + '" style="' + cardPaint(args.accent, args.ink) + '"' + tap + '>'
     + nameBlock + legs
     + '<div class="pcard-score sc-score">' + escTeam(args.score) + '</div>'
     + visit + meta + '</div>'
@@ -202,7 +201,6 @@ export function paintTeamsX01Html(args: {
   const cards = [0, 1].map(side => {
     const on = !args.isOver && args.displayTeam === side
     return teamScorecardHtml({
-      side,
       players: teams[side],
       score: rem[side] ?? '',
       active: on,
@@ -220,15 +218,15 @@ export function paintTeamsX01Html(args: {
     : '<span class="px-1.5 rounded-theme bg-accent-soft text-accent-text text-xs">FRIENDLY</span> '
   const foot = args.isOver
     ? (rk + '🏆 ' + escTeam(win) + ' wins'
-      + (L ? (' ' + L.map(x => escTeam(x)).join('–')) : '') + '!')
+      + (L ? (' ' + wonLegs(L)) : '') + '!')
     // the format once, before the first dart; whose turn is the card's (it names the thrower) and
     // the status cell's 
     : args.fresh ? (rk + (args.legsToWin != null ? 'first to ' + escTeam(args.legsToWin) : '')) : ''
-  return '<div class="pcards" data-n="2" data-teams="1">' + cards + '</div>'
+  return '<div class="pcards" data-n="2" data-pairs="1">' + cards + '</div>'
     + (foot ? '<div class="mb-line mb-note text-center text-accent-text">' + foot + '</div>' : '')
 }
 
-/** Cricket 2v2 — two mark rows (per_team), active thrower named in the seat cell.*/
+/** Cricket 2v2 — two mark rows (per_team), the pair in the first cell, the thrower in full ink.*/
 export function paintTeamsCricketHtml(args: {
   teams: string[][]
   targets: string[]
@@ -267,15 +265,10 @@ export function paintTeamsCricketHtml(args: {
     const ink = args.inks[side]
     const hl = args.hairlines[side]
     const base = 'background:' + ac + ';color:' + ink + ';'
-    const thrower = active && args.displayPlayer
-      ? ('<b>' + escTeam(args.displayPlayer) + ' · ' + escTeam(teamSideLabel(side)) + '</b>'
-        + '<div class="cr-partner">+ '
-        + escTeam(teams[side].find(p => p !== args.displayPlayer) || '') + '</div>')
-      : escTeam(teams[side].join(' + '))
     const marks = ps.marks || []
     const closed = ps.closed || []
     return '<tr' + (active ? ' class="cr-on"' : '') + '>'
-      + '<td class="cr-name" style="' + base + '">' + thrower + '</td>'
+      + '<td class="cr-name" style="' + base + '">' + pairHtml(teams[side], active ? args.displayPlayer : null) + '</td>'
       + args.targets.map((t, j) => {
         const hid = t === '?'
         const cellBase = base + (hid ? 'opacity:0.4;' : '') + 'border-right:1px solid ' + hl + ';'
@@ -284,7 +277,7 @@ export function paintTeamsCricketHtml(args: {
       }).join('')
       + '<td class="cr-pts" style="' + base + '">' + escTeam(pts) + '</td></tr>'
   }).join('')
-  const table = '<div class="cr-wrap"><table class="cr">' + head
+  const table = '<div class="cr-wrap"><table class="cr" data-pairs="1">' + head
     + '<tbody>' + rows + '</tbody></table></div>'
   const win = teamWinLabel(teams, args.winnerTeam, args.winner)
   const foot = args.isOver

@@ -147,11 +147,21 @@ const party = setupFor('party501')
 const pc = (n: number, seats: SeatValues = {}, over = {}): Ctx => ({ n, values: vals('party501', over), seats })
 const partyCfg = (players: string[], c: Ctx) => (party.build('party501', players, c) as any).cfg
 
-test('Party 501: each player has their own 301 or 501, double in and double out', () => {
+test('Party 501 in pairs: one rule for all, and places from three pairs on', () => {
+  const inPairs = (n: number, over = {}): Ctx => ({ ...pc(n, {}, over), teams: true })
+  const ids = (c: Ctx) => shown(allOpts(party), c).map((o) => o.id)
+  assert.ok(!ids(inPairs(6)).includes('handicap') && ids(inPairs(6)).includes('start'))
+  assert.ok(ids(inPairs(6)).includes('places') && !ids(inPairs(4)).includes('places'))
+  assert.deepEqual(partyCfg(['a', 'b', 'c', 'd', 'e', 'f'], inPairs(6, { places: true, start: 301 })),
+    { players: ['a', 'b', 'c', 'd', 'e', 'f'], start: 301, places: true, catch_up: true, skip: true })
+  assert.ok(!('places' in partyCfg(['a', 'b', 'c', 'd'], inPairs(4))))
+})
+
+test('Party 501: each player has their own start, double in and double out', () => {
   const c = pc(3, { start: [501, 301, 301], double_in: ['off', 'on', 'off'], double_out: ['on', 'on', 'off'] })
   assert.deepEqual(seatOpts(party, c).map((o) => [o.id, o.kind]),
     [['start', 'seg'], ['double_in', 'toggle'], ['double_out', 'toggle']])
-  assert.deepEqual(seatOpts(party, c)[0].choices.map((ch) => ch.v), [301, 501])
+  assert.deepEqual(seatOpts(party, c)[0].choices.map((ch) => ch.v), [170, 301, 501, 701])
   assert.deepEqual(shown(allOpts(party), c).map((o) => o.id), ['catch_up', 'places', 'handicap', 'skip'])
   assert.deepEqual(partyCfg(['ann', 'bob', 'cat'], c), {
     players: ['ann', 'bob', 'cat'], start: [501, 301, 301], double_in: [false, true, false],
@@ -169,6 +179,9 @@ test('Party 501 without Handicap: one start, double in and double out for everyb
   const c = pc(2, seats, { handicap: false, double_out: false })
   assert.deepEqual(seatOpts(party, c), [])
   assert.deepEqual(shown(allOpts(party), c).map((o) => o.id), ['catch_up', 'start', 'double_in', 'double_out', 'handicap', 'skip'])
+  const start = allOpts(party).find((o) => o.id === 'start')
+  assert.ok(start?.kind === 'seg')
+  assert.deepEqual(start.choices.map((ch) => ch.v), [170, 301, 501, 701])
   assert.deepEqual(partyCfg(['ann', 'bob'], c), { players: ['ann', 'bob'], start: 501, double_out: false, catch_up: true, skip: true })
   // switched on again, everybody opens on what was chosen for all
   const on = pc(2, {}, { handicap: true, start: 301, double_in: true, double_out: false })

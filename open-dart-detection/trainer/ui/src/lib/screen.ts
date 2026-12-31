@@ -1,4 +1,4 @@
-/** The twenty-two screens, as data. No DOM. (Twenty-one full screens and one card over them: the
+/** The twenty-three screens, as data. No DOM. (Twenty-two full screens and one card over them: the
  * Player ID how-to.)
 
  * `app/pane_nav.ts` presses `exit` for Escape and the back key. `app/panes.ts`
@@ -62,6 +62,18 @@ export const SCREENS: readonly Screen[] = [
   {
     pane: 'abandon-pane', exit: 'abandon-no', flex: true,
     note: 'Cancel is the way out, left of Abandon.',
+  },
+  {
+    pane: 'follow-pane', exit: 'follow-close', flex: false,
+    note: 'The code with which a phone follows a tournament. The close button is the way out. LAN only.',
+  },
+  {
+    pane: 'join-pane', exit: 'join-close', flex: false,
+    note: 'Add a player to a running Party 501. The close button is the way out; a tap on a name joins and closes. LAN only.',
+  },
+  {
+    pane: 'game-players-pane', exit: 'game-players-close', flex: false,
+    note: 'Everybody in a running Party 501: sit out, come back, add a player, end the game for the places. The close button is the way out.',
   },
   {
     pane: 'fb-pane', exit: 'fb-close', flex: true,

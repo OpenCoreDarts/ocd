@@ -41,6 +41,8 @@ import { init as initGuest } from './panes/guest'
 import { init as initCallouts } from './panes/callouts'
 import { init as initPin } from './panes/pin'
 import { initSharing } from './panes/sharing'
+import { init as initJoin } from './panes/join'
+import { init as initGamePlayers } from './app/game_players'
 import { init as initTournaments, onGameView as tournamentView } from './panes/tournaments'
 import { init as initPlay, returnToPlayHome } from './panes/play'
 import { initViews, setView } from './app/views'
@@ -50,6 +52,9 @@ import { pendingTransport, setBoardTransport } from './lib/transport'
 import { startHosted } from './app/hosted_boot'
 import { enterViewer, startViewer } from './app/viewer'
 import { viewerAsked } from './lib/viewer'
+import { followAsked } from './lib/follow'
+import { startFollow } from './app/follow'
+import { init as initFollowCode } from './panes/follow_code'
 import '../styles/match-ui.css'
 
 if (__DT_RELAY__) {
@@ -61,7 +66,8 @@ if (__DT_RELAY__) {
 }
 // Before any init() below: from here on the page takes no input and only reads.
 const viewer = !__DT_RELAY__ && viewerAsked(location.search)
-if (!__DT_RELAY__ && viewer) enterViewer()
+const follow = viewer ? followAsked(location.search) : null
+if (!__DT_RELAY__ && viewer) enterViewer(!!follow)
 
 // Board hooks. Lookups are made at call time so settings prefs stay live.
 wireCrosshairHooks({
@@ -130,6 +136,9 @@ function initScreens(): void {
   initCallouts();
   initPin();                   // Guest PIN pad presenter (no-op on hosted)
   initSharing();
+  initJoin();
+  initGamePlayers();
+  initFollowCode();
   initPaneNav();          // after every pane's init: it presses their own way-out buttons
   initStart();
   initGlow();                  // watches #start / #play-root / #tournaments-root; one #glow node
@@ -180,6 +189,7 @@ function startCore(): void {
 // __DT_RELAY__ is a build-time constant: the LAN build drops the hosted branch and, with
 // it, every byte of app/hosted_boot (relay_boot stays a dynamic chunk of the hub build).
 if (__DT_RELAY__) startHosted(startCore)
+else if (follow) startFollow(follow)
 else if (viewer) startViewer()       // the build's constant drops this from the hosted bundle too
 else startCore()
 

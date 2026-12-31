@@ -119,6 +119,31 @@ def test_with_more_players_the_throwers_card_comes_into_view(ui, size):
         assert _whole(turn, seen["area"]), (nxt, turn, seen["area"])
 
 
+@pytest.mark.parametrize("size", [(360, 780), NARROW, WIDE, LYING], ids=lambda s: "%dx%d" % s)
+@pytest.mark.parametrize("names", [NAMES, TWELVE], ids=lambda n: "%d players" % len(n))
+def test_among_many_cards_the_next_one_says_next(ui, names, size):
+    _start(ui, names, size)
+    for i in range(1, len(names) + 1):
+        ui.click("#skip-player")
+        turn, nxt = names[i % len(names)], names[(i + 1) % len(names)]
+        expect(ui.locator(".pcards .pcard.is-turn .pcard-name").first).to_have_text(turn)
+        expect(ui.locator(".pcards .sc-next")).to_have_count(1)
+        expect(_card(ui, nxt).locator(".sc-next")).to_have_text("next")
+        seen = ui.evaluate(_BADGE, ".pcards .sc-next")
+        assert seen["inside"] and not seen["score"] and not seen["name"], (nxt, seen)
+        ui.evaluate(_TWO_FRAMES)
+        area, cards = (lambda s: (s["area"], {c["name"].split()[0]: c for c in s["cards"]}))(ui.evaluate(_CARDS))
+        both = [cards[turn]["box"], cards[nxt]["box"]]
+        assert _whole(cards[turn], area), (turn, seen)
+        if max(b["b"] for b in both) - min(b["t"] for b in both) + 16 <= area["b"] - area["t"]:
+            assert _whole(cards[nxt], area), (nxt, both, area)      # in view together where both fit
+
+
+def test_four_cards_and_fewer_need_no_next(ui):
+    _ann_wins(ui, ["ann", "bob", "cat"])
+    expect(ui.locator(".sc-next")).to_have_count(0)
+
+
 def test_scrolling_the_cards_by_hand_stays_until_the_turn_moves(ui):
     _start(ui, TWELVE, NARROW)
     ui.evaluate(_TWO_FRAMES)
@@ -145,17 +170,106 @@ def test_the_skip_key_says_what_it_does_at_every_width(ui, width):
     skip = ui.locator("#skip-player")
     expect(skip).to_be_visible()
     assert skip.inner_text().strip() == "Skip player"
-    fit = skip.evaluate("e => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]")
-    assert max(fit) <= 1, fit
+    fit = "e => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]"
+    assert max(skip.evaluate(fit)) <= 1, skip.evaluate(fit)
+    skip.click()
+    undo = ui.locator("#undo-skip")
+    expect(undo).to_be_visible()
+    assert undo.inner_text().strip() == "Undo skip"
+    for key in (skip, undo, ui.locator("#game-players"), ui.locator("#save")):               # side by side now
+        assert max(key.evaluate(fit)) <= 1, key.evaluate(fit)
 
 
-_BADGE = """() => {
+# --- the turn order: take a skip back, sit out, come back ---------------------------------------
+def _turn(ui, name):
+    expect(ui.locator(".pcards .pcard.is-turn .pcard-name").first).to_have_text(name)
+
+
+def _card(ui, name):
+    return ui.locator(".pcards > .pcard", has=ui.locator(".pcard-name", has_text=name))
+
+
+def test_a_skip_can_be_taken_back_until_the_next_dart(ui):
+    _start(ui, NAMES, NARROW)
+    expect(ui.locator("#undo-skip")).to_be_hidden()
+    ui.click("#skip-player")
+    _turn(ui, "bob")
+    ui.click("#undo-skip")
+    _turn(ui, "ann")
+    expect(ui.locator("#msg")).to_contain_text("Undid skip — ann to throw")
+    expect(ui.locator("#undo-skip")).to_be_hidden()
+    ui.click("#skip-player")
+    _hold(ui, MISS)
+    expect(ui.locator("#undo-skip")).to_be_hidden()
+
+
+@pytest.mark.parametrize("size", [(412, 915), NARROW, WIDE, LYING], ids=lambda s: "%dx%d" % s)
+def test_a_player_sits_out_from_their_card_and_comes_back_the_same_way(ui, size):
+    _start(ui, NAMES[:5], size)
+    key = ui.locator("#vs-host #sit-out")
+    _hold(ui, MISS)                         # ann is throwing: bob can leave all the same
+    _card(ui, "ann").click()
+    expect(ui.locator("#vs-host .vs-sheet")).to_be_visible()
+    expect(key).to_have_count(0)            # who throws cannot
+    _card(ui, "bob").click()
+    expect(key).to_have_text("Sit out")
+    box = key.bounding_box()
+    assert box["height"] >= 44 and box["y"] >= 0 and box["y"] + box["height"] <= size[1], box
+    key.click()
+    expect(ui.locator("#vs-host .vs-sheet")).to_have_count(0)
+    expect(ui.locator("#msg")).to_contain_text("bob sits out. Tap the card to come back.")
+    expect(_card(ui, "bob")).to_have_class(re.compile("is-away"))
+    expect(_card(ui, "bob")).to_contain_text("sitting out")
+    _post(ui, "/visit/commit")
+    _post(ui, "/visit/new")
+    _turn(ui, "cat")
+    _card(ui, "bob").click()
+    expect(key).to_have_text("Back in")
+    key.click()
+    expect(ui.locator("#msg")).to_contain_text("bob is back in")
+    expect(_card(ui, "bob")).not_to_have_class(re.compile("is-away"))
+
+
+def test_sitting_out_on_your_own_turn_passes_it_on_and_back_brings_it_back(ui):
+    _start(ui, NAMES[:5], NARROW)
+    _card(ui, "ann").click()
+    ui.click("#vs-host #sit-out")
+    _turn(ui, "bob")
+    expect(ui.locator("#msg")).to_contain_text("ann sits out — bob to throw")
+    _card(ui, "ann").click()
+    ui.click("#vs-host #sit-out")
+    _turn(ui, "ann")
+
+
+@pytest.mark.parametrize("size", [NARROW, WIDE, LYING], ids=lambda s: "%dx%d" % s)
+def test_a_card_that_sits_out_keeps_its_score_in_view(ui, size):
+    _start(ui, EIGHT, size)
+    for nxt in EIGHT[1:] + EIGHT[:1]:
+        _visit(ui, nxt)
+    for name in ("bob", "gus"):
+        _post(ui, "/game/sit-out", {"seat": EIGHT.index(name), "sitting": True})
+        expect(_card(ui, name)).to_contain_text("sitting out")
+    seen = ui.evaluate(_CARDS)
+    hidden = [c["name"] for c in seen["cards"] if not _whole(c, seen["area"])]
+    assert not hidden, (hidden, seen)
+
+
+def test_another_game_offers_nobody_to_sit_out(ui):
+    _post(ui, "/game/new", {"mode": "match501", "player": "ann", "config": {
+        "players": ["ann", "bob"], "legs": 1, "ranked": False, "starter_mode": "off"}})
+    ui.reload()
+    ui.locator('[data-vs-seat="1"]').click()
+    expect(ui.locator("#vs-host .vs-sheet")).to_be_visible()
+    expect(ui.locator("#vs-host #sit-out")).to_have_count(0)
+
+
+_BADGE = """(mark) => {
   const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }
-  const card = document.querySelector('.pcards > .pcard.is-turn'), badge = card.querySelector('.sc-visit').getBoundingClientRect()
+  const card = document.querySelector(mark).closest('.pcard'), badge = card.querySelector(mark).getBoundingClientRect()
   // a cut name ends (with its dots) at the element's own padding
   const over = e => { const a = words(e), row = e.getBoundingClientRect(), w = Math.min(a.right, row.right - parseFloat(getComputedStyle(e).paddingRight))
     return w > badge.left && a.left < badge.right && row.bottom > badge.top && row.top < badge.bottom }
-  return {badge: card.querySelector('.sc-visit').textContent, score: over(card.querySelector('.pcard-score')),
+  return {badge: card.querySelector(mark).textContent, score: over(card.querySelector('.pcard-score')),
           name: over(card.querySelector('.pcard-name')), room: (n => { const c = getComputedStyle(n)
             return n.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) })(card.querySelector('.pcard-name')), inside: badge.right <= card.getBoundingClientRect().right}
 }"""
@@ -168,7 +282,7 @@ def test_the_visit_badge_covers_neither_the_score_nor_the_name(ui, count, size):
     for x in (-2.0, 0.0, 2.0):
         _post(ui, "/review/add", {"contact_mm": {"x": x, "y": 103.0}})
     expect(ui.locator(".pcards .sc-visit")).to_have_text("180")
-    seen = ui.evaluate(_BADGE)
+    seen = ui.evaluate(_BADGE, ".pcards .sc-visit")
     assert seen["inside"] and not seen["score"] and not seen["name"], seen
     assert seen["room"] >= 40, ("the name is down to a letter or two", seen)
 
@@ -272,7 +386,7 @@ def test_a_players_rules_are_there_again_wherever_they_sit_next_time(ui):
         expect(_rule(ui, name, "double in")).to_have_attribute("aria-pressed", "false")
 
 
-@pytest.mark.parametrize("size", [NARROW, WIDE, LYING, (390, 844)])
+@pytest.mark.parametrize("size", [NARROW, WIDE, LYING, (390, 844), (360, 740)])
 def test_the_rules_of_a_full_party_are_one_row_each(ui, size):
     _open_party(ui, EIGHT, size)
     rows = ui.evaluate("""() => [...document.querySelectorAll('[data-play-seats] > div')].map(r => {
@@ -280,8 +394,8 @@ def test_the_rules_of_a_full_party_are_one_row_each(ui, size):
       return {h: b.height, out: [...r.querySelectorAll('button')].some(k => {
         const x = k.getBoundingClientRect(); return x.right > b.right || x.left < b.left || x.height < 43.5})}})""")
     assert len(rows) == 8 and not [r for r in rows if r["out"]]
-    one_line = 60 if size[0] > 600 else 84         # a phone puts the keys, in one line, under the name
-    assert max(r["h"] for r in rows) <= one_line, rows
+    height = 60 if size[0] > 600 else 106          # a phone: Double in and out beside the name, the starts below
+    assert max(r["h"] for r in rows) <= height, rows
 
 
 def test_darts_before_the_double_show_no_points(ui):
@@ -416,6 +530,22 @@ def test_the_places_switch_is_off_and_in_view_from_three_players_on(ui, size):
     expect(block).to_contain_text("at most 3 rounds for each place")
 
 
+@pytest.mark.parametrize("size", [(360, 740), NARROW, LYING], ids=lambda s: "%dx%d" % s)
+def test_a_double_tap_answers_one_question(ui, size):
+    """Handicap shows and hides the rows over it: what lies under the finger then is not answered."""
+    _open_party(ui, ["ann", "bob", "cat"], size)
+    answers = "() => [...document.querySelectorAll('#play-opts-body button')].map(b => (b.ariaLabel || b.textContent) + ' ' + b.ariaPressed)"
+    before = ui.evaluate(answers)
+    key = _block(ui, "Handicap").get_by_role("button")
+    key.scroll_into_view_if_needed()
+    at = key.bounding_box()
+    ui.mouse.dblclick(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+    if _block(ui, "Handicap").get_by_role("button").inner_text() == "Off":
+        ui.wait_for_timeout(500)
+        _block(ui, "Handicap").get_by_role("button").click()
+    assert ui.evaluate(answers) == before
+
+
 def test_two_players_are_not_offered_places(ui):
     _open_party(ui, ["ann", "bob"], NARROW)
     expect(_catch_up(ui)).to_be_visible()
@@ -473,6 +603,35 @@ def test_a_new_game_while_places_are_played_for_says_that_the_win_counts(ui):
     expect(ui.locator("#abandon-yes")).to_have_text("End game & continue")
 
 
+@pytest.mark.parametrize("size", [(360, 740), NARROW, LYING], ids=lambda s: "%dx%d" % s)
+def test_after_the_win_the_game_can_end_with_its_results_instead_of_a_new_game(ui, size):
+    _ann_wins(ui, ["ann", "bob", "cat"], size)
+    _post(ui, "/visit/commit")
+    _post(ui, "/visit/new")
+    ui.locator("#newgame").scroll_into_view_if_needed()
+    ui.click("#newgame")
+    keys = [ui.locator(k) for k in ("#abandon-no", "#abandon-see", "#abandon-yes")]
+    expect(keys[1]).to_have_text("See results")
+    for key in keys:
+        expect(key).to_be_visible()
+        box = key.bounding_box()
+        assert box["height"] >= 44 and box["x"] >= 0 and box["x"] + box["width"] <= size[0], box
+        assert key.evaluate("e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight")
+    keys[1].click()
+    expect(ui.locator("#abandon-pane")).to_be_hidden()
+    expect(ui.locator("#summary-title")).to_have_text("🏆 ann wins!")
+    ui.click("#summary-play-again")                                 # the whole party, once more
+    assert _order(ui) == ["bob", "cat", "ann"]
+
+
+def test_before_anybody_has_won_there_are_no_results_to_see(ui):
+    _start(ui, NAMES[:5], NARROW)
+    ui.locator("#newgame").scroll_into_view_if_needed()
+    ui.click("#newgame")
+    expect(ui.locator("#abandon-what")).to_be_visible()
+    expect(ui.locator("#abandon-see")).to_be_hidden()
+
+
 @pytest.mark.parametrize("size", [NARROW, (360, 780)])
 def test_the_longest_status_line_keeps_the_cell_at_three_lines(ui, size):
     names = ["Annika", "Roberta", "Frieda", "Zoe"]
@@ -483,3 +642,121 @@ def test_the_longest_status_line_keeps_the_cell_at_three_lines(ui, size):
         _whole_visit(ui, *spots)
         expect(msg).to_have_text(said)
         assert ui.evaluate("() => document.getElementById('msg').scrollHeight") < 60, said
+
+
+def _order(ui):
+    expect(ui.locator("#summary-pane")).to_be_hidden(timeout=10_000)
+    expect(ui.locator(".pcards .pcard.is-turn")).to_have_count(1, timeout=10_000)     # the new game
+    return [n.split()[0] for n in ui.locator(".pcards .pcard-name").all_inner_texts()]
+
+
+def _result_without(ui, names, *leaving, size=NARROW):
+    """Ann wins, then these players leave, and the result is open."""
+    _ann_wins(ui, names, size)
+    _post(ui, "/visit/commit")
+    _post(ui, "/visit/new")
+    for name in leaving:
+        _post(ui, "/game/sit-out", {"seat": names.index(name), "sitting": True})
+    ui.click("#results")
+    expect(ui.locator("#summary-title")).to_have_text("🏆 ann wins!")
+
+
+@pytest.mark.parametrize("size", [(360, 740), NARROW, LYING], ids=lambda s: "%dx%d" % s)
+def test_the_next_game_starts_without_who_left_and_the_result_says_so(ui, size):
+    _result_without(ui, ["ann", "bob", "cat"], "bob", size=size)
+    card = ui.locator("#summary-sat-out")
+    expect(card).to_contain_text("bob sat out. Tap to choose who is in the next game.")
+    key = card.get_by_role("button", name="bob · out")
+    box = key.bounding_box()                                        # in view as the result opens
+    assert box["height"] >= 44 and box["x"] >= 0 and box["x"] + box["width"] <= size[0], box
+    assert box["y"] + box["height"] <= ui.locator(".sum-bar").bounding_box()["y"], box
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()      # two are left
+    ui.click("#summary-play-again")
+    assert _order(ui) == ["cat", "ann"]
+
+
+def test_a_player_who_left_can_be_brought_back_into_the_next_game(ui):
+    _result_without(ui, ["ann", "bob", "cat", "dan"], "bob", "dan")
+    card = ui.locator("#summary-sat-out")
+    expect(card).to_contain_text("bob and dan sat out. Tap to choose who is in the next game.")
+    card.get_by_role("button", name="dan · out").click()
+    expect(card.get_by_role("button", pressed=True)).to_have_text(["dan · in"])
+    expect(ui.locator("#summary-play-shuffle")).to_be_visible()
+    card.get_by_role("button", name="bob · out").click()
+    expect(card.get_by_role("button", pressed=True)).to_have_text(["bob · in", "dan · in"])
+    ui.click("#summary-play-again")
+    assert _order(ui) == ["bob", "cat", "dan", "ann"]
+
+
+def test_a_tap_on_the_wrong_name_is_taken_back_by_the_same_tap(ui):
+    _result_without(ui, ["ann", "bob", "cat", "dan"], "bob", "dan")
+    keys = ui.locator("#summary-sat-out-keys button")
+    where = lambda: [k.bounding_box() for k in keys.all()]     # noqa: E731
+    expect(keys).to_have_text(["bob · out", "dan · out"])
+    before = where()
+    keys.nth(0).click()
+    expect(keys).to_have_text(["bob · in", "dan · out"])
+    assert where() == before                                        # a tap moves no key
+    keys.nth(0).click()
+    expect(keys).to_have_text(["bob · out", "dan · out"])
+    ui.click("#summary-play-again")
+    assert _order(ui) == ["cat", "ann"]
+
+
+def test_another_game_starts_without_who_left_too(ui):
+    _result_without(ui, ["ann", "bob", "cat", "dan"], "bob", "dan")
+    ui.locator("#summary-sat-out").get_by_role("button", name="dan · out").click()
+    ui.click("#summary-play-pick")
+    expect(ui.locator("#play-root")).to_be_visible(timeout=10_000)
+    assert json.loads(ui.evaluate("() => localStorage.getItem('dt_play_lineup')")) == ["ann", "cat", "dan"]
+
+
+def test_repeat_on_the_finished_board_starts_without_who_left(ui):
+    _ann_wins(ui, ["ann", "bob", "cat"])
+    _post(ui, "/visit/commit")
+    _post(ui, "/visit/new")
+    _post(ui, "/game/sit-out", {"seat": 1, "sitting": True})
+    expect(ui.locator("#match-board")).to_contain_text("#2 cat (121 left) · #3 bob (121 left, sat out)")
+    ui.click("#repeatgame")
+    if ui.locator("#abandon-yes").is_visible():
+        ui.click("#abandon-yes")
+    expect(ui.locator(".pcards .pcard")).to_have_count(2, timeout=10_000)
+    assert _order(ui) == ["cat", "ann"]
+
+
+def test_one_player_alone_is_offered_no_next_game(ui):
+    _open_party(ui, ["ann", "bob"], NARROW)
+    _block(ui, "Handicap").get_by_role("button").click()
+    ui.wait_for_timeout(450)                                        # 170 lies there now: sooner is a double tap
+    ui.locator("#play-opts-body button", has_text="170").click()
+    assert _launch(ui)["start"] == 170
+    _post(ui, "/game/sit-out", {"seat": 1, "sitting": True})
+    _hold(ui, T20, T20, (0.0, 0.0))
+    _post(ui, "/visit/commit")
+    ui.click("#results")
+    card, again = ui.locator("#summary-sat-out"), ui.locator("#summary-play-again")
+    expect(card).to_contain_text(
+        "bob sat out, and one player alone is no game. Tap bob to play again.")
+    expect(again).to_be_hidden()
+    card.get_by_role("button", name="bob · out").click()
+    again.click()
+    assert _order(ui) == ["bob", "ann"]
+
+
+def test_the_results_tabs_read_in_the_order_of_the_places(ui):
+    names = ["ann", "bob", "cat"]
+    for name in names:
+        _post(ui, "/roster", {"player": name})
+    _post(ui, "/game/new", {"mode": "party501", "config": {
+        "players": names, "start": 170, "double_out": False, "catch_up": False}})
+    ui.reload(wait_until="domcontentloaded")
+    game_is_on(ui)
+    _whole_visit(ui, S1, S1, S1)
+    _whole_visit(ui, T20, S1, S1)
+    _hold(ui, T20, T20, (0, 0))                 # cat, the last to throw, is out
+    _post(ui, "/visit/commit")
+    _post(ui, "/visit/new")
+    ui.click("#results")
+    tabs = ui.locator("#summary-tabs button")
+    expect(tabs).to_have_text([re.compile("^1st cat"), re.compile("^2nd bob"), re.compile("^3rd ann")])
+    expect(tabs.first).to_have_class(re.compile("accent"))

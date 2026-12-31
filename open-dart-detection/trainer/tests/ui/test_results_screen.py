@@ -3,7 +3,7 @@
 The old fills were a rainbow: Leaderboards was an info fill, Share an
 ok-green fill, Feedback a magenta fill, Play again and Pick another game both accent fills, the title
 "🏁 Game over", the stat labels 10 px and the Player ID card a narrow centred card above full-width
-stat cards. Now: ONE filled key, Play again (accent); Leaderboards, Share, Swap order and Pick
+stat cards. Now: ONE filled key, Play again (accent); Leaderboards, Share, Shuffle and Pick
 another game are quiet keys with their icon; 💬 is a head icon beside ✕; the Player ID card
 stands on the stats' column; the keys sit in one bar right under the work.
 
@@ -90,14 +90,13 @@ def test_no_play_again_when_the_stored_game_is_not_the_one_on_the_result(ui):
 
 def test_pick_another_game_after_a_trainer_game_shows_the_start_screen(ui):
     """A result always has a way back to where its game was started: after a Trainer game the
-    quiet key Pick another game ends the finished game and shows the start screen. Swap order
-    is the Play view's own key."""
+    quiet key Pick another game ends the finished game and shows the start screen."""
     from trainer.tests.ui.test_summary import _base
     ui.set_viewport_size(PORTRAIT)
     open_result(ui)
     pick = ui.locator("#summary-play-pick")
     expect(pick).to_be_visible()
-    expect(ui.locator("#summary-play-swap")).to_be_hidden()
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()
     pick.click()
     expect(ui.locator("#summary-pane")).to_be_hidden(timeout=10_000)
     expect(ui.locator("#start")).to_be_visible(timeout=10_000)
@@ -109,10 +108,31 @@ def test_pick_another_game_after_a_trainer_game_shows_the_start_screen(ui):
 def test_pick_another_game_after_a_play_game_shows_plays_home(ui):
     ui.set_viewport_size(PORTRAIT)
     open_result(ui, from_play=True)
-    expect(ui.locator("#summary-play-swap")).to_be_visible()
     ui.click("#summary-play-pick")
     expect(ui.locator("#summary-pane")).to_be_hidden(timeout=10_000)
     expect(ui.locator("#play-root")).to_be_visible(timeout=10_000)
+
+
+def _players_after(ui, key):
+    ui.click(key)
+    expect(ui.locator("#summary-pane")).to_be_hidden(timeout=10_000)
+    expect(ui.locator(".pcards .pcard.is-turn")).to_have_count(1, timeout=10_000)     # the new game
+    return [n.split()[0] for n in ui.locator(".pcards .pcard-name").all_inner_texts()]
+
+
+def test_play_again_lets_the_next_player_start(ui):
+    open_result(ui, from_play=True)
+    expect(ui.locator("#summary-play-shuffle")).to_be_hidden()      # with two there is no other order
+    assert _players_after(ui, "#summary-play-again") == ["tourbob", "tourann"]
+
+
+def test_three_players_can_shuffle_who_throws_when(ui):
+    names = ["tourann", "tourbob", "tourcat"]
+    open_result(ui, from_play=True, players=names)
+    key = ui.locator("#summary-play-shuffle")
+    expect(key).to_have_text("Shuffle & rematch")
+    now = _players_after(ui, "#summary-play-shuffle")
+    assert sorted(now) == names and now != names
 
 
 @pytest.mark.parametrize("size", SIZES)

@@ -287,6 +287,12 @@ class StatsStore:
         if "capture_id" not in cols:
             with conn:
                 conn.execute("ALTER TABLE throws ADD COLUMN capture_id TEXT")
+        # How many pulls came after this dart and before the next one: 0 while its visit still stands
+        # in the board. NULL = unknown, a row from before this column or one that was never thrown on
+        # this board; a rebuilt game then reads one pull wherever the round changes.
+        if "pulls" not in cols:
+            with conn:
+                conn.execute("ALTER TABLE throws ADD COLUMN pulls INTEGER")
         with conn:      # after the ALTER: an index in _SCHEMA would fail on an old file
             conn.execute("CREATE INDEX IF NOT EXISTS ix_throws_capture ON throws (capture_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS ix_throws_ts ON throws (captured_ts)")
@@ -387,7 +393,7 @@ class StatsStore:
                     " started_ts, status, tracked) VALUES (?,?,?,?,?,?,'active',?)",
                     (rid, mode, json.dumps(config or {}), pname, rig_id, started_ts, tr))
 
-    def finish_game(self, run_id: str, ended_ts: float, metric: float,
+    def finish_game(self, run_id: str, ended_ts: float, metric: float | None,
                     metric_kind: str, summary: dict) -> None:
         # UPDATE, not INSERT: /correct after game-over legitimately re-finishes the same run
         with self._lock, self._db:
@@ -396,6 +402,16 @@ class StatsStore:
                 " summary=? WHERE run_id=?",
                 (ended_ts, (float(metric) if metric is not None else None), metric_kind,
                  json.dumps(summary or {}), run_id))
+
+    def reopen_game(self, run_id: str) -> None:
+        """The dart that ended this game was taken back and the game goes on: every seat's row is a
+        running game again, with no result."""
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE games SET status='active', ended_ts=NULL, metric=NULL, metric_kind=NULL, summary=NULL"
+                " WHERE status='finished' AND (run_id=? OR (run_id>=? AND run_id<?))",
+                (run_id, run_id + "-p", run_id + "-q"))
+            self.writes += 1
 
     def abandon_runs(self, run_ids: list[str], ended_ts: float) -> int:
         """Mark one or more active runs abandoned without starting a replacement.
@@ -491,30 +507,51 @@ class StatsStore:
             self._db.execute("UPDATE games SET config=? WHERE run_id=?",
                                (json.dumps(cur), run_id))
 
+    def add_seat(self, rows: list[str], run_id: str, *, player: str, patch: dict, tracked: bool) -> None:
+        """A player joined the running game whose per-player `rows` these are: they get the row
+        `run_id` beside them, and every row the `patch` with the new seat, in ONE transaction. A game
+        with a seat too few in some rows could not be resumed. Unknown rows = no-op."""
+        with self._lock, self._db:
+            found = [(r, self._db.execute("SELECT mode, config, rig_id, started_ts FROM games WHERE run_id=?",
+                                          (r,)).fetchone()) for r in rows]
+            known = [(r, row) for r, row in found if row is not None]
+            if not known:
+                return
+            for rid, row in known:
+                self._db.execute("UPDATE games SET config=? WHERE run_id=?",
+                                 (json.dumps({**json.loads(row[1] or "{}"), **patch}), rid))
+            mode, config, rig_id, started_ts = known[0][1]
+            self._db.execute(
+                "INSERT OR REPLACE INTO games (run_id, mode, config, player, rig_id,"
+                " started_ts, status, tracked) VALUES (?,?,?,?,?,?,'active',?)",
+                (run_id, mode, json.dumps({**json.loads(config or "{}"), **patch}), player, rig_id,
+                 started_ts, int(tracked)))
+
     # --- throws ---------------------------------------------------------------------------------
     def add_throw(self, run_id: str | None, round_idx: int, dart_in_visit: int, captured_ts: float | None,
                   score: str, sector, ring: str, x_mm, y_mm, proposed_mm,
                   source: str, corrected: bool, late_add: bool, context: dict | None,
                   backfilled: bool = False, bounce: bool = False,
                   model_version: str | None = None, confidence=None, miss_mass=None,
-                  capture_id: str | None = None, calibration_id: str | None = None) -> int | None:
+                  capture_id: str | None = None, calibration_id: str | None = None,
+                  pulls: int | None = None) -> int | None:
         """One throws row; its rowid. `run_id` / `captured_ts` may be unknown (NULL), as a DartFacts
-        allows; `context` None is stored as {}."""
+        allows; `context` None is stored as {}. `pulls`: 0 for a dart this board follows (`add_pull`)."""
         p = proposed_mm or {}
         with self._lock, self._db:
             cur = self._db.execute(
                 "INSERT INTO throws (run_id, round_idx, dart_in_visit, captured_ts, score, sector,"
                 " ring, x_mm, y_mm, proposed_x_mm, proposed_y_mm, source, corrected, late_add,"
                 " backfilled, bounce, model_version, confidence, miss_mass, context, capture_id,"
-                " calibration_id)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " calibration_id, pulls)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (run_id, round_idx, dart_in_visit, captured_ts, score, sector, ring, x_mm, y_mm,
                  p.get("x"), p.get("y"), source, int(bool(corrected)), int(bool(late_add)),
                  int(bool(backfilled)), int(bool(bounce)), model_version,
                  (float(confidence) if confidence is not None else None),
                  (float(miss_mass) if miss_mass is not None else None),
                  json.dumps(context or {}), (str(capture_id) if capture_id else None),
-                 (str(calibration_id) if calibration_id else None)))
+                 (str(calibration_id) if calibration_id else None), pulls))
             self.writes += 1
             return cur.lastrowid
 
@@ -539,7 +576,7 @@ class StatsStore:
             context=context,
             bounce=facts.bounce,
             model_version=facts.model_version, confidence=facts.confidence,
-            miss_mass=facts.miss_mass, capture_id=capture_id, calibration_id=calibration_id)
+            miss_mass=facts.miss_mass, capture_id=capture_id, calibration_id=calibration_id, pulls=0)
 
     # --- removed darts (the detection meter's other half) ---------------------------------------
     _REMOVED_CONTEXT = ("session_id", "mode", "bounce", "no_position", "was_flushed",
@@ -612,6 +649,17 @@ class StatsStore:
         return self._db.execute(
             "SELECT id, context FROM throws WHERE run_id=? AND voided=0 "
             "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
+
+    def add_pull(self, run_id: str, n: int = 1) -> None:
+        """The darts were pulled (`n` = -1: that pull was taken back). Kept on the game's newest dart,
+        whichever seat threw it: a game rebuilt from its darts has nothing else that says whether the
+        last visit still stands, and the turn is passed at the pull."""
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE throws SET pulls=MAX(COALESCE(pulls,0)+?,0) WHERE id=(SELECT MAX(id) FROM throws"
+                " WHERE voided=0 AND (run_id=? OR (run_id>=? AND run_id<?)))",
+                (n, run_id, run_id + "-p", run_id + "-q"))
+            self.writes += 1
 
     def void_last_throw(self, run_id: str) -> int | None:
         """/undo: the dart never counted — but it HAPPENED, so mark it, never delete it."""

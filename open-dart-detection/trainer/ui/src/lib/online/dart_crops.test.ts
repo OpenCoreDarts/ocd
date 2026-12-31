@@ -651,3 +651,81 @@ test('hold timer fires after 1 s, and cancel drops a pending switch', async () =
   queued[0]!.fn()
   assert.equal(fired, 11)
 })
+
+test('three darts thrown out of turn: their close-ups come as one burst before the turn changes, and all show', () => {
+  // The opponent throws three darts while this player's visit still
+  // stands. Their board parks them and plays all three in within a second when the turn comes,
+  // so the three close-ups reach this page while it still shows its OWN visit.
+  const { s } = strip()
+  s.onOnline(opp(D('S1'), D('S1'), D('S1')))
+  assert.equal(s.onCrop(meta(0, { visit: 'm1:3', seat: OPP }), 'p0'), true)
+  s.onOnline(mine(D('T20'), D('T20'), D('T20')))          // my visit, darts standing
+  for (const i of [0, 1, 2]) {
+    assert.equal(s.onCrop(meta(i, { visit: 'm1:4', seat: OPP, score: 'S5' }), 'b' + i), true, 'burst dart ' + i)
+  }
+  s.onOnline(idle(false))
+  s.onOnline(opp(D('S5'), D('S5'), D('S5')))
+  assert.deepEqual(s.tiles(), [{ score: 'S5', url: 'b0' }, { score: 'S5', url: 'b1' }, { score: 'S5', url: 'b2' }])
+  // ...and the visit after it is shown as always
+  s.onOnline(mine(D('T20')))
+  s.onOnline(idle(false))
+  assert.equal(s.onCrop(meta(0, { visit: 'm1:5', seat: OPP }), 'n0'), true)
+  s.onOnline(opp(D('S1')))
+  assert.deepEqual(s.tiles(), [{ score: 'S1', url: 'n0' }])
+})
+
+test('an outage mid-visit, then three visits, then an out-of-turn burst', () => {
+  // Visit 34's first close-up arrived, then this page
+  // was cut off (darts 2 and 3 of that visit and every envelope lost); the first envelope back
+  // was already past visit 34. Visits 35-37 follow as usual, then 38 comes as a burst.
+  for (const back of [mine(D('T20')), idle(true), idle(false), opp(D('S10'))]) {
+    const { s } = strip()
+    const v = (n: number) => 'm1:' + n
+    s.onOnline(opp(D('S1'), D('S1'), D('S1')))
+    s.onCrop(meta(0, { visit: v(33), seat: OPP }), 'u33')
+    s.onOnline(mine(D('T20')))
+    s.onOnline(idle(false))
+    assert.equal(s.onCrop(meta(0, { visit: v(34), seat: OPP }), 'u34'), true)
+    s.onOnline(opp(D('S20')))
+    // ...the outage: nothing reaches the page until `back`
+    if (back.open_visit.seat === OPP) {
+      // the first envelope back is already visit 35's first dart; its picture comes with it
+      s.onCrop(meta(0, { visit: v(35), seat: OPP }), 'a35')
+      s.onOnline(back)
+      assert.deepEqual(s.tiles()?.map(t => t.url), ['a35'], 'visit 35 after the outage')
+    } else {
+      s.onOnline(back)
+      s.onOnline(mine(D('T20'), D('T20'), D('T20')))
+      s.onOnline(idle(false))
+      s.onCrop(meta(0, { visit: v(35), seat: OPP }), 'a35')
+      s.onOnline(opp(D('S10')))
+    }
+    for (const i of [1, 2]) s.onCrop(meta(i, { visit: v(35), seat: OPP }), 'b35-' + i)
+    s.onOnline(opp(D('S10'), D('S5'), D('MISS')))
+    assert.deepEqual(s.tiles()?.map(t => t.url), ['a35', 'b35-1', 'b35-2'], 'visit 35 (' + JSON.stringify(back) + ')')
+    for (const n of [36, 37]) {
+      s.onOnline(mine(D('T20')))
+      s.onOnline(idle(false))
+      for (const i of [0, 1, 2]) {
+        s.onCrop(meta(i, { visit: v(n), seat: OPP }), n + '-' + i)
+        s.onOnline(opp(...[0, 1, 2].slice(0, i + 1).map(() => D('S5'))))
+      }
+      assert.deepEqual(s.tiles()?.map(t => t.url), [n + '-0', n + '-1', n + '-2'], 'visit ' + n)
+    }
+    s.onOnline(mine(D('T20'), D('T20'), D('T20')))
+    for (const i of [0, 1, 2]) s.onCrop(meta(i, { visit: v(38), seat: OPP }), '38-' + i)
+    s.onOnline(idle(false))
+    s.onOnline(opp(D('S5'), D('S5'), D('S5')))
+    assert.deepEqual(s.tiles()?.map(t => t.url), ['38-0', '38-1', '38-2'], 'visit 38 (the burst)')
+  }
+})
+
+test('the out-of-turn burst while the page still believes it is its own turn with nothing thrown', () => {
+  const { s } = strip()
+  s.onOnline(opp(D('S1')))
+  s.onCrop(meta(0, { visit: 'm1:3', seat: OPP }), 'p0')
+  s.onOnline(idle(true))
+  for (const i of [0, 1, 2]) s.onCrop(meta(i, { visit: 'm1:4', seat: OPP }), 'b' + i)
+  s.onOnline(opp(D('S5'), D('S5'), D('S5')))
+  assert.deepEqual(s.tiles()?.map(t => t.url), ['b0', 'b1', 'b2'])
+})

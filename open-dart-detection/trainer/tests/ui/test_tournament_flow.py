@@ -209,7 +209,7 @@ def test_new_tournament_says_cancel_left_of_create(ui):
     not a "← Back" link above the form."""
     _tournaments(ui)
     html = ui.content()
-    sec = html[html.index('id="t-screen-create"'):html.index('id="t-screen-detail"')]
+    sec = html[html.index('id="t-screen-create"'):html.index('id="t-screen-plan"')]
     assert "← Back" not in sec
     assert re.search(r'id="t-create-cancel"[^>]*>Cancel<', sec)
     assert sec.index('id="t-create-cancel"') < sec.index('id="t-create-go"')
@@ -219,24 +219,24 @@ def test_new_tournament_says_cancel_left_of_create(ui):
     expect(ui.locator("#t-screen-list")).to_be_visible()
 
 
-def test_back_from_the_draw_goes_to_the_entrants(ui):
-    """← Back is one step — from the draw order it goes back to Entrants, not out of
+def test_back_from_the_overview_goes_to_the_players(ui):
+    """← Back is one step — from the overview it goes back to the players, not out of
     the tournament."""
     _cup_with_entrants(ui, "step cup")
     _tournaments(ui)
     ui.locator("#t-list button", has_text="step cup").first.click()
-    ui.click("#t-goto-draw")
-    expect(ui.locator("#t-draw-block")).to_be_visible()
-    ui.click("#t-detail-back")
+    ui.click("#t-goto-plan")
+    expect(ui.locator("#t-screen-plan")).to_be_visible()
+    ui.click("#t-plan-back")
     expect(ui.locator("#t-entrants-block")).to_be_visible()
-    expect(ui.locator("#t-draw-block")).to_be_hidden()
+    expect(ui.locator("#t-screen-plan")).to_be_hidden()
     ui.click("#t-detail-back")
     expect(ui.locator("#t-screen-list")).to_be_visible()
 
 
 def test_escape_and_the_back_key_step_out_of_tournaments(ui):
-    """Escape and the back key do what the way out does — create → list, draw →
-    Entrants, detail → list — and never leave the page while a tournament screen is open.
+    """Escape and the back key do what the way out does — create → list, overview →
+    players, detail → list — and never leave the page while a tournament screen is open.
     After Create the back key goes to the list, not back into the form."""
     _cup_with_entrants(ui, "key cup")
     _tournaments(ui)
@@ -246,16 +246,16 @@ def test_escape_and_the_back_key_step_out_of_tournaments(ui):
     ui.keyboard.press("Escape")
     expect(ui.locator("#t-screen-list")).to_be_visible()
     ui.locator("#t-list button", has_text="key cup").first.click()
-    ui.click("#t-goto-draw")
-    expect(ui.locator("#t-draw-block")).to_be_visible()
+    ui.click("#t-goto-plan")
+    expect(ui.locator("#t-screen-plan")).to_be_visible()
     ui.keyboard.press("Escape")
     expect(ui.locator("#t-entrants-block")).to_be_visible()
     ui.keyboard.press("Escape")
     expect(ui.locator("#t-screen-list")).to_be_visible()
-    # the back key: into a cup and its draw, then back twice
+    # the back key: into a cup and its overview, then back twice
     ui.locator("#t-list button", has_text="key cup").first.click()
-    ui.click("#t-goto-draw")
-    expect(ui.locator("#t-draw-block")).to_be_visible()
+    ui.click("#t-goto-plan")
+    expect(ui.locator("#t-screen-plan")).to_be_visible()
     ui.go_back()
     expect(ui.locator("#t-entrants-block")).to_be_visible()
     ui.go_back()
@@ -324,7 +324,7 @@ def test_a_bye_reads_bye_not_vs_tbd(tmp_path, page):
     page.click("#view-tournaments")
     for fmt in ("single_elim", "double_elim"):
         page.locator("#t-list button", has_text="bye " + fmt).first.click()
-        card = page.locator("#t-bracket > div > div", has_text="cupann").first
+        card = page.locator("#t-bracket [data-match]", has_text="cupann").first
         expect(card).to_contain_text("bye")
         expect(card).not_to_contain_text("TBD")
         expect(card).not_to_contain_text("wins")

@@ -1,5 +1,6 @@
 /** Per-player answers (a handicap's own rules, a Killer number): one row per player, so a full party
- *  still reads as a list. Where the row has no room, all of them go under the name.*/
+ *  still reads as a list. On a phone the switches stand beside the name and a choice of several keys
+ *  goes on a line of its own below.*/
 import { seatAnswers, seatChoices, seatOpts } from './setup_schema.ts'
 import type { Ctx, ModeSetup } from './setup_schema.ts'
 
@@ -30,7 +31,7 @@ export function seatRows(s: ModeSetup, c: Ctx, names: string[],
     nm.className = 'font-bold text-sm truncate flex-1 min-w-[7rem]'
     nm.textContent = name
     const keys = document.createElement('div')
-    keys.className = 'flex flex-wrap items-center gap-x-3 gap-y-1'
+    keys.className = 'contents sm:flex sm:flex-wrap items-center gap-x-3 gap-y-1'
     card.append(nm, keys)
     for (const o of opts) {
       const choices = seatChoices(o, answers[o.id], i)
@@ -63,7 +64,7 @@ export function seatRows(s: ModeSetup, c: Ctx, names: string[],
         keys.appendChild(b)
       } else {
         const row = document.createElement('div')
-        row.className = 'flex flex-wrap gap-1'
+        row.className = 'flex flex-wrap gap-1 order-last sm:order-none'
         row.setAttribute('aria-label', name + ' ' + o.label.toLowerCase())
         for (const ch of choices) {
           const b = segBtn(ch.label, String(ch.v) === String(answers[o.id][i]), true)
